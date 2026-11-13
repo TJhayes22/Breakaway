@@ -1,6 +1,6 @@
 # Stick Design
 
-_Living design doc for the hockey stick. Last updated 2026-11-09 (Milestone 0b, part 1: complete after §10.7)._
+_Living design doc for the hockey stick. Last updated 2026-11-12 (Milestone 0b part 1 complete, §10; part 2 contact model proposed, §11)._
 
 This doc records what we've **decided** about the stick and what's still **open**, so changes start from an agreed plan instead of trial and error. Rule going forward: anything that changes what's physical, what collides, or how a system works gets written here and agreed **before** code changes. Feel tuning (numbers) can happen directly.
 
@@ -348,6 +348,226 @@ The user's verdict: "HUGE IMPROVEMENT, this is feeling really close to puck!" Tw
 
 ## 8. Not in this step
 
-- Blade-puck contact model (Milestone 0b part 2): carry, flick, soft touches, lift assist, tunneling. That gets its own plan section before any code.
+- Blade-puck contact model (Milestone 0b part 2): carry, flick, soft touches, lift assist, tunneling. **Now planned in §11.**
 - Stick-on-stick tie-ups (Milestone 5).
 - Visible arms and gloves (viewmodel).
+
+---
+
+## 11. Part 2 plan: the stick–puck contact model (2026-11-12)
+
+**Status: stage A built and measured 2026-11-12 (§11.11). Two checks are still open: the lagged-network runs, which need Studio's network simulator switched on by hand, and the hop when the puck is pinned on the boards. Stage A playtest not done yet. Stages B and C not started.**
+
+### 11.1 The problem
+
+Today Roblox's collision solver handles the stick hitting the puck. Two measured problems:
+
+1. **Tunneling.** The blade moves up to 1.17 studs per step (70 studs/s at 60 Hz). Blade and puck together are only 0.62 studs deep, so above ~37 studs/s the blade can step right over the puck. We measured misses from ~46 studs/s (§10.6).
+2. **Client and server disagree.** The same scripted swing gave different shots on each side, by up to 35 studs/s, and sometimes in a different direction (`MILESTONE_0_SPIKE.md` finding 4). The player sees the puck snap after a shot.
+
+On top of that, we have no control over feel: carry, soft touches and lift are whatever the solver happens to do.
+
+### 11.2 Proposal: we compute stick–puck contact ourselves
+
+- **What changes:** Roblox no longer collides the puck with sticks. Each 60 Hz step, our own code in the shared simulation finds where the stick touches the puck and sets the puck's new velocity.
+- **What stays physical:**
+  - The puck still hits the blade, the shaft and the handle, and bounces off them. A fast blade can't pass through it, and nothing is visual-only. The only change is who does the math.
+  - Roblox still handles the puck against the ice, boards, skaters and (later) nets, and the stick against the boards and other sticks.
+  - The stick still moves exactly as it does now. Nothing from part 1 changes.
+- **Why:**
+  - Client and server run the same math on the same state, so they agree. This was the condition for building on Server Authority at all.
+  - We can test the blade's whole path during the step, not just where it ends up, so speed stops mattering for tunneling.
+  - Every part of the feel becomes a number we can tune.
+  - Puck (the game) hit the same wall and added its own solver for the puck's exit.
+
+**Options considered:**
+
+| Option | Tunneling | Client/server agreement | Control over feel |
+|---|---|---|---|
+| A. Keep Roblox collisions, tune sizes | Still happens at speed | No (measured) | Little |
+| B. Keep Roblox collisions, add a sweep check and correct the result after | Fixed | Poor: the solver's result still differs per side, and we'd be fighting it | Some |
+| **C. Our own contact model (recommended)** | Fixed | Yes, by construction | Full |
+
+### 11.3 How it works
+
+**Shapes** (seen from above):
+- Each stick piece (blade, shaft, handle) is a straight line with a thickness. The puck is a circle.
+- A piece only counts where it overlaps the puck's height. A lifted blade passes over a puck on the ice, and a sloped shaft only touches the puck near the heel.
+
+**Finding contact:**
+- The step already knows where each piece starts and how it moves (the velocities `StickSim` just wrote).
+- We split the step into 4 sub-steps and test the piece's swept path against the puck's path in each. Contact is found at any blade speed.
+- It's pure math with no physics queries: about 6 players × 3 pieces × 4 sub-steps of a few dozen arithmetic operations.
+
+**Response,** at the moment of contact:
+- **Normal direction:** the direction the surface faces at the contact point.
+  - On a flat face, that's the blade's real 3D face direction, including scroll tilt and lift.
+  - At the toe or heel, it points straight out from the end.
+- **Bounce:** the puck takes the blade's speed along the normal, plus a little bounce (`Restitution`, starting at 0.2).
+  - A blade moving at 40 studs/s into a resting puck sends it off at ~48.
+  - The blade's speed at the contact point includes its rotation, so the toe hits harder during a fast turn.
+- **Friction along the face** (`FaceFriction`): the harder the hit, the more the puck is dragged in the direction the blade is moving, not just where the face points.
+- **The blade is not slowed by the puck.** The stick's velocity is rewritten every step anyway, so the puck has no weight on the stick (limitation, §11.7).
+
+**Keeping the puck out of the stick:** after contact, the puck's position is set so it ends the step on the surface, never inside the piece.
+
+### 11.4 How each behavior comes out of it
+
+- **Shots and flicks:** exit speed follows blade speed, up to the existing caps (blade 70, puck 100). Direction comes from the face angle plus friction. Same swing, same shot, every time.
+- **Pushing and carrying:** a puck resting on the face just gets the blade's speed each step, so it moves with the blade.
+- **Soft touches and receiving passes:** a puck hitting a still blade bounces back at 20% of its speed. If you pull the blade back as it arrives, the closing speed is lower and it settles. Nothing special is coded for this.
+- **Lift:** the open face's normal points partly up, so a hit sends the puck up at the blade's tilt angle.
+  - Lift comes from how hard the puck is hit or accelerated, not from blade speed alone. A steady carry with an open blade stays on the ice; a flick from the same blade lifts.
+  - A closed or flat face keeps it down.
+  - Works on the backhand with the opposite scroll, as settled in Q6.
+  - **Calculated** (not measured) for a blade moving level at 40 studs/s into a resting puck:
+
+| Scroll steps open | Launch angle θ | Launch speed | Upward speed | Peak height | Forward speed |
+|---|---|---|---|---|---|
+| 0 | 0° | 48 | 0 | on the ice | 48 |
+| 1 | 12.5° | 46.9 | 10.1 | ~1.6 studs | 46 |
+| 2 | 25° | 43.5 | 18.4 | ~5.2 studs | 39 |
+| 4 | 50° | 30.9 | 23.6 | ~8.5 studs | 20 |
+
+  - **Assumptions behind the table:**
+    - **Gravity is 32.7 studs/s²**, not Roblox's default 196.2. The place was set to real gravity at our scale (1 stud ≈ 0.3 m) in Milestone 0; confirmed in Studio 2026-11-12.
+    - **No drag on height.** Our drag only slows horizontal speed, by 15% per second.
+    - **Launch speed falls as the face opens.** Only the part of the blade's motion that points into the face reaches the puck, so launch speed = 48·cosθ, not 48.
+    - Upward speed = 48·cosθ·sinθ and peak = (upward speed)² / (2 × 32.7). Height therefore scales with sin²(2θ) and tops out at 45°.
+  - A `LiftScale` number scales the upward part if this is too much or too little.
+- **Flat-blade lift on very hard shots** (decided Q9): a flat blade lifts the puck a little when the hit is hard enough.
+  - It's based on **closing speed**: how fast the blade and puck come together along the face. A carry has a closing speed near 0 however fast you skate, so carries and normal passes always stay on the ice.
+  - `FlatLiftMinSpeed` (starting at **45** studs/s): below this a flat blade never lifts.
+  - `FlatLiftMaxAngle` (starting at **8°**): the launch angle it ramps up to at the hardest possible hit (the blade speed cap, 70).
+    - Calculated: a 70 studs/s hit at 8° peaks at ~2 studs.
+  - An open blade uses whichever is larger, its own tilt or the flat-blade angle. A closed blade never lifts.
+- **Grip assist** (`FaceGrip`): while the puck touches the face, its sliding along the face is slowed, like tape on a blade.
+  - Without it, the puck slides off a straight blade as soon as you turn.
+  - It only acts while touching. It never pulls the puck toward the blade, so pulling the stick away always releases the puck. No magnetism, no aim help (design decision 6).
+  - 0 turns it off. **It starts at 0** (decided Q8: pure, like Puck). It's one constant in `Config`, so it can be raised during a playtest without a code change.
+  - `FaceFriction` is separate and stays on. It's ordinary contact friction during a hit, not an assist.
+
+### 11.5 Stages
+
+Each stage ends with measured checks, then one playtest by you.
+
+1. **Stage A, core contact:** detection, bounce, friction, all three pieces, Roblox stick–puck collisions off. Proves no tunneling and client/server agreement.
+2. **Stage B, carry:** grip assist and its tuning.
+3. **Stage C, lift:** the 3D normal and `LiftScale`.
+
+### 11.6 Acceptance checks
+
+Measured over MCP with your hands off Studio.
+
+**Stage A**
+1. **No tunneling:** blade sweeps at 20, 46 and 70 studs/s across a resting puck, 20 runs each at varied offsets: contact every time. Puck fired at a still blade at 100 studs/s: stopped every time. Same for the shaft.
+2. **Agreement:** the M0 scripted shot gives the same result on client and server at 0 and 110 ms ping, with 0 or near-0 puck mispredictions.
+   - Repeated with ±10 ms jitter and 0.5% packet loss (§11.10), 20 shots. **Pass criteria, written before the run (2026-11-12):**
+     - **Clean network** (0 ms, and 110 ms without loss): at most 1 of 20 shots has any puck correction, and no correction is larger than 0.5 studs or 2 studs/s.
+     - **Jitter + loss:** at most 2 of 20 shots have any puck or stick correction. No correction is larger than 1 stud or 5 studs/s (Milestone 0 saw up to 35 studs/s).
+     - **After any correction,** the client's puck is within 0.1 studs of the server's 0.5 s later.
+     - **The server's shot** stays inside the repeatability limits of check 3 in every condition.
+   - Also reported: the server's stick input per tick against what the client sent for that tick, to confirm inputs aren't arriving late in normal conditions.
+3. **Repeatable:** 10 identical swings give exit speeds within 1 studs/s and directions within 2° of each other.
+4. **Speed mapping:** exit speed rises steadily with blade speed, within 10% of the formula in §11.3.
+5. **Soft touch:** a 30 studs/s puck into a still blade rebounds at ≤ 7. With the blade retreating at 15, it rebounds slower.
+6. **Pinned on the boards:** pressing the puck into the boards with the blade doesn't launch it, shake it or push it through.
+7. **Stick unchanged:** still 0 stick mispredictions in sweeps and flips. This run also covers the leftover 110 ms check from part 1.
+8. **Cost:** the added step time with 6 sticks is reported.
+
+**Stage B**
+9. **Straight carry:** push the puck 30 studs at 15 studs/s. It stays on the blade (gap < 0.1) with no hopping or shaking.
+10. **Carry through a turn:** how far the puck slides along the blade in a full-speed 90° turn, at `FaceGrip` 0 and a few higher values. Reported for your tuning, not pass/fail.
+11. **Release:** pulling the blade away leaves the puck behind every time.
+
+**Stage C**
+12. **Lift table:** measured launch angle and peak height at 0, 1, 2 and 4 steps, forehand and backhand, against the table in §11.4.
+13. **Flat blade:** at 0 steps, peak height < 0.05 studs for any hit below `FlatLiftMinSpeed`, rising to the calculated ~2 studs at a 70 studs/s hit. Closed: < 0.05 at any speed.
+14. **No hop while carrying:** an open blade pushing at ≤ 12 studs/s keeps the puck on the ice.
+
+### 11.7 Risks and limitations
+
+- **Setting the puck's position each contact step** may not sit well with Roblox's prediction or smoothing. Checked first in stage A. Fallback: correct with velocity only.
+- **Blade blocked by the boards:** our math assumes the blade moves as commanded. If the boards stop it, the contact is wrong for one step. Covered by check 6.
+- **Other players' sticks** aren't simulated on your client yet (Milestone 5), so a puck touched by someone else will still correct on your screen. Not solved here.
+- **The puck doesn't push the stick back.** If you want to feel the puck's weight on the stick, that's a later addition.
+- **No puck spin from the stick** in this version.
+- **Client and server math** can differ in the last decimal places on different CPUs. Roblox tolerates small differences; check 2 confirms it.
+
+### 11.8 Files
+
+- **New:** `Simulation/StickPuckContact.luau` (detection and response), called from `Simulation.step` after all sticks have moved and after the puck's drag, so the contact result is what the engine integrates.
+- **`StickSim`:** publish each piece's start pose and motion for the step.
+- **`Config`:** a `Contact` section (`Restitution`, `FaceFriction`, `FaceGrip`, `LiftScale`, `FlatLiftMinSpeed`, `FlatLiftMaxAngle`, sub-step count).
+- **Collision groups:** only the `Puck`↔`Sticks` and `Puck`↔`Shafts` pairs are turned off. `Puck` keeps colliding with the ice, boards and `Skaters` (all four pairs are on today; checked in Studio 2026-11-12).
+  - The handle is covered: it's in the `Shafts` group along with the lower shaft (`PlayerSetup`), and it's the third piece in our contact math.
+
+### 11.9 Questions (answered 2026-11-12)
+
+- ~~Q7.~~ **Decided: option C**, our own contact math. Conditions: turn off only the stick↔puck collision pairs (§11.8), and spell out how the server gets the stick's path (§11.10).
+- ~~Q8.~~ **Decided: pure, like Puck.** The grip system is built, with `FaceGrip` as one constant set to 0.
+- ~~Q9.~~ **Decided:** the table stands once its assumptions are stated (§11.4; gravity is 32.7). A flat blade lifts on very hard shots, with a speed threshold and a max angle.
+- ~~Q10.~~ **Decided: three stages** with a playtest after each: core contact, carry, lift.
+
+### 11.10 How the server gets the stick's path
+
+**The client never sends a stick pose or a stick path.** It sends inputs only, and each side works out the stick from them.
+
+- **What's sent:** the aim (an absolute point in reach space) and the blade-tilt step, through Roblox's Input Action System. The server clamps them.
+- **How a tick is matched:** this is Roblox's Server Authority system, not our code.
+  - The client runs its simulation ahead of the server and tags each tick's inputs.
+  - The server runs the same `Simulation.step` for that tick with those inputs.
+  - When the server's result for a tick comes back, the client compares it with what it predicted. If they differ, it rewinds to that tick and re-runs its steps.
+  - So it's the first of your two options (inputs matched to ticks), handled by the engine. There's no pose history to replay.
+- **Why the stick pose matches:** the pose at tick N is computed from tick N's input and the stick's state at tick N−1, by the same code on both sides. The contact math then reads that pose and the puck's state.
+- **Evidence so far:** 0 stick mispredictions in sweeps and flips at 0 ms, and at 110 ms with ±10 ms jitter (Milestone 0), and again after part 1 at 0 ms.
+- **What I haven't verified:** what the server does when an input arrives too late for its tick (a lag spike or a lost packet). I expect it re-uses the last input it has, and the client then gets corrected.
+  - That would be a one-off correction during a network hiccup, not a steady disagreement like the one we measured in Milestone 0.
+  - The correction re-runs the same contact math, so the puck ends up where the server has it.
+  - Stage A measures this directly (check 2).
+- **No lag compensation is needed here.** You hit a puck that your own client predicts, with a stick your own client predicts. Two players contesting the puck is different, and that's Milestone 5.
+
+### 11.11 Stage A results (2026-11-12)
+
+**Built:** `StickPuckContact` (new), each stick piece's motion published by `StickSim`, a `Contact` section in `Config`, and the two collision pairs turned off. The model is as planned in §11.3, with a horizontal contact normal for now (lift is stage C).
+
+**Also changed:**
+- `Simulation` now rejects non-finite aim values. Aim and tilt were already clamped on the server.
+- `PuckSim` clears the puck's rocking while it lies flat on the ice (see findings).
+- `DevTestHarness` gained a recorder and a puck launcher for these tests.
+
+| Check | Result |
+|---|---|
+| 1. No tunneling | ✅ 60 of 60 live sweeps made contact: 20 each at blade speeds 18–21, 41–47 and 60–70 studs/s, at varied puck offsets. A puck fired at a still blade at 100 studs/s was stopped 20 of 20 times. A puck thrown at the shaft at 40 and 100 bounced off 20 of 20 times; the control throw with no stick in the way passed. |
+| 2. Agreement, clean network at 0 ms | ✅ 60 scripted shots in three runs of 20: client and server gave the same result every time (92.76 studs/s at −67.47°), with 0 corrections on any shot. |
+| 2. Agreement, 110 ms / jitter / loss | ⏳ **Not validly tested.** See "Lag setting" below. |
+| 2. Server input vs client input per tick | ⏳ Not measured directly. Indirect evidence: 0 stick corrections in 60 sweeps and 60 shots. |
+| 3. Repeatable | ✅ 20 identical swings: exit speeds within 0.01 studs/s and directions within 0.01° (limits were 1 studs/s and 2°). |
+| 4. Speed mapping | ⚠ Partly. In an offline run of the module with a square hit, exit speed matches the formula exactly (24.0, 55.2 and 84.0 for blade speeds 20, 46 and 70). Live sweeps gave exit speeds of 21–27, 49–60 and 72–90: 1.15–1.3× the blade's center speed. The live number isn't isolated to 10% because the blade also turns during a sweep, which adds speed at the contact point. |
+| 5. Soft touch | ✅ A 30 studs/s puck into a still blade rebounded at 5.3–6.5 (limit 7), 20 of 20. Retreating blade checked offline only: the puck leaves at 3 studs/s relative to a blade retreating at 15, against 6 for a still blade. |
+| 6. Pinned on the boards | ⚠ Partly. Pressed between the blade's face and the boards, the puck squirted out sideways at up to 14 studs/s. It was never pushed through (its edge stayed 0.07 inside the board face) and there were 0 corrections. **But it hopped about 1 stud into the air** on the way out. |
+| 7. Stick unchanged | ✅ at 0 ms: 0 stick corrections in 60 sweeps (which cross the forehand/backhand flip) and 60 shots. ⏳ at 110 ms: not validly tested. |
+| 8. Cost | Typical step (no stick near the puck): 0.005 ms. One stick on the puck: 0.026 ms. Worst case, 6 sticks crowded on the puck: 0.15 ms. Measured in Studio's edit mode. |
+| Risk: setting the puck's position | ✅ No problem seen: 0 corrections on contact with it on. |
+| Input clamping | ✅ The server received aim (50, 0.8) and tilt −99 and used the legal maximums (blade within 0.02 studs of the legal target, tilt −4). NaN, infinity and wrong types are ignored. |
+
+**Findings outside the contact model:**
+- **Lag setting.** Studio's scriptable lag setting (`IncomingReplicationLag`) added no measurable delay: server-to-client updates took ~32 ms with it at 0.055 and at 0. Jitter and packet loss can't be set from a script at all.
+  - So the "110 ms" run in this session (0 corrections in 20 shots) proves nothing, and the 110 ms stick runs in part 1 and Milestone 0 are in doubt if they used the same setting.
+  - To close check 2: switch on Studio's network simulator by hand (110 ms, ±10 ms jitter, 0.5% loss), then the same 20-shot series is re-run against the pass criteria in §11.6.
+- **A gliding puck gets small corrections with no stick involved.** Lying flat on the ice, Roblox's resting contact rocks the puck a little each step (about 1.5 rad/s and 0.14 studs/s up and down), and client and server drift out of phase.
+  - Before the fix: about half of all glides had a correction (rotation up to 8 rad/s, velocity up to 0.3 studs/s, no position error).
+  - Fix in `PuckSim`: clear the rocking and the leftover vertical speed each step while the puck lies flat. After it: 0 of 60 shots had a correction. A plain glide test still showed a small rotation-only correction in 3 of 12 glides.
+- **A slow puck sinks slightly into the ice:** up to ~0.045 studs when sliding at 16 studs/s or less. It's there with or without the fix above. Not fixed.
+- **A puck hitting the boards at 80+ studs/s** pops up and tumbles, and client and server disagree about the bounce (corrections of 12 studs/s and more). That's Roblox's puck–board collision, not the stick. Not fixed; it belongs with rink and puck work.
+
+**Not done:** the stage A feel playtest.
+
+### 11.12 How other players' sticks are shown (answered 2026-11-12)
+
+- **What's sent today:** the server simulates every stick and replicates the stick parts' positions to the other clients through Roblox's normal replication. Other players' inputs are not forwarded, and part 1 added nothing here. Your client only simulates your own skater and stick.
+- **Delay and smoothing:** remote sticks are drawn from the server's replicated state, so they are behind by at least the server-to-you delay plus whatever smoothing Roblox applies. **The amount hasn't been measured.** Everything so far was tested with one client.
+- **The mismatch is real.** Your client predicts the puck ahead of the server, while remote sticks are drawn in the past.
+  - Since stage A, your client applies no remote stick to the puck at all. When another player hits the puck, it keeps its old path on your screen until the server's result arrives (about one round trip later), then corrects. Their stick may visibly not have reached the puck yet.
+  - Before stage A, the predicted puck could also collide with the delayed copy of their stick on your client, which would produce hits that never happened on the server.
+- **Milestone 5** forwards other players' inputs so your client simulates their sticks too. That narrows the gap but can't close it: their inputs still reach you late, so a contested puck will still correct sometimes. It needs a two-client test to measure, which hasn't been run.

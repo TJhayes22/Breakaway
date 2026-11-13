@@ -1,0 +1,281 @@
+--!strict
+-- StickPuckContact: our own stick-vs-puck contact, one 60 Hz step (docs/STICK_DESIGN.md §11).
+--
+-- Roblox does not collide the puck with sticks (collision groups Puck x Sticks/Shafts are
+-- off). Instead, each step this module finds where the stick pieces touch the puck along
+-- their whole path during the step, and sets the puck's new velocity. Client and server
+-- run the same math on the same state, so they agree, and a fast blade can't step over
+-- the puck.
+--
+-- Model (seen from above):
+--   * Each stick piece is a straight line with a thickness; the puck is a circle.
+--   * A piece only counts where it overlaps the puck's height.
+--   * The step is split into SubSteps; in each, the puck's path relative to the piece is
+--     tested against the piece (a moving point against a capsule).
+--   * On contact the puck takes the piece's speed along the contact normal plus a little
+--     bounce, and friction drags it along the direction the piece is moving.
+--   * The stick is not slowed by the puck (its velocity is rewritten every step anyway).
+-- Stage A: the contact normal is horizontal. Lift (3D normal) is stage C; grip is stage B.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Config)
+
+local C = Config.Contact
+local PUCK_R = Config.Puck.Radius
+local PUCK_HH = Config.Puck.HalfHeight
+
+-- One stick piece's motion during the step, published by StickSim.
+export type Piece = {
+	cf: CFrame, -- pose at the start of the step
+	vel: Vector3, -- velocity of the piece's center during the step
+	omega: Vector3, -- angular velocity during the step
+	longAxis: "X" | "Z", -- which local axis runs along the piece
+	halfLen: number,
+	halfUp: number, -- half size along local Y
+	halfThick: number, -- half size along the remaining local axis; also the footprint's half width
+	followHeight: boolean, -- blade: slide the footprint along local Y to the puck's height (tilted blade)
+}
+
+local StickPuckContact = {}
+
+-- Results of the last footprint() call (kept in upvalues to avoid allocating per call).
+local fOx, fOz, fUx, fUz, fS0, fS1 = 0, 0, 1, 0, 0, 0
+
+-- The piece's footprint at time t into the step, at the puck's height py: a 2D line with
+-- origin (fOx, fOz), unit direction (fUx, fUz), covering s in [fS0, fS1]. Returns false if
+-- no part of the piece is at the puck's height.
+local function footprint(piece: Piece, t: number, py: number): boolean
+	local pos = piece.cf.Position + piece.vel * t
+	local rot = piece.cf.Rotation
+	local w = piece.omega.Magnitude
+	if w > 1e-6 then
+		rot = CFrame.fromAxisAngle(piece.omega / w, w * t) * rot
+	end
+	local a: Vector3, third: Vector3
+	if piece.longAxis == "X" then
+		a, third = rot.XVector, rot.ZVector
+	else
+		a, third = rot.ZVector, rot.XVector
+	end
+	local up = rot.YVector
+
+	-- Part of the piece (along its long axis) whose cross-section reaches the puck's height.
+	local reach = PUCK_HH + piece.halfUp * math.abs(up.Y) + piece.halfThick * math.abs(third.Y)
+	local r = pos.Y - py
+	local lo, hi = -piece.halfLen, piece.halfLen
+	if math.abs(a.Y) > 1e-4 then
+		local sA, sB = (-reach - r) / a.Y, (reach - r) / a.Y
+		if sA > sB then
+			sA, sB = sB, sA
+		end
+		lo, hi = math.max(lo, sA), math.min(hi, sB)
+	elseif math.abs(r) > reach then
+		return false
+	end
+	if lo > hi then
+		return false
+	end
+
+	-- A tilted blade's face is not straight below its center: slide along local Y to the
+	-- puck's height.
+	local ox, oz = pos.X, pos.Z
+	if piece.followHeight and math.abs(up.Y) > 0.2 then
+		local mid = (lo + hi) / 2
+		local lambda = math.clamp((py - pos.Y - mid * a.Y) / up.Y, -piece.halfUp, piece.halfUp)
+		ox += up.X * lambda
+		oz += up.Z * lambda
+	end
+
+	local scale = math.sqrt(a.X * a.X + a.Z * a.Z)
+	if scale < 1e-3 then
+		-- Piece standing straight up: a single point.
+		fOx, fOz, fUx, fUz, fS0, fS1 = ox, oz, 1, 0, 0, 0
+	else
+		fOx, fOz, fUx, fUz = ox, oz, a.X / scale, a.Z / scale
+		fS0, fS1 = lo * scale, hi * scale
+	end
+	return true
+end
+
+-- First time (0..1) a point moving from (As, Ad) to (Bs, Bd) comes within R of the segment
+-- s in [s0, s1] on the s axis. nil if it never does.
+local function timeOfImpact(As: number, Ad: number, Bs: number, Bd: number, s0: number, s1: number, R: number): number?
+	local cs = math.clamp(As, s0, s1)
+	if (As - cs) * (As - cs) + Ad * Ad <= R * R then
+		return 0
+	end
+	local Ds, Dd = Bs - As, Bd - Ad
+	local best: number? = nil
+	-- The flat sides.
+	if Ad > R and Dd < 0 then
+		local tau = (R - Ad) / Dd
+		local s = As + Ds * tau
+		if tau <= 1 and s >= s0 and s <= s1 then
+			best = tau
+		end
+	elseif Ad < -R and Dd > 0 then
+		local tau = (-R - Ad) / Dd
+		local s = As + Ds * tau
+		if tau <= 1 and s >= s0 and s <= s1 then
+			best = tau
+		end
+	end
+	-- The round ends.
+	local a = Ds * Ds + Dd * Dd
+	if a > 1e-12 then
+		for i = 1, 2 do
+			local fx = As - (if i == 1 then s0 else s1)
+			local b = fx * Ds + Ad * Dd
+			if b < 0 then
+				local disc = b * b - a * (fx * fx + Ad * Ad - R * R)
+				if disc >= 0 then
+					local tau = (-b - math.sqrt(disc)) / a
+					if tau >= 0 and tau <= 1 and (best == nil or tau < best) then
+						best = tau
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- Runs after every stick has been driven for this step and after the puck's drag.
+function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
+	if not C.Enabled or #pieces == 0 then
+		return
+	end
+	local p0 = puck.Position
+	local v0 = puck.AssemblyLinearVelocity
+	local px, pz = p0.X, p0.Z
+	local vx, vz = v0.X, v0.Z
+	local touched = false
+
+	-- Velocity response at a contact: piece, time into the step, normal (piece -> puck),
+	-- contact point on the piece.
+	local function resolve(piece: Piece, t: number, nx: number, nz: number, cx: number, cz: number, py: number)
+		touched = true
+		local center = piece.cf.Position + piece.vel * t
+		local vp = piece.vel + piece.omega:Cross(Vector3.new(cx - center.X, py - center.Y, cz - center.Z))
+		local rvx, rvz = vx - vp.X, vz - vp.Z
+		local vn = rvx * nx + rvz * nz
+		if vn >= 0 then
+			return -- already separating
+		end
+		-- No bounce on gentle contact (so a carried puck doesn't chatter), full bounce on hits.
+		local e = C.Restitution
+			* math.clamp((-vn - C.RestitutionMinSpeed) / (C.RestitutionFullSpeed - C.RestitutionMinSpeed), 0, 1)
+		local jn = -(1 + e) * vn
+		vx += jn * nx
+		vz += jn * nz
+		-- Friction along the surface, limited by how hard the hit was.
+		local tx, tz = rvx - vn * nx, rvz - vn * nz
+		local tm = math.sqrt(tx * tx + tz * tz)
+		if tm > 1e-6 then
+			local f = math.min(C.FaceFriction * jn, tm)
+			vx -= tx / tm * f
+			vz -= tz / tm * f
+		end
+	end
+
+	-- Skip pieces that can't reach the puck this step.
+	local near: { Piece } = {}
+	for _, piece in pieces do
+		local d = piece.cf.Position - p0
+		local range = piece.halfLen
+			+ PUCK_R
+			+ 0.5
+			+ (piece.vel.Magnitude + Config.Puck.MaxSpeed + piece.omega.Magnitude * piece.halfLen) * dt
+		if d.X * d.X + d.Z * d.Z <= range * range then
+			table.insert(near, piece)
+		end
+	end
+	if #near == 0 then
+		return
+	end
+
+	local n = C.SubSteps
+	local h = dt / n
+	local R0 = PUCK_R + C.Skin
+	for k = 0, n - 1 do
+		local ta, tb = k * h, (k + 1) * h
+		local py = p0.Y + v0.Y * ta
+		-- Where the puck ends this sub-step; pieces may change it.
+		local ex, ez = px + vx * h, pz + vz * h
+		for _, piece in near do
+			local R = R0 + piece.halfThick
+			if footprint(piece, ta, py) then
+				local oax, oaz, uax, uaz, s0, s1 = fOx, fOz, fUx, fUz, fS0, fS1
+				local As = (px - oax) * uax + (pz - oaz) * uaz
+				local Ad = (px - oax) * -uaz + (pz - oaz) * uax
+				local Bs, Bd = As, Ad
+				if footprint(piece, tb, py) then
+					Bs = (ex - fOx) * fUx + (ez - fOz) * fUz
+					Bd = (ex - fOx) * -fUz + (ez - fOz) * fUx
+				else
+					Bs = (ex - oax) * uax + (ez - oaz) * uaz
+					Bd = (ex - oax) * -uaz + (ez - oaz) * uax
+				end
+				local tau = timeOfImpact(As, Ad, Bs, Bd, s0, s1, R)
+				if tau then
+					local qs, qd = As + (Bs - As) * tau, Ad + (Bd - Ad) * tau
+					local ks = math.clamp(qs, s0, s1)
+					local nls, nld = qs - ks, qd
+					local len = math.sqrt(nls * nls + nld * nld)
+					if len < 1e-6 then
+						nls, nld = 0, if Ad >= 0 then 1 else -1
+					else
+						nls, nld = nls / len, nld / len
+					end
+					local tc = ta + tau * h
+					local ocx, ocz, ucx, ucz = oax, oaz, uax, uaz
+					if footprint(piece, tc, py) then
+						ocx, ocz, ucx, ucz = fOx, fOz, fUx, fUz
+					end
+					-- Local (s, d) -> world: s along u, d along (-u.z, u.x).
+					local nx, nz = nls * ucx - nld * ucz, nls * ucz + nld * ucx
+					local cx, cz = ocx + ucx * ks, ocz + ucz * ks
+					resolve(piece, tc, nx, nz, cx, cz, py)
+					local rest = (1 - tau) * h
+					ex, ez = cx + nx * R + vx * rest, cz + nz * R + vz * rest
+				end
+			end
+			-- Never leave the puck inside the piece at the end of the sub-step.
+			if footprint(piece, tb, py) then
+				local s = (ex - fOx) * fUx + (ez - fOz) * fUz
+				local d = (ex - fOx) * -fUz + (ez - fOz) * fUx
+				local ks = math.clamp(s, fS0, fS1)
+				local nls, nld = s - ks, d
+				local len = math.sqrt(nls * nls + nld * nld)
+				if len < R - 1e-4 then
+					if len < 1e-6 then
+						nls, nld = 0, 1
+					else
+						nls, nld = nls / len, nld / len
+					end
+					local nx, nz = nls * fUx - nld * fUz, nls * fUz + nld * fUx
+					local cx, cz = fOx + fUx * ks, fOz + fUz * ks
+					resolve(piece, tb, nx, nz, cx, cz, py)
+					ex, ez = cx + nx * R, cz + nz * R
+				end
+			end
+		end
+		px, pz = ex, ez
+	end
+
+	if not touched then
+		return
+	end
+	local speed = math.sqrt(vx * vx + vz * vz)
+	if speed > Config.Puck.MaxSpeed then
+		vx, vz = vx * Config.Puck.MaxSpeed / speed, vz * Config.Puck.MaxSpeed / speed
+	end
+	puck.AssemblyLinearVelocity = Vector3.new(vx, v0.Y, vz)
+	if C.WritePosition then
+		-- The engine moves the puck by velocity x dt after this. Start it where that lands on
+		-- the end position we computed.
+		puck.CFrame = CFrame.new(px - vx * dt, p0.Y, pz - vz * dt) * puck.CFrame.Rotation
+	end
+end
+
+return StickPuckContact

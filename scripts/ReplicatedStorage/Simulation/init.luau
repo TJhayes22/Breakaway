@@ -17,6 +17,7 @@ local Config = require(ReplicatedStorage.Config)
 local SkaterSim = require(script.SkaterSim)
 local StickSim = require(script.StickSim)
 local PuckSim = require(script.PuckSim)
+local StickPuckContact = require(script.StickPuckContact)
 
 export type SkaterInput = {
 	move: Vector2, -- X: A/D turn, Y: W/S
@@ -39,6 +40,7 @@ export type SkaterRecord = {
 	drive: AlignPosition,
 	aimAlign: AlignOrientation,
 	actions: { [string]: InputAction },
+	pieces: { StickPuckContact.Piece }?, -- this step's stick motion, filled in by StickSim
 }
 
 local Simulation = {}
@@ -49,8 +51,13 @@ local puck: BasePart? = nil
 
 local ACTION_NAMES = { "Move", "Sprint", "Carve", "Jump", "HardStop", "ResetPuck", "StickAim", "BladeAngle" }
 
+-- Inputs come from the client: anything that isn't a finite value of the right type is
+-- replaced by zero, and readInput clamps the rest to its legal range.
 local function asVector2(v: any): Vector2
-	return if typeof(v) == "Vector2" then v else Vector2.zero
+	if typeof(v) ~= "Vector2" or v.X ~= v.X or v.Y ~= v.Y then
+		return Vector2.zero
+	end
+	return v
 end
 
 local function asNumber(v: any): number
@@ -89,15 +96,25 @@ local function handlePuckReset(rec: SkaterRecord, input: SkaterInput)
 	end
 end
 
+local stickPieces: { StickPuckContact.Piece } = {}
+
 local function step(dt: number)
+	table.clear(stickPieces)
 	for _, rec in skaters do
 		local input = readInput(rec.actions)
 		SkaterSim.step(rec, input, dt)
 		StickSim.step(rec, input, dt)
 		handlePuckReset(rec, input)
+		if rec.pieces then
+			for _, piece in rec.pieces do
+				table.insert(stickPieces, piece)
+			end
+		end
 	end
 	if puck then
 		PuckSim.step(puck, dt)
+		-- Last, so the contact result is what the engine integrates this step.
+		StickPuckContact.step(puck, stickPieces, dt)
 	end
 end
 

@@ -3,8 +3,9 @@
 --
 -- The stick is its own physics assembly. It is never teleported; it is pulled toward the
 -- target (by constraints or by setting its velocity, see Config.Stick.DriveMode), capped
--- by MaxSweepSpeed. So the stick collides with the puck, boards and other sticks for real,
--- and shot power comes from how fast the blade is actually moving at contact.
+-- by MaxSweepSpeed. So the stick collides with boards and other sticks for real, and shot
+-- power comes from how fast the blade is actually moving at contact. Contact with the puck
+-- is computed by StickPuckContact from the motion published here (STICK_DESIGN.md §11).
 --
 -- Aim mapping:
 --   aim.X in [-1, 1] -> angle around the skater (left arc .. right arc)
@@ -24,7 +25,7 @@
 -- option B2 and §10). Each step they are placed on one line from the blade's heel toward
 -- the hands, in the blade's own plane, so blade and shaft always read as one stick. When
 -- extended, the toe follows the hands line (HandsLineBlend) so that line reaches the
--- hands. All pieces collide with the puck, never with skaters.
+-- hands. All pieces hit the puck (through StickPuckContact), never skaters.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
@@ -260,31 +261,68 @@ end
 
 -- Shaft drive: deadbeat (closes the whole error in one step), so the shaft stays attached
 -- to the blade instead of trailing it. Same velocity-writing approach as the blade.
-local function driveShaft(shaft: BasePart, target: CFrame, dt: number)
+local function driveShaft(shaft: BasePart, target: CFrame, dt: number): (Vector3, Vector3)
 	local axis, angle = (target.Rotation * shaft.CFrame.Rotation:Inverse()):ToAxisAngle()
 	if angle > math.pi then
 		angle -= 2 * math.pi
 	end
 	local omega = clampMagnitude(axis * (angle / dt), C.ShaftMaxAngularSpeed)
 	local vel = clampMagnitude((target.Position - shaft.Position) / dt, C.ShaftMaxSpeed)
-	vel -= omega:Cross(shaft.Position - shaft.AssemblyCenterOfMass)
-	vel += Vector3.new(0, Config.World.Gravity * dt, 0)
-	shaft.AssemblyLinearVelocity = vel
+	local comVel = vel - omega:Cross(shaft.Position - shaft.AssemblyCenterOfMass)
+	comVel += Vector3.new(0, Config.World.Gravity * dt, 0)
+	shaft.AssemblyLinearVelocity = comVel
 	shaft.AssemblyAngularVelocity = omega
+	return vel, omega
+end
+
+-- Each piece's motion for this step, read by StickPuckContact (STICK_DESIGN.md §11). The
+-- tables are created once per skater and refreshed every step.
+local function contactPieces(rec: any): { any }
+	local pieces = rec.pieces
+	if not pieces then
+		local function piece(longAxis: string, halfLen: number, halfUp: number, halfThick: number, followHeight: boolean)
+			return {
+				cf = CFrame.identity,
+				vel = Vector3.zero,
+				omega = Vector3.zero,
+				longAxis = longAxis,
+				halfLen = halfLen,
+				halfUp = halfUp,
+				halfThick = halfThick,
+				followHeight = followHeight,
+			}
+		end
+		pieces = {
+			piece("X", C.BladeSize.X / 2, C.BladeSize.Y / 2, C.BladeSize.Z / 2, true),
+			piece("Z", C.ShaftLength / 2, C.ShaftThickness / 2, C.ShaftThickness / 2, false),
+			piece("Z", C.GripLength / 2, C.GripThickness / 2, C.GripThickness / 2, false),
+		}
+		rec.pieces = pieces
+	end
+	return pieces
+end
+
+local function setPiece(piece: any, part: BasePart, vel: Vector3, omega: Vector3)
+	piece.cf = part.CFrame
+	piece.vel = vel
+	piece.omega = omega
 end
 
 function StickSim.step(rec: any, input: any, dt: number)
 	local root: BasePart = rec.root
 	local heading = (root:GetAttribute("Heading") :: number?) or 0
 	local target = StickSim.computeTarget(root.Position, heading, input.aim, input.bladeSteps)
+	local pieces = contactPieces(rec)
 	local bladeNext: CFrame
 	if C.DriveMode == "Velocity" then
 		local bladeVel, omega = driveByVelocity(rec.blade, target, dt)
 		bladeNext = predictBlade(rec.blade, bladeVel, omega, dt)
+		setPiece(pieces[1], rec.blade, bladeVel, omega)
 	else
 		rec.drive.Position = target.Position
 		rec.aimAlign.CFrame = target.Rotation
 		bladeNext = rec.blade.CFrame
+		setPiece(pieces[1], rec.blade, rec.blade.AssemblyLinearVelocity, rec.blade.AssemblyAngularVelocity)
 	end
 
 	-- Shaft: from where the blade will be at the end of this step toward where the hands
@@ -292,8 +330,8 @@ function StickSim.step(rec: any, input: any, dt: number)
 	local rootNext = root.Position + root.AssemblyLinearVelocity * dt
 	local hands = StickSim.handAnchor(rootNext, heading, input.aim)
 	local shaftCF, gripCF = StickSim.shaftTargets(bladeNext, hands)
-	driveShaft(rec.shaft, shaftCF, dt)
-	driveShaft(rec.handle, gripCF, dt)
+	setPiece(pieces[2], rec.shaft, driveShaft(rec.shaft, shaftCF, dt))
+	setPiece(pieces[3], rec.handle, driveShaft(rec.handle, gripCF, dt))
 	-- Published for rendering (viewmodel, HUD). Only written on change.
 	if root:GetAttribute("BladeSteps") ~= input.bladeSteps then
 		root:SetAttribute("BladeSteps", input.bladeSteps)

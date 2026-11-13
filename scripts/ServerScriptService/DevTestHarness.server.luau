@@ -4,6 +4,11 @@
 --     skate without a keyboard.
 --   * ServerStorage.TestReset(rootPos, heading, puckPos) puts the first skater and the
 --     puck in a known state.
+--   * ServerStorage.TestRecord(seconds) records the puck and blade every server frame for
+--     that long (in this script's own thread, so it outlives the MCP call that started
+--     it). ServerStorage.TestRecordGet() returns the samples:
+--     { t, puckPos, puckVel, bladePos, bladeVel } per frame.
+--   * ServerStorage.TestPuck(position, velocity) places the puck with a velocity.
 -- Does nothing outside Studio.
 
 local RunService = game:GetService("RunService")
@@ -56,3 +61,50 @@ reset.OnInvoke = function(rootPos: Vector3, heading: number, puckPos: Vector3)
 	return true
 end
 reset.Parent = ServerStorage
+
+local samples: { { any } } = {}
+local recordId = 0
+
+local record = Instance.new("BindableFunction")
+record.Name = "TestRecord"
+record.OnInvoke = function(seconds: number)
+	recordId += 1
+	local id = recordId
+	samples = {}
+	local mine = samples
+	local puck = workspace:FindFirstChild("Puck") :: BasePart
+	local model = workspace.Skaters:GetChildren()[1] :: Model?
+	local blade = model and (model:FindFirstChild("Stick") :: Model):FindFirstChild("Blade") :: BasePart?
+	task.spawn(function()
+		local t0 = time()
+		while recordId == id and time() - t0 < seconds do
+			table.insert(mine, {
+				time() - t0,
+				puck.Position,
+				puck.AssemblyLinearVelocity,
+				if blade then blade.Position else Vector3.zero,
+				if blade then blade.AssemblyLinearVelocity else Vector3.zero,
+			})
+			RunService.Heartbeat:Wait()
+		end
+	end)
+	return true
+end
+record.Parent = ServerStorage
+
+local recordGet = Instance.new("BindableFunction")
+recordGet.Name = "TestRecordGet"
+recordGet.OnInvoke = function()
+	return samples
+end
+recordGet.Parent = ServerStorage
+
+local placePuck = Instance.new("BindableFunction")
+placePuck.Name = "TestPuck"
+placePuck.OnInvoke = function(position: Vector3, velocity: Vector3)
+	local puck = workspace:FindFirstChild("Puck") :: BasePart
+	PuckSim.place(puck, position)
+	puck.AssemblyLinearVelocity = velocity
+	return true
+end
+placePuck.Parent = ServerStorage

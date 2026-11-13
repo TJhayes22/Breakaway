@@ -103,11 +103,35 @@ Config.World = {
 }
 
 Config.Puck = {
+	Radius = 0.25, -- must match the Workspace.Puck part (0.5 across, 0.17 tall)
+	HalfHeight = 0.085,
 	StartPosition = Vector3.new(0, 0.2, 0),
 	MaxSpeed = 100, -- ~30 m/s, same cap as Puck
 	LinearDrag = 0.15, -- fraction of horizontal speed lost per second on the ice
 	AngularDrag = 0.8,
 	KillY = -20, -- below this the puck is reset
+	-- The puck counts as lying flat on the ice when its center is below FlatOnIceY (it
+	-- rests at ~0.085) and its vertical speed is below FlatOnIceMaxVy (see PuckSim).
+	FlatOnIceY = 0.12,
+	FlatOnIceMaxVy = 1,
+}
+
+-- Stick-vs-puck contact, computed by Simulation.StickPuckContact instead of Roblox's
+-- collision solver (docs/STICK_DESIGN.md §11). Collision groups Puck x Sticks and
+-- Puck x Shafts must be off while this is enabled.
+Config.Contact = {
+	Enabled = true,
+	SubSteps = 4, -- sweep tests per 60 Hz step
+	Restitution = 0.2, -- bounce: share of the closing speed returned on a hit
+	-- Bounce fades out for gentle contact so a carried puck doesn't chatter on the blade:
+	-- none below MinSpeed (closing speed, studs/s), full above FullSpeed.
+	RestitutionMinSpeed = 2,
+	RestitutionFullSpeed = 6,
+	FaceFriction = 0.3, -- friction during a hit: drags the puck along the blade's motion
+	Skin = 0.005, -- gap kept between puck and stick after contact
+	-- Also set the puck's position on contact so it ends the step exactly on the surface.
+	-- false = velocity only (the puck ends up to one step of travel ahead; never inside).
+	WritePosition = true,
 }
 
 Config.Camera = {
