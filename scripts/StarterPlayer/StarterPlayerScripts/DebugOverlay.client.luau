@@ -83,12 +83,16 @@ RunService.RenderStepped:Connect(function()
 			local x = CFrame.Angles(0, (root:GetAttribute("Heading") :: number?) or 0, 0):VectorToObjectSpace(blade.CFrame.XVector)
 			measured = string.format("%+.1f", math.deg(math.atan2(x.X, -x.Z)))
 		end
+		-- Scroll tilt (STICK_DESIGN.md §12): what the current scroll step does to the pose.
+		local steps = (root and root:GetAttribute("BladeSteps") :: number?) or 0
+		local t = StickSim.computeTilt(aim, steps)
 		local lines = {
 			string.format(" STICK lateral %+.2f  depth %.2f  side %s  face %s", b.lateral, b.depth, side, face),
 			string.format(" face %+.1f deg  toe target %+.1f / blade %s deg", math.deg(b.faceYaw), math.deg(b.toeYaw), measured),
 			string.format(" flip %+.2f  side %.2f  pullback %.2f", b.flip, b.sideWeight, b.pullBack),
+			string.format(" tilt step %+d  roll %+.1f  shaft lie %.1f  blade vs shaft %+.1f  face lean %+.1f", steps, math.deg(t.roll), math.deg(t.lie), math.deg(t.swing), math.deg(t.alpha)),
 		}
-		label.Size = UDim2.fromOffset(430, 165)
+		label.Size = UDim2.fromOffset(560, 182)
 		label.Text ..= "\n" .. table.concat(lines, "\n")
 		local now = os.clock()
 		if now - lastPrint > 0.5 then

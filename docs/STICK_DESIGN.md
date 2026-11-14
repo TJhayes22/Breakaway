@@ -1,6 +1,6 @@
 # Stick Design
 
-_Living design doc for the hockey stick. Last updated 2026-11-12 (Milestone 0b part 1 complete, §10; part 2 contact model proposed, §11)._
+_Living design doc for the hockey stick. Last updated 2026-11-13 (Milestone 0b part 1 complete, §10; part 2 contact model proposed, §11; full-tilt pose rework proposed, §12)._
 
 This doc records what we've **decided** about the stick and what's still **open**, so changes start from an agreed plan instead of trial and error. Rule going forward: anything that changes what's physical, what collides, or how a system works gets written here and agreed **before** code changes. Feel tuning (numbers) can happen directly.
 
@@ -571,3 +571,158 @@ Measured over MCP with your hands off Studio.
   - Since stage A, your client applies no remote stick to the puck at all. When another player hits the puck, it keeps its old path on your screen until the server's result arrives (about one round trip later), then corrects. Their stick may visibly not have reached the puck yet.
   - Before stage A, the predicted puck could also collide with the delayed copy of their stick on your client, which would produce hits that never happened on the server.
 - **Milestone 5** forwards other players' inputs so your client simulates their sticks too. That narrows the gap but can't close it: their inputs still reach you late, so a contested puck will still correct sometimes. It needs a two-client test to measure, which hasn't been run.
+
+---
+
+## 12. Plan: full-tilt poses, the scroll rolls the whole stick (2026-11-13)
+
+**Status: built and playtested 2026-11-13 (§12.9). You: "incredible work." Pose and prediction checks pass. Open: tilted backhand shots get small puck corrections (§12.9, live shot run).**
+
+### 12.1 Your request
+
+At full tilt our stick doesn't look or handle like Puck's, which makes carving with the puck hard. In Puck the scroll rolls the **whole stick around the shaft**, not the blade around its own long axis. Neutral (0 scroll) stays as it is. Contact math and input handling aren't touched.
+
+Naming note: the request mentions `computeStickCFrame()` and `STICK_ROLL_TRIM`. We have neither. The pose is built in `StickSim.computeTarget` (blade) and `StickSim.shaftTargets` (shaft and handle), and there is no roll trim. This plan assumes those are what you meant.
+
+### 12.2 What we do today (measured 2026-11-13, target math)
+
+| Aim | Scroll step | Shaft lie to the ice | Blade yaw vs shaft, from above | Forward face tilt |
+|---|---|---|---|---|
+| Forehand, mid reach (0.6, 0.45) | 0 | 37.9° | 0° | 0° |
+| | ±4 | 38.0° | 0° | 50° |
+| Backhand, mid reach (−0.6, 0.45) | 0 | 45.1° | 0° | 0° |
+| | ±4 | 45.1° | 0° | 50° |
+| Forehand, max reach | ±4 | 28.2° | 0° | 50° |
+| Forehand, pulled in (0.3, 0.2) | ±4 | 63.7° | 0° | 50° |
+
+So the scroll changes **only** the face tilt. The blade's direction and the shaft's angle don't move at all (≤ 0.2°). That matches what you described: the blade keeps pointing where it did and the shaft barely moves.
+
+### 12.3 What the Puck references show
+
+From `reference_images/full-blade-tilt-fh.png`, `full-blade-tilt-bh.png` and `max_reach_blade_on_ice.png`. These are my readings of three stills, not measurements.
+
+- **Neutral:** the blade continues the shaft's line and stands upright. Same as ours.
+- **Full forehand tilt:** the blade kinks sideways off the shaft's line toward the puck and leans over it. We see its broad back face from above, so the front face points down at the ice.
+- **Full backhand tilt:** the blade looks short and thin and nearly continues the shaft. The stick looks lower and longer.
+- Puck's stick is one rigid piece. Rolling a rigid stick around its shaft does three things at once, because the blade is angled to the shaft:
+  1. the face leans (what we have today),
+  2. the blade swings sideways, so from above it's no longer in line with the shaft,
+  3. the toe would dig into the ice, so the shaft has to drop lower to keep the blade's bottom edge flat on the ice.
+- We do 1 and skip 2 and 3.
+
+**What I can't confirm from stills:** your notes say that at full backhand the blade ends up nearly *in line* with the shaft from above. The rigid-roll math says it should kink 20–30° off the line in both directions. It may be the camera angle in that screenshot, or Puck may treat the two directions differently. See Q11.
+
+### 12.4 Proposal
+
+Replace the blade-only roll with one rigid roll of the whole stick about the shaft line, then let the shaft drop so the blade's bottom edge stays on the ice.
+
+- **One number drives it:** the roll angle φ = scroll steps × 12.5°, as today. Each step is a fraction of the full pose, so tilting stays continuous. At φ = 0 every formula gives today's pose exactly.
+- **The blade's center stays on the aim point.** The mouse still puts the blade where it does today.
+- **Predicted poses at full scroll** (φ = 50°), from the rigid-roll formulas:
+
+| Aim | Shaft lie (today → new) | Blade yaw vs shaft, from above | Face tilt (today → new) |
+|---|---|---|---|
+| Max reach | 28° → 19° | 21° | 50° → 46° |
+| Mid reach | 38° → 27° | 28° | 50° → 43° |
+| Pulled in | 64° → 53° | 44° | 50° → 28° |
+
+- **Direction:** closing a face swings the toe toward that face's side, so the blade wraps around the puck and leans over it. Opening swings the toe away and lays the face back. The Q6 rule stays: the roll stays with the stick across the forehand/backhand flip, so the same scroll closes one side and opens the other.
+- **The shaft drops** by lowering its top end with the roll, about 0.9 studs at full scroll at mid reach. The hands aren't drawn yet, so nothing visibly detaches. When arms are added they follow that point.
+
+### 12.5 What changes for play
+
+- **The blade's direction now changes with scroll** (up to ~28° extended). That's the point: a closed blade cups the puck in a turn. It also changes where a shot goes at a given tilt.
+- **Less face tilt near the body.** With the shaft steep, rolling it mostly turns the blade and hardly leans it (28° instead of 50° pulled in). Real sticks do this too. It will make close-in lifts weaker in stage C. See Q13.
+- **The contact model's math is untouched,** but it reads the blade's pose, so its results shift. All stage A checks get re-run.
+
+### 12.6 Steps
+
+1. **Debug readout (F2):** per scroll step, show the shaft's lie, the blade's yaw vs the shaft, and the roll. No behavior change.
+2. **"Before" screenshots** at full forward and full backhand from a fixed camera, matched to the two Puck stills.
+3. **Build** the roll in `computeTarget` and `shaftTargets`. Config: one constant for how much the shaft's top end drops, one to scale the sideways swing (so both can be tuned by eye against Puck).
+4. **Measured checks** (below), then "after" screenshots from the same camera.
+5. **Your playtest:** carving and turning with the puck at full tilt.
+
+### 12.7 Acceptance checks
+
+1. **Neutral unchanged:** at 0 scroll the blade, shaft and handle poses differ from today's by ≤ 0.01 studs and ≤ 0.05° across the aim grid.
+2. **Continuous:** each scroll step moves the pose by a similar amount; no jump between any two steps, at any aim.
+3. **On the ice:** the blade's lowest edge stays within 0.02 studs of today's clearance at every step and aim. Neither end digs in or floats.
+4. **Connected:** blade, shaft and handle still overlap at every step and aim (heel gap ≤ today's).
+5. **Flip:** sweeping across the middle at full tilt, the largest blade turn per 0.02 of lateral is reported against today's 17.9°.
+6. **Prediction:** 0 stick mispredictions in tilted sweeps and flips.
+7. **Contact stage A re-run:** no tunneling, client = server on the scripted shots, repeatability, at full tilt both ways as well as neutral.
+
+### 12.8 Questions
+
+- **Q11. Which scroll direction and side is each Puck still?** For `full-blade-tilt-fh.png` and `full-blade-tilt-bh.png`: is the stick on its forehand or backhand side, and was it scrolled fully up or fully down? With that I can check the roll direction and whether Puck really treats the two ends differently. A short clip scrolling end to end with the stick held still would settle it.
+- **Q12. Shaft:** drop the shaft's top end with the roll (recommended, matches "lies lower and reaches farther out"), or keep the shaft fixed on the hands point and only move the blade?
+- **Q13. Face tilt near the body:** accept the weaker tilt when pulled in (true to a rigid stick, recommended to start), or boost the roll there so the face still reaches 50°?
+- **Q14. Blade shape:** our blade is short and tall (1.1 × 0.3) next to Puck's long, low one, and has no angled heel. Changing it also changes the contact footprint. Keep it out of this step (recommended) and do it right after?
+
+**Answers (2026-11-13):**
+- **Q11:** `full-blade-tilt-fh.png` is the forehand scrolled fully up; `full-blade-tilt-bh.png` is the backhand scrolled fully down. Under our Q6 rule both of those are the **closed** face, so the two stills show the same roll seen from each side. There's no Puck reference for the open face yet.
+- **Q12:** drop the shaft's top end with the roll, to see how it feels.
+- **Q13:** accept the weaker face tilt near the body.
+- **Q14:** blade shape comes later, as its own step.
+
+### 12.9 Results (2026-11-13)
+
+**Built:**
+- `StickSim.computeTilt` (new): turns the aim and scroll step into the face lean, the blade's sideways swing and the shaft drop, using the rigid-roll formulas.
+- `computeTarget` uses it for the blade; `shaftTargets` takes it for the shaft and handle.
+- `Config.Stick`: `TiltSwingScale` and `TiltShaftDrop`, both 1 (what a rigid stick does; 0 turns that part off).
+- `DebugOverlay`: the F2 readout gained a tilt line (scroll step, roll, shaft lie, blade vs shaft, face lean).
+- Contact math and input handling: not touched.
+
+**Measured (target math, fresh module, edit mode):**
+
+| Aim | Scroll | Shaft lie | Blade vs shaft, from above | Face lean | Toe direction (0° = straight ahead) |
+|---|---|---|---|---|---|
+| Forehand mid (0.6, 0.45) | 0 | 37.9° | 0° | 0° | 53° right |
+| | up 4 (closed) | 26.2° | 28.1° | 43.2° | 25° right |
+| | down 4 (open) | 26.2° | 28.1° | 43.2° | 81° right |
+| Backhand mid (−0.6, 0.45) | 0 | 45.1° | 0° | 0° | 42° left |
+| | down 4 (closed) | 32.0° | 32.8° | 40.1° | 9° left |
+| | up 4 (open) | 32.0° | 32.8° | 40.1° | 75° left |
+| Forehand max reach | ±4 | 18.9° | 21.2° | 46.4° | |
+| Forehand pulled in (0.3, 0.2) | ±4 | 50.3° | 37.9° | 35.5° | |
+| Backhand pulled in (−0.3, 0.2) | ±4 | 71.6° | 40.5° | 32.2° | |
+
+- Closed, the toe swings forward around the puck on both sides. At full backhand closed the blade points almost straight ahead, which is why it looks short and nearly in line with the shaft in the Puck still.
+- The shaft's line passes about 1.0 studs below the hands point at full scroll (mid and max reach), 0.09 at one step.
+
+| Check (§12.7) | Result |
+|---|---|
+| 1. Neutral unchanged | ✅ At 0 scroll the lean, swing and drop are exactly 0, so the pose code takes the same path as before. Spot values match the §12.2 readings (lie 37.9°, toe 53.3°). Not diffed against the old module across the whole grid. |
+| 2. Continuous | ✅ Each scroll step turns the blade 12.5–13.9° at every aim on the grid (21 laterals × 9 depths). |
+| 3. On the ice | ✅ The blade's lowest corner is 0.020 studs above the ice (the clearance) at every aim and step, and its long axis is level (0.00000). Lifted poses (past `LiftStart`) weren't in this grid. |
+| 4. Connected | ✅ The shaft still starts at the heel. Shaft and handle overlap by at least 0.037 at every aim and step. |
+| 5. Flip | ✅ Largest blade turn per 0.02 of lateral at full tilt: 1.7° at max reach, 1.8° at 0.45, 6.6° at 0.3, 14.9° at 0.2, 18.5° fully pulled back. Neutral is 17.9° there, so the tilt adds at most 0.6°. |
+| 6. Prediction | ✅ 0 stick or skater corrections in 12 s of live sweeps across the flip at full tilt both ways (±4 steps, at depth 0.5 and 0.15). |
+| 7. Contact at full tilt | ⚠ Partly. See the live shot run below. This was a new push-shot script, not the stage A series, so it isn't a like-for-like re-run. |
+
+**Screenshots:** edit-mode previews of the pose math (plain blocks, camera at eye height), before and after, were taken for full backhand closed and full forehand closed. They aren't in-game captures.
+
+**Worth knowing while you playtest:**
+- Fully pulled in on the backhand, the shaft is nearly upright (80°), so the scroll there is mostly a blade turn (up to ~40°) with little lean (32°).
+- The existing pulled-back leftovers (§10.7) are unchanged.
+
+**Playtest (you, 2026-11-13):** "incredible work."
+
+**Live shot run (2026-11-13, one client, Studio play mode):** 36 push shots. The stick is pulled back, then pushed straight out through a resting puck at about 21 studs/s. 6 shots each at 0, +4 and −4 steps, on the forehand and the backhand side.
+
+| | Contact made | Client = server (peak speed and direction) | Shots with a puck correction |
+|---|---|---|---|
+| Neutral, both sides | 12 of 12 | 12 of 12 | 0 |
+| Forehand, ±4 steps | 12 of 12 | 10 of 12 (the other two differ by ≤ 0.03 studs/s, 0.08°) | 0 |
+| Backhand, ±4 steps | 12 of 12 | 8 of 12 (differences up to 0.55 studs/s and 1.9°) | 5 |
+
+- No tunneling and no hops (puck height never changed).
+- No stick corrections on any shot.
+- The backhand corrections were small: position up to 0.11 studs. The reported velocity difference was up to 3.2, but my script lumped spin and speed together, so that number may be spin.
+- Neutral and tilted forehand shots had no corrections at all under this lagged network.
+- **Cause not found.** My guess: a leaning blade's contact line depends on the puck's exact height, and the puck's height already differs slightly between client and server (§11.11, the rocking finding). If so, it was there before this change too, since stage A was only measured with a flat blade. Not tested against the old tilt code.
+- **Network:** Studio's network simulator was on for this run (you confirmed): 55 ms each way, ±10 ms jitter, 0.5% packet loss. So the limit that applies is the jitter-and-loss one in §11.6: at most 2 shots in 20 with a correction, none over 1 stud or 5 studs/s. Sizes are inside it. The count is 5 in 36 overall (about 3 in 20), all of them tilted backhand shots, so it's slightly over and oddly clustered.
+- **Your playtest under the same network:** no drastic issues seen on the backhand.
+- **Shot direction now depends on tilt,** as expected: e.g. the same forehand push went −14° at neutral and +14° at ±4 steps.

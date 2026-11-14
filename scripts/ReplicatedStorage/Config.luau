@@ -82,6 +82,10 @@ Config.Stick = {
 	-- up = close (STICK_DESIGN.md Q4, decided 2026-11-09).
 	BladeAngleStep = math.rad(12.5),
 	BladeAngleSteps = 4,
+	-- The scroll rolls the whole stick around its shaft (STICK_DESIGN.md §12). Both are feel
+	-- knobs, 1 = what a rigid stick would do, 0 = off.
+	TiltSwingScale = 1, -- how far the blade swings sideways off the shaft's line
+	TiltShaftDrop = 1, -- how far the shaft's top end drops (1 keeps a rigid stick's blade level)
 
 	-- How the stick is driven toward its target (Milestone 0 compares both):
 	--   "Constraint": AlignPosition/AlignOrientation (closest to Puck's PID + output clamp)

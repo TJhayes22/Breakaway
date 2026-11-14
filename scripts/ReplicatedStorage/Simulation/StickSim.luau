@@ -58,6 +58,15 @@ local HEEL_LOCAL = Vector3.new(-C.BladeSize.X / 2, 0, 0)
 
 local StickSim = {}
 
+-- The scroll tilt's effect on the pose (STICK_DESIGN.md §12), from computeTilt.
+export type TiltPose = {
+	roll: number, -- the stick's roll around its shaft (radians); + tips the blade's +Z face down
+	alpha: number, -- resulting lean of the blade's face around its long axis (same sign)
+	swing: number, -- added to the toe yaw: the blade swings toward the closing face's side
+	drop: number, -- 0..1: fraction of the hands' height above the heel the shaft's top end drops
+	lie: number, -- the shaft's angle to the ice after the drop (readout only)
+}
+
 -- Blade target position in the skater's frame (X right, -Z forward), before lift: arc
 -- angle from aim.X, reach from aim.Y, never closer than MinBladeForward in front.
 local function bladeLocalXZ(aim: Vector2): (number, number)
@@ -90,18 +99,30 @@ end
 -- pieces around that line); within that plane it points as close to the hands as it can. The lower shaft starts at the heel; the handle (grip) ends ButtOverhang
 -- past the hands. They overlap more the closer the blade is to the hands.
 -- Returns the two center CFrames, LookVector running from the heel toward the butt.
-function StickSim.shaftTargets(bladeCF: CFrame, hands: Vector3): (CFrame, CFrame)
+--
+-- Scroll tilt (STICK_DESIGN.md §12): the tilt rolls the whole stick around the shaft, which
+-- swings the blade sideways off the shaft's line by tilt.swing and lowers the shaft. So the
+-- shaft's plane is the blade's direction with that swing taken back out, and the hands
+-- point it aims at drops by tilt.drop of its height above the heel. No tilt = no change.
+function StickSim.shaftTargets(bladeCF: CFrame, hands: Vector3, tilt: TiltPose?): (CFrame, CFrame)
 	local heel = bladeCF:PointToWorldSpace(HEEL_LOCAL)
-	local flat = bladeCF.XVector:Cross(Vector3.yAxis)
+	local xAxis = bladeCF.XVector
+	if tilt and tilt.swing ~= 0 then
+		xAxis = CFrame.Angles(0, tilt.swing, 0):VectorToWorldSpace(xAxis)
+	end
+	if tilt and tilt.drop ~= 0 then
+		hands -= Vector3.new(0, tilt.drop * (hands.Y - heel.Y), 0)
+	end
+	local flat = xAxis:Cross(Vector3.yAxis)
 	local normal = if flat.Magnitude > 1e-3 then flat.Unit else bladeCF.ZVector
 	local v = hands - heel
 	v -= normal * v:Dot(normal)
 	local dir: Vector3
-	if v:Dot(-bladeCF.XVector) > 0.1 * v.Magnitude then
+	if v:Dot(-xAxis) > 0.1 * v.Magnitude then
 		dir = v.Unit
 	else
 		-- Hands ahead of the heel (shouldn't happen in play): fall back to the default lie.
-		dir = (-bladeCF.XVector * math.cos(C.LieAngle) + bladeCF.YVector * math.sin(C.LieAngle)).Unit
+		dir = (-xAxis * math.cos(C.LieAngle) + bladeCF.YVector * math.sin(C.LieAngle)).Unit
 	end
 	-- Roll: both pieces turn around their own long axis with the blade's scroll tilt (the
 	-- wrist roll, §10.8), like a real stick turning in the hands. Their line doesn't move.
@@ -176,20 +197,58 @@ function StickSim.computeBladeYaw(aim: Vector2): BladeYaw
 	}
 end
 
+-- Scroll tilt (STICK_DESIGN.md §12): the scroll rolls the whole stick around its shaft, like
+-- Puck's rigid stick, instead of rolling the blade around its own long axis. Because the
+-- blade is angled to the shaft, one roll does three things: the face leans (alpha), the
+-- blade swings sideways off the shaft's line (swing), and the shaft lies lower so the
+-- blade's bottom edge stays flat on the ice (drop). The steeper the shaft, the more of the
+-- roll goes into swing and the less into lean. Pure function of the input; all zero at 0.
+function StickSim.computeTilt(aim: Vector2, bladeSteps: number): TiltPose
+	-- Sign as before (§10.8): bladeSteps > 0 (scroll up) closes the forehand's -Z face.
+	local roll = -bladeSteps * C.BladeAngleStep
+	-- The untilted shaft's lie: from the heel up to the hands, in the skater's frame.
+	local blade = StickSim.computeBladeYaw(aim)
+	local bx, bz = bladeLocalXZ(aim)
+	local hx, hz = handsLocalXZ(aim)
+	local halfLen = C.BladeSize.X / 2
+	local heelX = bx - math.sin(blade.toeYaw) * halfLen
+	local heelZ = bz + math.cos(blade.toeYaw) * halfLen
+	local rise = BODY_HALF_HEIGHT + C.HandAnchor.Y - (C.BladeSize.Y / 2 + C.IceClearance)
+	local lie0 = math.atan2(rise, math.sqrt((hx - heelX) ^ 2 + (hz - heelZ) ^ 2))
+	-- Rigid roll by phi about a shaft at lie0, then lower the shaft until the blade is level.
+	local phi = math.abs(roll)
+	local sign = math.sign(roll)
+	local lie = math.atan(math.tan(lie0) * math.cos(phi))
+	local lean = math.asin(math.sin(phi) * math.cos(lie))
+	local swing = math.atan2(
+		math.sin(lie0) * math.sin(phi),
+		math.cos(lie0) * math.cos(lie) + math.sin(lie0) * math.cos(phi) * math.sin(lie)
+	)
+	local drop = C.TiltShaftDrop * (1 - math.cos(phi))
+	return {
+		roll = roll,
+		alpha = sign * lean,
+		swing = sign * swing * C.TiltSwingScale,
+		drop = drop,
+		lie = math.atan(math.tan(lie0) * (1 - drop)),
+	}
+end
+
 -- Exposed so tests/debug tools can compute the same target the simulation uses.
 function StickSim.computeTarget(rootPosition: Vector3, heading: number, aim: Vector2, bladeSteps: number): CFrame
 	local liftT = if aim.Y > C.LiftStart then (aim.Y - C.LiftStart) / (1 - C.LiftStart) else 0
 
 	local blade = StickSim.computeBladeYaw(aim)
 
-	-- Face tilt (scroll) is a wrist roll (STICK_DESIGN.md §10.8): a fixed roll around the
-	-- blade's long axis that stays with the blade as it swings between forehand and backhand,
-	-- like real hockey. With this frame, +X rotation tips the +Z face down. Forehand (toe
-	-- right): -Z faces forward, so bladeSteps > 0 (scroll up) closes it; on the backhand the
-	-- blade has turned around, +Z faces forward, and the same roll opens it. Scroll down is
-	-- the reverse: forehand open, backhand closed. Flip the leading minus to reverse scroll.
-	local tilt = bladeSteps * C.BladeAngleStep
-	local alpha = -tilt
+	-- Face tilt (scroll) is a wrist roll (STICK_DESIGN.md §10.8) that stays with the stick as
+	-- it swings between forehand and backhand, like real hockey. With this frame, +X rotation
+	-- tips the +Z face down. Forehand (toe right): -Z faces forward, so bladeSteps > 0 (scroll
+	-- up) closes it; on the backhand the blade has turned around, +Z faces forward, and the
+	-- same roll opens it. Scroll down is the reverse: forehand open, backhand closed. The roll
+	-- is about the shaft (§12), so it also swings the toe toward the closing face's side.
+	local tilt = StickSim.computeTilt(aim, bladeSteps)
+	local alpha = tilt.alpha
+	local toeYaw = blade.toeYaw + tilt.swing
 
 	-- Keep the lowest edge of the (possibly tilted) blade just above the ice.
 	local halfExtent = 0.5 * (C.BladeSize.Y * math.cos(alpha) + C.BladeSize.Z * math.abs(math.sin(alpha)))
@@ -201,7 +260,7 @@ function StickSim.computeTarget(rootPosition: Vector3, heading: number, aim: Vec
 	local flat = rootPosition + yaw:VectorToWorldSpace(Vector3.new(localX, 0, localZ))
 	local position = Vector3.new(flat.X, y, flat.Z)
 
-	local toe = yaw:VectorToWorldSpace(Vector3.new(math.sin(blade.toeYaw), 0, -math.cos(blade.toeYaw)))
+	local toe = yaw:VectorToWorldSpace(Vector3.new(math.sin(toeYaw), 0, -math.cos(toeYaw)))
 	local flatPose = CFrame.fromMatrix(position, toe, Vector3.yAxis)
 	local target = flatPose * CFrame.Angles(alpha, 0, 0)
 
@@ -329,7 +388,7 @@ function StickSim.step(rec: any, input: any, dt: number)
 	-- will be (the body moves during the step too), so it doesn't trail during sweeps.
 	local rootNext = root.Position + root.AssemblyLinearVelocity * dt
 	local hands = StickSim.handAnchor(rootNext, heading, input.aim)
-	local shaftCF, gripCF = StickSim.shaftTargets(bladeNext, hands)
+	local shaftCF, gripCF = StickSim.shaftTargets(bladeNext, hands, StickSim.computeTilt(input.aim, input.bladeSteps))
 	setPiece(pieces[2], rec.shaft, driveShaft(rec.shaft, shaftCF, dt))
 	setPiece(pieces[3], rec.handle, driveShaft(rec.handle, gripCF, dt))
 	-- Published for rendering (viewmodel, HUD). Only written on change.
