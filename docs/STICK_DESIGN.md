@@ -726,3 +726,21 @@ Replace the blade-only roll with one rigid roll of the whole stick about the sha
 - **Network:** Studio's network simulator was on for this run (you confirmed): 55 ms each way, ±10 ms jitter, 0.5% packet loss. So the limit that applies is the jitter-and-loss one in §11.6: at most 2 shots in 20 with a correction, none over 1 stud or 5 studs/s. Sizes are inside it. The count is 5 in 36 overall (about 3 in 20), all of them tilted backhand shots, so it's slightly over and oddly clustered.
 - **Your playtest under the same network:** no drastic issues seen on the backhand.
 - **Shot direction now depends on tilt,** as expected: e.g. the same forehand push went −14° at neutral and +14° at ±4 steps.
+
+**Follow-up run (2026-11-13, same lagged network, 52 more push shots with each corrected property logged):**
+
+| Shots | With a puck correction | What was corrected |
+|---|---|---|
+| Forehand, full tilt (12) | 0 | |
+| Backhand, neutral (8) | 2 | spin only (about 3.2–3.5 rad/s) |
+| Backhand, closed, −4 steps (16) | 3 | position 0.10–0.13 studs, speed 0.3–0.7 studs/s |
+| Backhand, open, +4 steps (16) | 4 | three spin only (about 3.1–3.3 rad/s), one position 0.17 studs |
+
+- **It isn't the tilt.** Neutral backhand shots get corrected too, and the first half of this run had 0 corrections in 16 tilted backhand shots while the second half had 7 in 16. A steady math disagreement wouldn't come and go like that.
+- **Over half are spin-only** corrections of about 3 rad/s. That matches the puck-rocking finding in §11.11, which happens with no stick involved.
+- **Everything is small:** no position correction over 0.17 studs, no speed correction over 0.7 studs/s. The §11.6 lagged limits are 1 stud and 5 studs/s.
+- **The count is still over the limit:** across both runs, 14 of 88 shots (about 3 in 20, limit 2 in 20).
+- **Unexplained: it only happens on the backhand side.** 0 of 30 forehand shots against 14 of 58 backhand shots.
+- **Client and server still agree on the shot itself:** peak speed and direction matched to within 0.2 studs/s and 2° on every shot.
+- **Not separated yet:** how much of this is the simulated packet loss and jitter. That needs the same series with the network simulator off.
+- **A planned A/B (swing and drop switched off) didn't work:** changing `Config` from the test script doesn't reach the running game's copy, so both halves ran the normal settings. Some shots in the second half were faster (31–33 studs/s instead of 21) because my test script's input timing isn't exact; client and server agreed on those too.
