@@ -15,7 +15,10 @@
 --   * On contact the puck takes the piece's speed along the contact normal plus a little
 --     bounce, and friction drags it along the direction the piece is moving.
 --   * The stick is not slowed by the puck (its velocity is rewritten every step anyway).
--- Stage A: the contact normal is horizontal. Lift (3D normal) is stage C; grip is stage B.
+--   * Grip (stage B, Config.Contact.FaceGrip): while the puck is pressed on a blade face,
+--     its sliding along the face is slowed. It acts along the face only, so it never pulls
+--     the puck toward the blade. 0 = off.
+-- The contact normal is horizontal for now. Lift (3D normal) is stage C.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
@@ -34,6 +37,7 @@ export type Piece = {
 	halfUp: number, -- half size along local Y
 	halfThick: number, -- half size along the remaining local axis; also the footprint's half width
 	followHeight: boolean, -- blade: slide the footprint along local Y to the puck's height (tilted blade)
+	grip: boolean, -- blade: FaceGrip applies on its flat faces
 }
 
 local StickPuckContact = {}
@@ -150,6 +154,10 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 	local px, pz = p0.X, p0.Z
 	local vx, vz = v0.X, v0.Z
 	local touched = false
+	-- Last contact this step where the puck was pressed on a blade's flat face (for grip):
+	-- the piece, time into the step, contact point, face direction and puck height.
+	local gPiece: Piece? = nil
+	local gT, gCx, gCz, gUx, gUz, gPy = 0, 0, 0, 1, 0, 0
 	-- Lying flat on the ice (the same test PuckSim uses), the puck's measured height differs
 	-- by a few thousandths of a stud between client and server (it sinks and rocks a little,
 	-- STICK_DESIGN.md §11.11). A leaning blade's footprint depends on that height, so tilted
@@ -162,8 +170,20 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 	end
 
 	-- Velocity response at a contact: piece, time into the step, normal (piece -> puck),
-	-- contact point on the piece.
-	local function resolve(piece: Piece, t: number, nx: number, nz: number, cx: number, cz: number, py: number)
+	-- contact point on the piece, puck height, whether the contact is on a flat side (not
+	-- an end), and the piece's direction there.
+	local function resolve(
+		piece: Piece,
+		t: number,
+		nx: number,
+		nz: number,
+		cx: number,
+		cz: number,
+		py: number,
+		onFlat: boolean,
+		ux: number,
+		uz: number
+	)
 		touched = true
 		local center = piece.cf.Position + piece.vel * t
 		local vp = piece.vel + piece.omega:Cross(Vector3.new(cx - center.X, py - center.Y, cz - center.Z))
@@ -171,6 +191,9 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 		local vn = rvx * nx + rvz * nz
 		if vn >= 0 then
 			return -- already separating
+		end
+		if onFlat and piece.grip then
+			gPiece, gT, gCx, gCz, gUx, gUz, gPy = piece, t, cx, cz, ux, uz, py
 		end
 		-- No bounce on gentle contact (so a carried puck doesn't chatter), full bounce on hits.
 		local e = C.Restitution
@@ -245,7 +268,7 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 					-- Local (s, d) -> world: s along u, d along (-u.z, u.x).
 					local nx, nz = nls * ucx - nld * ucz, nls * ucz + nld * ucx
 					local cx, cz = ocx + ucx * ks, ocz + ucz * ks
-					resolve(piece, tc, nx, nz, cx, cz, py)
+					resolve(piece, tc, nx, nz, cx, cz, py, ks == qs, ucx, ucz)
 					local rest = (1 - tau) * h
 					ex, ez = cx + nx * R + vx * rest, cz + nz * R + vz * rest
 				end
@@ -265,7 +288,7 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 					end
 					local nx, nz = nls * fUx - nld * fUz, nls * fUz + nld * fUx
 					local cx, cz = fOx + fUx * ks, fOz + fUz * ks
-					resolve(piece, tb, nx, nz, cx, cz, py)
+					resolve(piece, tb, nx, nz, cx, cz, py, ks == s, fUx, fUz)
 					ex, ez = cx + nx * R, cz + nz * R
 				end
 			end
@@ -275,6 +298,17 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 
 	if not touched then
 		return
+	end
+	-- Grip: the puck was pressed on a blade face this step. Slow its sliding along the face
+	-- (relative to the blade at the contact point) at FaceGrip per second. Only the along-face
+	-- part changes, so the puck is never pulled toward the blade.
+	if gPiece and C.FaceGrip > 0 then
+		local center = gPiece.cf.Position + gPiece.vel * gT
+		local vp = gPiece.vel + gPiece.omega:Cross(Vector3.new(gCx - center.X, gPy - center.Y, gCz - center.Z))
+		local slide = (vx - vp.X) * gUx + (vz - vp.Z) * gUz
+		local cut = slide * (1 - math.exp(-C.FaceGrip * dt))
+		vx -= gUx * cut
+		vz -= gUz * cut
 	end
 	local speed = math.sqrt(vx * vx + vz * vz)
 	if speed > Config.Puck.MaxSpeed then

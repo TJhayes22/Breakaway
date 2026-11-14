@@ -339,7 +339,8 @@ end
 local function contactPieces(rec: any): { any }
 	local pieces = rec.pieces
 	if not pieces then
-		local function piece(longAxis: string, halfLen: number, halfUp: number, halfThick: number, followHeight: boolean)
+		-- isBlade: the footprint follows the puck's height, and FaceGrip applies.
+		local function piece(longAxis: string, halfLen: number, halfUp: number, halfThick: number, isBlade: boolean)
 			return {
 				cf = CFrame.identity,
 				vel = Vector3.zero,
@@ -348,7 +349,8 @@ local function contactPieces(rec: any): { any }
 				halfLen = halfLen,
 				halfUp = halfUp,
 				halfThick = halfThick,
-				followHeight = followHeight,
+				followHeight = isBlade,
+				grip = isBlade,
 			}
 		end
 		pieces = {

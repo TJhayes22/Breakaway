@@ -356,7 +356,7 @@ The user's verdict: "HUGE IMPROVEMENT, this is feeling really close to puck!" Tw
 
 ## 11. Part 2 plan: the stick–puck contact model (2026-11-12)
 
-**Status: stage A built and measured 2026-11-12 (§11.11). Two checks are still open: the lagged-network runs, which need Studio's network simulator switched on by hand, and the hop when the puck is pinned on the boards. Stage A playtest not done yet. Stages B and C not started.**
+**Status: stage A built, measured and playtested (§11.11, §12.9). Stage B (carry) built and measured 2026-11-14 with `FaceGrip` = 0 (§11.13); its playtest is not done yet. Stage C (lift) not started. Still open from stage A: the hop when the puck is pinned on the boards, and the measured 20-shot lagged series.**
 
 ### 11.1 The problem
 
@@ -566,6 +566,58 @@ Measured over MCP with your hands off Studio.
 - **A puck hitting the boards at 80+ studs/s** pops up and tumbles, and client and server disagree about the bounce (corrections of 12 studs/s and more). That's Roblox's puck–board collision, not the stick. Not fixed; it belongs with rink and puck work.
 
 **Not done:** the stage A feel playtest.
+
+### 11.13 Stage B results: carry (2026-11-14)
+
+(Out of number order so it sits next to the stage A results.)
+
+**Built:** `Config.Contact.FaceGrip`, set to **0** (Q8). While the puck is pressed on a flat face of the blade, its sliding along the face dies off at `FaceGrip` per second (5 means the sliding speed drops by ~63% every 0.2 s).
+- It only changes the puck's speed along the face. It can't pull the puck toward the blade.
+- It applies to the blade's two faces only, not to the toe, heel, shaft or handle.
+- At 0 the code path is skipped, so stage A behavior is unchanged.
+
+**How it was measured:**
+- **Live:** Studio play mode, scripted inputs, server-side recording, with the network simulator on (ping ~120 ms). Only run at `FaceGrip` 0.
+- **Offline:** the contact module run by hand in edit mode with the real blade poses, the blade only (no shaft), the stick held at a fixed aim, and the skater's velocity always pointing where it faces. Used to compare `FaceGrip` values. It agrees with the live turn at 0 (puck lost at 13° offline, 15–20° live).
+
+| Check | Result |
+|---|---|
+| 9. Straight carry | ✅ Live, blade pulled back on the forehand (aim 0.4, 0.2; face 10° off square): carried 42.8 studs at 15 studs/s. Gap 0.005 the whole way (limit 0.1), the puck moved 0.009 along the blade, no hop (height steady at 0.072 at cruise), speed changed by at most 0.16 studs/s between frames. 2 spin-only puck corrections (the known rocking issue). |
+| 10. Carry through a turn | Reported below. |
+| 11. Release | ✅ Live: braking left the puck behind at once (gap 0.25 after 0.1 s, 3.6 after 0.5 s; the puck kept 14.6 of its 15 studs/s). Offline, the result is identical at `FaceGrip` 0 and 40. |
+
+**Finding 1: a straight push only holds when the face is close to square.**
+- The ordinary contact friction (`FaceFriction` 0.3) holds the puck on a face up to ~17° off square. That covers the pulled-back poses (8–17°) and the far sides.
+- With the stick extended, the face is turned 30–65° inward (§10.3, the toe follows the hands line). At `FaceGrip` 0 the puck slides to the heel and is left behind:
+
+| Pose (aim) | Face off square | `FaceGrip` 0 | 5 | 20 |
+|---|---|---|---|---|
+| Pulled back (±0.4, 0.2) | 10–14° | kept, no slide | kept | kept |
+| Extended, forehand (0.7, 0.5) | 32° | lost off the heel after 1.6 s | kept, slid 0.22 | kept, slid 0.07 |
+| Extended, backhand (−0.7, 0.5) | 40° | lost off the heel after 1.3 s | kept, slid 0.35 | kept, slid 0.11 |
+
+(Offline, 30 studs at 15 studs/s. The blade is 1.1 long, so the puck starts 0.55 from either end.)
+
+**Finding 2 (check 10): grip barely helps in a turn.** Full-speed (25 studs/s) 90° turn with the stick held still. The number is how far into the turn the puck leaves the blade; it always leaves off the toe.
+
+| Pose, turn direction | `FaceGrip` 0 | 5 | 10 | 20 | 40 |
+|---|---|---|---|---|---|
+| Forehand pulled back, turning toward the puck | 13° | 15° | 18° | 23° | 30° |
+| Forehand extended, turning toward the puck | 25° | 28° | 28° | 33° | 40° |
+| Backhand extended, turning toward the puck | 33° | 33° | 35° | 38° | 45° |
+| Any pose, turning away from the puck | 1–4° | same | same | same | same |
+
+- Live at 0 (forehand pulled back, turning toward the puck): the puck slid 0.4 studs along the blade by 11° and was off the toe by 20°.
+- Why: the turn needs the puck to change direction at about 65 studs/s² (25 studs/s × 150°/s). A face that doesn't turn into the puck can't supply that, and grip only slows the slide.
+- Turning away, the blade simply moves off the puck. Grip can't act because it never pulls.
+- So no `FaceGrip` value in this range carries the puck through a turn with a still stick. The player has to turn the blade into the turn and cup the puck, as in Puck.
+
+**Recommendation:** keep `FaceGrip` at 0 for the playtest. If straight pushes with the stick extended feel too slippery, try 5: it fixes those and changes turns very little.
+
+**Not done:**
+- Live runs at `FaceGrip` above 0 (the turn table is offline only).
+- A carry where the stick moves during the turn, which is how a player would do it. That's for your playtest.
+- The stage B feel playtest.
 
 ### 11.12 How other players' sticks are shown (answered 2026-11-12)
 

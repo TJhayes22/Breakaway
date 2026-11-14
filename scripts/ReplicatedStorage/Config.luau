@@ -132,6 +132,10 @@ Config.Contact = {
 	RestitutionMinSpeed = 2,
 	RestitutionFullSpeed = 6,
 	FaceFriction = 0.3, -- friction during a hit: drags the puck along the blade's motion
+	-- Grip assist (STICK_DESIGN.md §11.4, Q8): while the puck is pressed on a blade face, its
+	-- sliding along the face dies off at this rate (1/s), like tape on a blade. It never
+	-- pulls the puck toward the blade. 0 = off (pure, like Puck).
+	FaceGrip = 0,
 	Skin = 0.005, -- gap kept between puck and stick after contact
 	-- Also set the puck's position on contact so it ends the step exactly on the surface.
 	-- false = velocity only (the puck ends up to one step of travel ahead; never inside).
