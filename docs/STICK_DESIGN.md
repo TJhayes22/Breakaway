@@ -484,6 +484,10 @@ Measured over MCP with your hands off Studio.
 12. **Lift table:** measured launch angle and peak height at 0, 1, 2 and 4 steps, forehand and backhand, against the table in §11.4.
 13. **Flat blade:** at 0 steps, peak height < 0.05 studs for any hit below `FlatLiftMinSpeed`, rising to the calculated ~2 studs at a 70 studs/s hit. Closed: < 0.05 at any speed.
 14. **No hop while carrying:** an open blade pushing at ≤ 12 studs/s keeps the puck on the ice.
+15. **In and out of "flat" (added 2026-11-13, §12.9):** the contact math uses the puck's resting height while it lies flat on the ice and its real height otherwise. Check for corrections or client/server mismatches at the moment it switches, in three cases:
+    - a puck landing after a lift,
+    - a bouncing puck,
+    - a puck starting to lift off a closed blade.
 
 ### 11.7 Risks and limitations
 
@@ -744,3 +748,48 @@ Replace the blade-only roll with one rigid roll of the whole stick about the sha
 - **Client and server still agree on the shot itself:** peak speed and direction matched to within 0.2 studs/s and 2° on every shot.
 - **Not separated yet:** how much of this is the simulated packet loss and jitter. That needs the same series with the network simulator off.
 - **A planned A/B (swing and drop switched off) didn't work:** changing `Config` from the test script doesn't reach the running game's copy, so both halves ran the normal settings. Some shots in the second half were faster (31–33 studs/s instead of 21) because my test script's input timing isn't exact; client and server agreed on those too.
+
+**Clean-network run and cause (2026-11-13, network simulator off, 52 push shots with frame-exact input):**
+
+| Shots | With a puck correction | What was corrected |
+|---|---|---|
+| Forehand, neutral (6) | 0 | |
+| Forehand, ±4 steps (12) | 1 | spin only |
+| Backhand, neutral (10) | 3 | spin only |
+| Backhand, open, +4 steps (12) | 0 | |
+| Backhand, closed, −4 steps (12) | **8** | position 0.10–0.13 studs, speed 0.26 studs/s |
+
+- **This corrects the earlier conclusion: it is a real disagreement, and it does involve the tilt.** With no lag at all, the closed backhand shot was corrected 8 times in 12. That fails the clean-network limit (1 in 20), though each correction is small.
+- **What happens:** a tilted shot has two possible results a hair apart (25.23 studs/s at −18.1°, or 25.10 at −18.7°), and client and server don't always land on the same one. Neutral shots have one result every time (0.00 spread).
+- **Cause, confirmed by experiment:** the contact math reads the puck's exact height to find where a leaning blade's face is. A puck lying on the ice sits at slightly different heights on client and server (0.078–0.090; the sinking and rocking findings in §11.11). With a flat blade the height doesn't matter; with a leaning one, a few thousandths of a stud decides which step the contact lands in.
+- **Experiment:** I temporarily made the contact math use one fixed height while the puck lies flat on the ice, and re-ran 38 tilted shots. Position corrections: **0 of 38** (0 of 16 on the closed backhand). Every repeat of a shot gave one result, and client matched server on all 38. The change has been taken back out; Studio matches the committed scripts.
+- **So it's older than the tilt rework.** The old blade-only tilt leaned the face more (50°), and stage A was only measured with a flat blade.
+- **Still there with the experiment in:** spin-only corrections of about 3 rad/s in 6 of 38 shots. That's the puck rocking on the ice (§11.11), not the stick.
+- **Proposed fix (needs your OK, it's a contact-math change):** keep the experiment's change. While the puck lies flat on the ice (the same test `PuckSim` already uses), the contact math uses the puck's resting height instead of its measured one. Airborne pucks still use the real height, so stage C lift isn't affected.
+
+**Fix applied (2026-11-13, your decision):** the change from the experiment is in `StickPuckContact` for good. Your conditions:
+1. **Re-run under the real network simulator** (55 ms each way, ±10 ms jitter, 0.5% loss): the 38-shot experiment was run with the simulator **off**. Results of both runs with the final code are below.
+2. **Resting height comes from the puck's size:** half the puck part's thickness (`puck.Size.X / 2`, its cylinder axis), not a fixed number. The ice is taken to be at y = 0, as the rest of the puck code already assumes.
+   - Still fixed numbers that would need to change with the puck's scale: `Config.Puck.Radius`, `HalfHeight` and `FlatOnIceY`.
+3. **Puck rocking is logged as its own open issue** (below).
+4. **Stage C tests for switching in and out of "flat"** are added as check 15 in §11.6.
+
+**Open issue: puck rocking on the ice.** Lying flat, the puck rocks and sinks slightly under Roblox's resting contact, and client and server drift apart (§11.11). It shows up as spin-only corrections of about 3 rad/s on roughly 1 shot in 6, with or without a stick involved. The fix above stops it from affecting stick contact; it does not fix the rocking. Not started. It belongs with rink and puck work.
+
+**Final code, clean network (2026-11-13, simulator off, 38 tilted push shots):** 0 position corrections (0 of 16 on the closed backhand). Client matched server on all 38, and every repeat of a shot gave one result. 9 shots had a spin-only correction of about 3 rad/s (the rocking issue above).
+
+**Final code, lagged network (2026-11-13; simulator on at 55 ms each way, ±10 ms jitter, 0.5% loss; measured ping 120–123 ms):** 50 push shots: 38 tilted (both sides, both directions) and 12 neutral.
+
+| | Result |
+|---|---|
+| Position or speed corrections on the puck | **0 of 50** (was 5 of 12 on tilted backhand shots before the fix, same network) |
+| Stick or skater corrections | 0 of 50 |
+| Spin-only puck corrections (about 3 rad/s) | 9 of 50, on tilted and neutral shots alike |
+| Client = server, peak speed and direction | 48 of 50 exact. The other two are neutral forehand shots that differ by 0.05 studs/s with no correction reported; most likely my once-per-frame sampling of the peak. |
+| Contact made | 50 of 50 |
+
+- **Against the §11.6 lagged limits:** no correction came near the size limits (1 stud, 5 studs/s). On the count limit (at most 2 shots in 20 with any correction), it passes if spin-only corrections are left out (0 in 50) and fails if they're counted (9 in 50, about 4 in 20). All of those are the puck-rocking issue above.
+- **One odd shot:** a forehand closed shot went sideways at 18.7 studs/s instead of forward at 26.7. Client and server agreed on it and nothing was corrected, so it was the input, not a mismatch. **Cause (you, 2026-11-13):** you accidentally moved the mouse in the playtest window during that shot.
+- **Not measured:** whether the client's puck is within 0.1 studs of the server's 0.5 s after a correction (§11.6). There were no position corrections to measure it on.
+
+**Closed (you, 2026-11-13): "This is done."** The contact fix is accepted. Puck rocking stays open as its own issue. **Next: contact stage B (carry), §11.5.**

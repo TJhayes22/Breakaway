@@ -150,6 +150,16 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 	local px, pz = p0.X, p0.Z
 	local vx, vz = v0.X, v0.Z
 	local touched = false
+	-- Lying flat on the ice (the same test PuckSim uses), the puck's measured height differs
+	-- by a few thousandths of a stud between client and server (it sinks and rocks a little,
+	-- STICK_DESIGN.md §11.11). A leaning blade's footprint depends on that height, so tilted
+	-- shots came out a hair different on each side (§12.9). Use the resting height instead:
+	-- half the puck's thickness (the cylinder's axis is its X) above the ice at y = 0.
+	-- An airborne puck keeps its real height.
+	local flatY: number? = nil
+	if p0.Y < Config.Puck.FlatOnIceY and math.abs(v0.Y) < Config.Puck.FlatOnIceMaxVy then
+		flatY = puck.Size.X / 2
+	end
 
 	-- Velocity response at a contact: piece, time into the step, normal (piece -> puck),
 	-- contact point on the piece.
@@ -199,7 +209,7 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 	local R0 = PUCK_R + C.Skin
 	for k = 0, n - 1 do
 		local ta, tb = k * h, (k + 1) * h
-		local py = p0.Y + v0.Y * ta
+		local py = flatY or (p0.Y + v0.Y * ta)
 		-- Where the puck ends this sub-step; pieces may change it.
 		local ex, ez = px + vx * h, pz + vz * h
 		for _, piece in near do
