@@ -136,6 +136,13 @@ Config.Contact = {
 	-- sliding along the face dies off at this rate (1/s), like tape on a blade. It never
 	-- pulls the puck toward the blade. 0 = off (pure, like Puck).
 	FaceGrip = 0,
+	-- Lift (STICK_DESIGN.md §11.4): an open blade face sends the puck up at its lean angle.
+	-- LiftScale scales the upward part (1 = as the face angle gives, 0 = no lift).
+	LiftScale = 1,
+	-- A flat blade also lifts a little on very hard hits (Q9): none below FlatLiftMinSpeed
+	-- (closing speed, studs/s), ramping up to FlatLiftMaxAngle at the blade's speed cap.
+	FlatLiftMinSpeed = 45,
+	FlatLiftMaxAngle = math.rad(8),
 	Skin = 0.005, -- gap kept between puck and stick after contact
 	-- Also set the puck's position on contact so it ends the step exactly on the surface.
 	-- false = velocity only (the puck ends up to one step of travel ahead; never inside).

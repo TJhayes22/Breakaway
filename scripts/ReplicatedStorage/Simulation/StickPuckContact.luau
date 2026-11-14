@@ -18,7 +18,10 @@
 --   * Grip (stage B, Config.Contact.FaceGrip): while the puck is pressed on a blade face,
 --     its sliding along the face is slowed. It acts along the face only, so it never pulls
 --     the puck toward the blade. 0 = off.
--- The contact normal is horizontal for now. Lift (3D normal) is stage C.
+--   * Lift (stage C): on a blade face, the contact normal is the face's real 3D direction.
+--     An open face (leaning back) sends the puck up at its lean angle; a flat face lifts a
+--     little on very hard hits; a closed face never lifts a puck off the ice. Toe, heel,
+--     shaft and handle contacts stay horizontal.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
@@ -152,7 +155,7 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 	local p0 = puck.Position
 	local v0 = puck.AssemblyLinearVelocity
 	local px, pz = p0.X, p0.Z
-	local vx, vz = v0.X, v0.Z
+	local vx, vy, vz = v0.X, v0.Y, v0.Z
 	local touched = false
 	-- Last contact this step where the puck was pressed on a blade's flat face (for grip):
 	-- the piece, time into the step, contact point, face direction and puck height.
@@ -187,8 +190,37 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 		touched = true
 		local center = piece.cf.Position + piece.vel * t
 		local vp = piece.vel + piece.omega:Cross(Vector3.new(cx - center.X, py - center.Y, cz - center.Z))
-		local rvx, rvz = vx - vp.X, vz - vp.Z
-		local vn = rvx * nx + rvz * nz
+		local rvx, rvy, rvz = vx - vp.X, vy - vp.Y, vz - vp.Z
+		local vnh = rvx * nx + rvz * nz -- closing speed seen from above (negative = closing)
+		-- Lift: how far the contact normal points up or down (the sine of its angle). Only on
+		-- a blade face; everything else stays horizontal.
+		local sinL = 0
+		if onFlat and piece.grip then
+			local rot = piece.cf.Rotation
+			local w = piece.omega.Magnitude
+			if w > 1e-6 then
+				rot = CFrame.fromAxisAngle(piece.omega / w, w * t) * rot
+			end
+			local face = rot.ZVector
+			local ny = if face.X * nx + face.Z * nz >= 0 then face.Y else -face.Y
+			if ny < -0.01 then
+				-- Closed face: knocks a puck in the air down, never lifts or digs in a puck
+				-- lying on the ice (that contact stays horizontal).
+				if not flatY then
+					sinL = ny
+				end
+			else
+				sinL = math.max(ny, 0)
+				-- A flat (or barely open) face still lifts a little on very hard hits.
+				if -vnh > C.FlatLiftMinSpeed then
+					local span = math.max(Config.Stick.MaxSweepSpeed - C.FlatLiftMinSpeed, 1e-3)
+					local a = C.FlatLiftMaxAngle * math.min(1, (-vnh - C.FlatLiftMinSpeed) / span)
+					sinL = math.max(sinL, math.sin(a))
+				end
+			end
+		end
+		local cosL = math.sqrt(1 - sinL * sinL)
+		local vn = vnh * cosL + rvy * sinL
 		if vn >= 0 then
 			return -- already separating
 		end
@@ -199,10 +231,11 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 		local e = C.Restitution
 			* math.clamp((-vn - C.RestitutionMinSpeed) / (C.RestitutionFullSpeed - C.RestitutionMinSpeed), 0, 1)
 		local jn = -(1 + e) * vn
-		vx += jn * nx
-		vz += jn * nz
-		-- Friction along the surface, limited by how hard the hit was.
-		local tx, tz = rvx - vn * nx, rvz - vn * nz
+		vx += jn * nx * cosL
+		vz += jn * nz * cosL
+		vy += jn * sinL * C.LiftScale
+		-- Friction along the surface (seen from above), limited by how hard the hit was.
+		local tx, tz = rvx - vnh * nx, rvz - vnh * nz
 		local tm = math.sqrt(tx * tx + tz * tz)
 		if tm > 1e-6 then
 			local f = math.min(C.FaceFriction * jn, tm)
@@ -230,9 +263,12 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 	local n = C.SubSteps
 	local h = dt / n
 	local R0 = PUCK_R + C.Skin
+	-- The puck's height through the step: the resting height while it lies flat, until a
+	-- contact in this step lifts it.
+	local pyNow = flatY or p0.Y
 	for k = 0, n - 1 do
 		local ta, tb = k * h, (k + 1) * h
-		local py = flatY or (p0.Y + v0.Y * ta)
+		local py = pyNow
 		-- Where the puck ends this sub-step; pieces may change it.
 		local ex, ez = px + vx * h, pz + vz * h
 		for _, piece in near do
@@ -294,6 +330,9 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 			end
 		end
 		px, pz = ex, ez
+		if not flatY or vy ~= 0 then
+			pyNow += vy * h
+		end
 	end
 
 	if not touched then
@@ -314,7 +353,7 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 	if speed > Config.Puck.MaxSpeed then
 		vx, vz = vx * Config.Puck.MaxSpeed / speed, vz * Config.Puck.MaxSpeed / speed
 	end
-	puck.AssemblyLinearVelocity = Vector3.new(vx, v0.Y, vz)
+	puck.AssemblyLinearVelocity = Vector3.new(vx, vy, vz)
 	if C.WritePosition then
 		-- The engine moves the puck by velocity x dt after this. Start it where that lands on
 		-- the end position we computed.

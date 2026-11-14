@@ -356,7 +356,7 @@ The user's verdict: "HUGE IMPROVEMENT, this is feeling really close to puck!" Tw
 
 ## 11. Part 2 plan: the stick–puck contact model (2026-11-12)
 
-**Status: stage A built, measured and playtested (§11.11, §12.9). Stage B (carry) built and measured 2026-11-14 with `FaceGrip` = 0 (§11.13); its playtest is not done yet. Stage C (lift) not started. Still open from stage A: the hop when the puck is pinned on the boards, and the measured 20-shot lagged series.**
+**Status: stage A built, measured and playtested (§11.11, §12.9). Stage B (carry) built and measured 2026-11-14 with `FaceGrip` = 0 (§11.13); committed. Stage C (lift) built and measured 2026-11-14 (§11.14); the playtest for B and C is not done yet. Still open from stage A: the hop when the puck is pinned on the boards, and the measured 20-shot lagged series.**
 
 ### 11.1 The problem
 
@@ -618,6 +618,79 @@ Measured over MCP with your hands off Studio.
 - Live runs at `FaceGrip` above 0 (the turn table is offline only).
 - A carry where the stick moves during the turn, which is how a player would do it. That's for your playtest.
 - The stage B feel playtest.
+
+### 11.14 Stage C results: lift (2026-11-14)
+
+**Built** (`StickPuckContact`, `Config.Contact`):
+- **Open face:** on a flat face of the blade, the contact uses the face's real 3D direction. The puck leaves at the face's lean angle, and only the part of the blade's motion that points into the face reaches it (§11.4).
+- **Flat face, very hard hit:** above `FlatLiftMinSpeed` (45) closing speed, the launch angle ramps up to `FlatLiftMaxAngle` (8°) at the blade's speed cap (70).
+- **Closed face:** a puck lying on the ice is hit exactly as in stage A (no lift, no loss of speed). A puck in the air is knocked down.
+- **`LiftScale`** (1) scales the upward part.
+- Toe, heel, shaft and handle contacts stay horizontal.
+- A small hop is swallowed: an upward kick under 1 stud/s is cleared by the existing "lying flat" rule in `PuckSim`.
+
+**The face lean is not 12.5° per step.** Since the tilt rework (§12), a scroll step rolls the whole stick, and the lean that results depends on the pose: 7–10° at one step, 14–20° at two, 32–45° at four. The table in §11.4 assumed 12.5°, 25° and 50°, so the peaks below are compared with the formula at the real lean.
+
+**Check 12, lift table.** Offline: blade moving level at 40 studs/s, square into a resting puck.
+
+| Pose | Steps open | Face lean | Upward speed | Forward speed | Peak height |
+|---|---|---|---|---|---|
+| Forehand pulled back (0.4, 0.2) | 1 | 7.8° | 6.5 | 47.1 | 0.6 |
+| | 2 | 16.1° | 12.8 | 44.3 | 2.4 |
+| | 4 | 36.4° | 22.9 | 31.1 | 7.8 |
+| Backhand pulled back (−0.4, 0.2) | 1 | 6.5° | 5.4 | 47.4 | 0.4 |
+| | 2 | 13.5° | 10.9 | 45.4 | 1.7 |
+| | 4 | 31.6° | 21.4 | 34.8 | 6.8 |
+| Forehand mid (0.6, 0.45) | 4 | 43.2° | 24.0 | 25.5 | 8.6 |
+| Backhand mid (−0.6, 0.45) | 4 | 40.1° | 23.7 | 28.1 | 8.4 |
+
+- Upward and forward speeds match the §11.4 formulas (48·cosθ·sinθ and 48·cos²θ) to the decimal shown.
+- Forehand opens with scroll down, backhand with scroll up (Q6). The opposite scroll gave no lift in every case.
+
+**Live** (Studio play mode, ping ~120 ms, 20 push shots at a blade speed of about 20 studs/s: stick pulled back, then pushed straight out through a resting puck; each case twice):
+
+| Shot | Face lean at contact | Launch angle | Peak height (server) | Peak on the client |
+|---|---|---|---|---|
+| Forehand, 0 steps | 0° | 0° | on the ice | same |
+| Forehand, 1 open | 8.5–9° | 6.9° | 0.15–0.16 | same |
+| Forehand, 2 open | 17.5–18° | 15.8° | 0.64–0.69 | same |
+| Forehand, 4 open | 38–40° | 36.5–36.8° | 2.2 and 3.5 | same |
+| Forehand, 4 closed | −37° | 0° | on the ice | same |
+| Backhand, 0 steps | 0° | 0° | on the ice | same |
+| Backhand, 1 open | 7.3–7.9° | 5.8° | 0.11 | same |
+| Backhand, 2 open | 15–16.5° | 12–14° | 0.52 | same |
+| Backhand, 4 open | 35–37° | 33° | 2.1 and 2.5 | same |
+| Backhand, 4 closed | −32 to −35° | 0° | on the ice | same |
+
+- The launch angle reads 1–2° under the face lean because it was sampled one frame after the hit, when gravity had already acted.
+- Client and server peaks agreed to 0.01 studs on all 20 shots.
+- The two 4-open forehand shots differ (2.2 and 3.5) because the first one's blade was moving faster at contact (30 against 20).
+
+| Check | Result |
+|---|---|
+| 12. Lift table | ✅ Offline matches the formulas; live launch angles follow the face lean on forehand and backhand. |
+| 13. Flat blade | ✅ Offline: no lift at 20, 30 and 44 studs/s; peak 0.03 at 50, 0.5 at 60 and 1.95 at 70 (calculated ~2). Closed: no lift at 20, 40 and 70. Live: flat and closed shots stayed on the ice at ~20 studs/s. ⏳ Not run live above 45; a push shot doesn't reach that closing speed. |
+| 14. No hop while carrying | ✅ Live, forehand fully open (lean 44.6°), face square to travel, carried 34 studs at 12 studs/s: the puck stayed on the blade, its height never rose more than 0.023 above rest, 0 corrections. Offline: no hop at 6, 12 and 25 studs/s or while accelerating at 26 studs/s². |
+| 15. In and out of "flat" | ⚠ Partly. See below. |
+
+**Check 15 detail** (from the 20 live shots, 12 of them lifted):
+- **Leaving the ice:** 0 corrections of any kind at launch, on all 20 shots.
+- **Landing after a lift:** no position or speed corrections. Spin-only corrections just after landing on about 6 of 12 lifted shots (1.2–8.6 rad/s).
+- **Bouncing:** landings bounced 0.00–0.15 studs. One spin-only correction happened during a bounce.
+- **Lifting off a closed blade:** doesn't apply as built. A closed blade never lifts a puck off the ice.
+- Position and speed corrections did appear 2–3 s after the shot (up to 0.08 studs and 3 studs/s), when the puck reached the boards. That's the known board-bounce issue (§11.11), not the stick.
+- So the flat/not-flat switch causes no position errors, but landings add to the known spin corrections (§12.9).
+
+**Findings:**
+- **An open blade pops the puck up whenever it runs into it, not only on a flick.** Offline, a fully open blade skating into a resting puck: peak 0.16 studs at 6 studs/s, 0.67 at 12, 3.0 at 25. At one step open: 0.01, 0.04 and 0.22. A steady carry never hops. This follows from the plan (lift comes from how hard the puck is hit), but it means receiving a pass or picking up a loose puck with a wide-open blade will lift it.
+- **An open blade is turned off square in some poses.** Pulled back on the forehand at 4 steps open, the face points 28° off the direction of travel (the tilt swing, §12), so on a straight push the puck slides off the toe in about 0.7 s. That is the stage B finding again (§11.13), not lift. At (0.8, 0.5) the same blade is square and carries.
+- **A carried puck's speed reads about 2% under the blade's** with a wide-open face (11.89 against 12.13). Its position stays on the blade; only the released speed is slightly low.
+
+**Not done:**
+- The flat-blade hard-hit lift, live.
+- Lift when the stick itself is swung upward (aim past `LiftStart`).
+- An open blade hitting a puck that's already in the air.
+- The stage C feel playtest.
 
 ### 11.12 How other players' sticks are shown (answered 2026-11-12)
 
