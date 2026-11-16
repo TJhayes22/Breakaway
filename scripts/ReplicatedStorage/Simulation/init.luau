@@ -18,6 +18,7 @@ local SkaterSim = require(script.SkaterSim)
 local StickSim = require(script.StickSim)
 local PuckSim = require(script.PuckSim)
 local StickPuckContact = require(script.StickPuckContact)
+local PuckRink = require(script.PuckRink)
 
 export type SkaterInput = {
 	move: Vector2, -- X: A/D turn, Y: W/S
@@ -113,8 +114,10 @@ local function step(dt: number)
 	end
 	if puck then
 		PuckSim.step(puck, dt)
-		-- Last, so the contact result is what the engine integrates this step.
 		StickPuckContact.step(puck, stickPieces, dt)
+		-- Last, so nothing leaves the step inside the ice or a wall, and the result is what
+		-- the engine integrates this step.
+		PuckRink.step(puck, dt)
 	end
 end
 

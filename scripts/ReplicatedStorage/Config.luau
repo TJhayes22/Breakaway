@@ -149,6 +149,34 @@ Config.Contact = {
 	WritePosition = true,
 }
 
+-- Puck-vs-rink contact, computed by Simulation.PuckRink instead of Roblox's collision
+-- solver (docs/RINK_PUCK_PLAN.md). The collision pair Puck x Rink must be off while this is
+-- enabled. The visible rink parts must match these numbers.
+Config.Rink = {
+	Enabled = true,
+	Center = Vector3.new(0, 0, 0),
+	IceY = 0, -- height of the ice surface
+	HalfLength = 80, -- along X, to the inside face of the end boards
+	HalfWidth = 35, -- along Z, to the inside face of the side boards
+	CornerRadius = 0, -- 0 = square corners (stage 1); 20 once the rounded rink is built
+	-- The wall has no top: boards, glass and above all count, so the puck never leaves.
+	BoardRestitution = 0.2, -- share of the speed into the wall that comes back on a hit
+	BoardFriction = 0.1, -- friction during a wall hit: slows the puck along the wall
+	-- Bounce fades out for gentle contact so a puck lying against the boards is still:
+	-- none below MinSpeed (speed into the wall, studs/s), full above FullSpeed.
+	BounceMinSpeed = 1,
+	BounceFullSpeed = 4,
+	IceRestitution = 0.3, -- share of the landing speed that comes back as a bounce
+	IceBounceMinSpeed = 2, -- landings slower than this (studs/s, downward) settle with no bounce
+	-- The puck counts as on the ice within this height of its resting height. The engine
+	-- rounds the position we read by up to ~0.008 studs depending on where the puck is.
+	RestTolerance = 0.01,
+	-- How the engine applies gravity within one 60 Hz step: a falling puck drops by
+	-- GravityStepFactor x gravity x dt^2 more than its starting velocity alone would give.
+	-- Measured in Studio 2026-11-14: 0.625, which is what four 240 Hz sub-steps produce.
+	GravityStepFactor = 0.625,
+}
+
 Config.Camera = {
 	FieldOfView = 95, -- Roblox FOV is vertical. Was 90; will become a player setting
 	PitchDown = math.rad(18), -- default downward tilt so the blade and puck are visible
