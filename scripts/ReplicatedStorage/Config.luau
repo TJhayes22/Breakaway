@@ -158,7 +158,7 @@ Config.Rink = {
 	IceY = 0, -- height of the ice surface
 	HalfLength = 80, -- along X, to the inside face of the end boards
 	HalfWidth = 35, -- along Z, to the inside face of the side boards
-	CornerRadius = 0, -- 0 = square corners (stage 1); 20 once the rounded rink is built
+	CornerRadius = 20, -- radius of the rounded corners (0 = square)
 	-- The wall has no top: boards, glass and above all count, so the puck never leaves.
 	BoardRestitution = 0.2, -- share of the speed into the wall that comes back on a hit
 	BoardFriction = 0.1, -- friction during a wall hit: slows the puck along the wall

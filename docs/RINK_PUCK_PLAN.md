@@ -1,6 +1,6 @@
 # Milestone 1 plan: rink and puck
 
-_Written 2026-11-14. **Status: Q15–Q19 answered the same day (§8). Stage 1 built and measured (§9); its playtest is not done yet. Stages 2 and 3 not started.**_
+_Written 2026-11-14. **Status: Q15–Q19 answered the same day (§8). Stage 1 built, measured (§9), playtested and committed 2026-11-16 (board bounce lowered to 0.2). Stage 2 built and measured 2026-11-16 (§10); its playtest is not done yet. Stage 3 not started.**_
 
 Milestone 0b (the stick–puck contact model: core contact, carry, lift) is finished and committed. Milestone 1 in `PUCK_GAMEPLAY_RESEARCH.md` §8.5 is next:
 
@@ -115,6 +115,32 @@ Each ends with measured checks, then your playtest.
 - Puck against skaters with the new ice (still Roblox; not re-measured).
 - The puck pinned by a skater's body, or by two sticks.
 - The stage 1 feel playtest: bounce liveliness off the boards (`BoardRestitution` 0.5) and off the ice (`IceRestitution` 0.3) are first guesses.
+
+## 10. Stage 2 results: rounded corners and the visible rink (2026-11-16)
+
+**Built:**
+- `Config.Rink.CornerRadius` is now 20. `BoardRestitution` went from 0.5 to 0.2 after the stage 1 playtest.
+- `Simulation/PuckRink.luau`: a puck sliding along a rounded corner now follows the wall. Before this, the stage 1 math stopped it dead on the curve (found by the first corner test). A slide keeps its speed, less friction from how hard the turn presses the puck into the boards (`BoardFriction`).
+- **The visible rink, rebuilt in the place** (`Workspace.Rink`), generated from the `Config.Rink` numbers:
+  - `Boards` and `Glass`: four straight runs plus 16 flat segments per corner.
+  - `IceSurface`: one rounded sheet, visual only. The old rectangular `Ice` part is kept, invisible, as the floor skaters stand on.
+  - `Markings`: center line, center dot, two blue lines (20 from center), two goal lines (11 from each end).
+- Styling (textures, logos, board colors) is left for later.
+
+| Check | Result |
+|---|---|
+| 8. Corners | ✅ Math run: 20 start positions each at 30 and 80 studs/s, leaning 2°–30° into the side boards: 40 of 40 follow the corner and come out exactly along the end boards (0.00° off). 120 shots straight into a corner at 25, 60 and 100 studs/s: none escaped, none stuck. Live run at 124 ms ping, 10 each at 30 and 80: 18 came out along the end boards; the two slowest (30 studs/s, started furthest away) didn't reach the corner exit within the 3 s window. **0 corrections on all 20.** |
+| 9. Visual match | ✅ 3,688 probes around the whole outline: the visible board face is never more than 0.012 studs outside or inside the wall the puck uses (limit 0.05). |
+
+**Findings:**
+- **A puck rimmed around one corner loses about 15% of its speed** to board friction (80 in, about 57 out in the live run, which also includes ice drag). `BoardFriction` (0.1) tunes this.
+- A straight wall bounce still matches the formula exactly, and a puck lying in a corner stays still.
+- Cost: 0.0075 ms per step for a corner hit (edit mode).
+
+**Not done:**
+- Skaters and sticks against the corner boards (those are Roblox collisions on 16 flat segments per corner; not measured).
+- A lifted puck against the corner glass (same wall math as the boards; not run separately).
+- The stage 2 feel playtest.
 
 ## 8. Questions (answered 2026-11-14)
 

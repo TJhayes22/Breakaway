@@ -27,6 +27,8 @@ local REST_Y = R.IceY + Config.Puck.HalfHeight
 local HALF_X = R.HalfLength - PUCK_R
 local HALF_Z = R.HalfWidth - PUCK_R
 local CORNER = math.max(R.CornerRadius - PUCK_R, 0)
+-- Speed into the wall (studs/s) below which a contact counts as sliding along it, not a hit.
+local SLIDE_EPS = 1e-6
 
 local PuckRink = {}
 
@@ -100,7 +102,7 @@ function PuckRink.step(puck: BasePart, dt: number)
 		remaining *= 1 - lo
 		local nx, nz = wallNormal(x, z)
 		local vn = vx * nx + vz * nz
-		if vn > 0 then
+		if vn > SLIDE_EPS then
 			-- Bounce: no bounce on a gentle touch (so a puck lying against the boards is
 			-- still), full bounce on a hit.
 			local e = R.BoardRestitution
@@ -117,6 +119,30 @@ function PuckRink.step(puck: BasePart, dt: number)
 			end
 			vx += tx * f
 			vz += tz * f
+		else
+			-- The puck isn't moving into the wall here, yet a straight path ahead leaves the
+			-- rink: it is sliding along a rounded corner. Follow the wall: take the straight
+			-- move, put the end point back on the wall, and turn the velocity to run along
+			-- the wall there. Speed is kept, less friction from how hard the turn presses
+			-- the puck into the boards.
+			ex, ez = x + vx * remaining, z + vz * remaining
+			local d = wallDistance(ex, ez)
+			local mx, mz = wallNormal(ex, ez)
+			x, z = ex - mx * d, ez - mz * d
+			local press = vx * mx + vz * mz
+			if press > 0 then
+				local speed = math.sqrt(vx * vx + vz * vz)
+				local tx, tz = vx - press * mx, vz - press * mz
+				local tl = math.sqrt(tx * tx + tz * tz)
+				if tl > 1e-9 then
+					local s = math.max(speed - R.BoardFriction * press, 0) / tl
+					vx, vz = tx * s, tz * s
+				else
+					vx, vz = 0, 0
+				end
+			end
+			remaining = 0
+			break
 		end
 	end
 	if remaining > 0 then
