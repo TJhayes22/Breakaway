@@ -215,7 +215,12 @@ Config.Goal = {
 	TopDepth = 2, -- how far back the net's top reaches from the crossbar
 	BaseDepth = 3.5, -- how far back the net reaches on the ice
 	NetThickness = 0.1,
-	FrameRestitution = 0.6, -- posts and crossbar: lively, the puck rings off them
+	-- Posts and crossbar bounce: livelier than the boards (0.2) at every speed, but harder hits
+	-- keep a smaller share (playtest 2026-11-25: 0.6, then 0.45, still "too far on harder shots").
+	FrameRestitution = 0.45, -- soft hits: up to FrameHardSpeedStart (speed into the post, studs/s)
+	FrameRestitutionHard = 0.3, -- hard hits: from FrameHardSpeedFull up
+	FrameHardSpeedStart = 20,
+	FrameHardSpeedFull = 80,
 	FrameFriction = 0.1,
 	NetRestitution = 0, -- the net soaks up the puck (0.05 already rolled it back out of the mouth)
 	NetFriction = 1,
@@ -227,6 +232,24 @@ Config.Camera = {
 	PitchDown = math.rad(18), -- default downward tilt so the blade and puck are visible
 	CarveCrouch = 0.6, -- the eye drops this much while carving (Ctrl)
 	CrouchTime = 0.12, -- time constant of the crouch easing (s)
+
+	-- Milestone 2 stage 3 (docs/SKATER_CAMERA_PLAN.md §2.2, Q24-Q25). Times are how long an
+	-- ease takes to get ~95% of the way.
+	LookSensitivity = 0.004, -- free-look (hold RMB): radians per mouse pixel
+	LookYawMax = math.rad(120), -- free-look: furthest left/right from the heading
+	LookPitchMin = math.rad(-75), -- lowest the view can point (free-look and puck tracking)
+	LookPitchMax = math.rad(45), -- highest
+	LookReturnTime = 0.2, -- RMB released: back to the heading
+	TrackInTime = 0.15, -- LMB held: view turns onto the puck
+	TrackOutTime = 0.2, -- LMB released: back to the heading
+	-- Effects (Q25). Stride bob/sway was turned off after the stage 3 playtest; the sprint
+	-- view-widening stays.
+	StrideBob = false, -- eye dip + side-to-side roll each stride while pushing
+	SprintFov = true, -- widen the view by SprintFovKick while sprinting
+	BobHeight = 0.05, -- studs the eye dips each stride while pushing at full speed
+	SwayRoll = math.rad(0.5), -- side-to-side roll per stride at full speed
+	StrideLength = 20, -- studs skated per left + right stride
+	SprintFovKick = 4, -- degrees of extra FOV while sprinting
 }
 
 Config.Input = {

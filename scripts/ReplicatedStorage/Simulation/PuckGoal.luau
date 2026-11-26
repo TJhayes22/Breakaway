@@ -166,7 +166,8 @@ end
 type Piece = {
 	name: string,
 	gap: (cx: number, cy: number, cz: number) -> (number, number, number, number),
-	restitution: number,
+	restitution: number, -- soft hits
+	restitutionHard: number, -- hard hits (Config.Goal.FrameHardSpeedFull and up)
 	friction: number,
 }
 
@@ -177,6 +178,7 @@ local PIECES: { Piece } = {
 			return postGap(0, -W, cx, cy, cz)
 		end,
 		restitution = G.FrameRestitution,
+		restitutionHard = G.FrameRestitutionHard,
 		friction = G.FrameFriction,
 	},
 	{
@@ -185,6 +187,7 @@ local PIECES: { Piece } = {
 			return postGap(0, W, cx, cy, cz)
 		end,
 		restitution = G.FrameRestitution,
+		restitutionHard = G.FrameRestitutionHard,
 		friction = G.FrameFriction,
 	},
 	{
@@ -193,6 +196,7 @@ local PIECES: { Piece } = {
 			return sheetGap(0, TOP, 0, TOP, BAR, cx, cy, cz)
 		end,
 		restitution = G.FrameRestitution,
+		restitutionHard = G.FrameRestitutionHard,
 		friction = G.FrameFriction,
 	},
 	{
@@ -201,6 +205,7 @@ local PIECES: { Piece } = {
 			return sheetGap(BAR, TOP, DT, TOP, NET, cx, cy, cz)
 		end,
 		restitution = G.NetRestitution,
+		restitutionHard = G.NetRestitution,
 		friction = G.NetFriction,
 	},
 	{
@@ -209,6 +214,7 @@ local PIECES: { Piece } = {
 			return sheetGap(DT, TOP, DB, 0, NET, cx, cy, cz)
 		end,
 		restitution = G.NetRestitution,
+		restitutionHard = G.NetRestitution,
 		friction = G.NetFriction,
 	},
 	{
@@ -217,6 +223,7 @@ local PIECES: { Piece } = {
 			return sideGap(-W, cx, cy, cz)
 		end,
 		restitution = G.NetRestitution,
+		restitutionHard = G.NetRestitution,
 		friction = G.NetFriction,
 	},
 	{
@@ -225,6 +232,7 @@ local PIECES: { Piece } = {
 			return sideGap(W, cx, cy, cz)
 		end,
 		restitution = G.NetRestitution,
+		restitutionHard = G.NetRestitution,
 		friction = G.NetFriction,
 	},
 }
@@ -303,7 +311,10 @@ local function sweepLocal(s: Vector3, e: Vector3, vel: Vector3, dt: number): (Ve
 		if vn < 0 then
 			-- Bounce (none on a gentle touch, as on the boards), then friction along the surface.
 			local fade = math.clamp((-vn - R.BounceMinSpeed) / (R.BounceFullSpeed - R.BounceMinSpeed), 0, 1)
-			local jn = -(1 + contact.restitution * fade) * vn
+			-- Harder hits bounce back a smaller share (a real puck loses more on a hard hit).
+			local hard = math.clamp((-vn - G.FrameHardSpeedStart) / (G.FrameHardSpeedFull - G.FrameHardSpeedStart), 0, 1)
+			local e = contact.restitution + (contact.restitutionHard - contact.restitution) * hard
+			local jn = -(1 + e * fade) * vn
 			vel += cn * jn
 			local vt = vel - cn * vel:Dot(cn)
 			local vtm = vt.Magnitude

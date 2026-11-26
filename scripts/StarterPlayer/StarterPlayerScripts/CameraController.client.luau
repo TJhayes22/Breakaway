@@ -1,11 +1,13 @@
 --!strict
 -- CameraController: first-person camera locked to the local skater's head.
 -- Render-only: reads simulation state, never writes it.
--- Spike scope: follows heading with a downward pitch. RMB free-look and hold-LMB puck
--- tracking come in Milestone 2.
+-- Faces the skater's heading with a downward pitch. Milestone 2 (docs/SKATER_CAMERA_PLAN.md):
+-- carve crouch, hold right mouse to look around, hold left click to track the puck, and
+-- a sprint FOV kick (Config.Camera.SprintFov) and optional stride bob/sway (StrideBob, off).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
@@ -29,7 +31,24 @@ local function findRoot()
 	return nil
 end
 
+local CC = Config.Camera
+local moveAction = player:WaitForChild("Inputs"):WaitForChild("Controls"):WaitForChild("Move") :: InputAction
+
 local crouch = 0 -- current eye drop from carving (studs), eased
+local lookYaw, lookPitch = 0, 0 -- free-look offset from the default view (rad)
+local track = 0 -- 0..1: how far the view has turned onto the puck
+local bobAmount = 0 -- 0..1: stride bob/sway strength, eased
+local stridePhase = 0 -- radians; one full turn = a left and a right stride
+local fovKick = 0 -- degrees added while sprinting, eased
+
+-- Move current toward target, ~95% of the way after `time` seconds.
+local function ease(current: number, target: number, time: number, dt: number): number
+	return current + (target - current) * (1 - math.exp(-3 * dt / time))
+end
+
+local function wrapAngle(a: number): number
+	return (a + math.pi) % (2 * math.pi) - math.pi
+end
 
 RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
 	if not (root and root.Parent) then
@@ -40,11 +59,58 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 	end
 	local r = root :: BasePart
 	camera.CameraType = Enum.CameraType.Scriptable
-	camera.FieldOfView = Config.Camera.FieldOfView
 	local heading = (r:GetAttribute("Heading") :: number?) or 0
 	-- Carve crouch: ease the eye down while carving, back up after.
-	local target = if r:GetAttribute("Carving") then Config.Camera.CarveCrouch else 0
-	crouch += (target - crouch) * (1 - math.exp(-dt / Config.Camera.CrouchTime))
+	local target = if r:GetAttribute("Carving") then CC.CarveCrouch else 0
+	crouch += (target - crouch) * (1 - math.exp(-dt / CC.CrouchTime))
 	local eye = r.Position + Vector3.new(0, Config.Skater.EyeHeight - crouch, 0)
-	camera.CFrame = CFrame.new(eye) * CFrame.Angles(0, heading, 0) * CFrame.Angles(-Config.Camera.PitchDown, 0, 0)
+
+	-- Free-look (hold right mouse): the mouse turns the view. StickInputController leaves the
+	-- stick where it was meanwhile. On release the view eases back to the heading.
+	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+		local d = UserInputService:GetMouseDelta()
+		lookYaw = math.clamp(lookYaw - d.X * CC.LookSensitivity, -CC.LookYawMax, CC.LookYawMax)
+		lookPitch = math.clamp(lookPitch - d.Y * CC.LookSensitivity, CC.LookPitchMin + CC.PitchDown, CC.LookPitchMax + CC.PitchDown)
+	else
+		lookYaw = ease(lookYaw, 0, CC.LookReturnTime, dt)
+		lookPitch = ease(lookPitch, 0, CC.LookReturnTime, dt)
+	end
+	local yaw = heading + lookYaw
+	local pitch = -CC.PitchDown + lookPitch
+
+	-- Puck tracking (hold left click): the view eases onto the puck and follows it. The mouse
+	-- keeps driving the stick (Q24).
+	local puck = workspace:FindFirstChild("Puck") :: BasePart?
+	local tracking = puck ~= nil and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+	track = ease(track, if tracking then 1 else 0, if tracking then CC.TrackInTime else CC.TrackOutTime, dt)
+	if puck and track > 1e-3 then
+		local to = puck.Position - eye
+		local puckYaw = math.atan2(-to.X, -to.Z)
+		local puckPitch = math.clamp(math.atan2(to.Y, math.sqrt(to.X * to.X + to.Z * to.Z)), CC.LookPitchMin, CC.LookPitchMax)
+		yaw += wrapAngle(puckYaw - yaw) * track
+		pitch += (puckPitch - pitch) * track
+	end
+
+	-- Effects: a small dip and slight side-to-side roll each stride while pushing
+	-- (Config.Camera.StrideBob), and a wider view while sprinting (Config.Camera.SprintFov).
+	local bob, roll, fov = 0, 0, CC.FieldOfView
+	if CC.StrideBob then
+		local v = r.AssemblyLinearVelocity
+		local speed = math.sqrt(v.X * v.X + v.Z * v.Z)
+		local move = moveAction:GetState()
+		local pushing = typeof(move) == "Vector2" and move.Y > 0.1 and not r:GetAttribute("Airborne")
+		bobAmount = ease(bobAmount, if pushing then math.min(speed / Config.Skater.MaxSpeed, 1) else 0, 0.3, dt)
+		stridePhase = (stridePhase + speed * dt / CC.StrideLength * 2 * math.pi) % (2 * math.pi)
+		bob = -CC.BobHeight * bobAmount * math.abs(math.sin(stridePhase))
+		roll = CC.SwayRoll * bobAmount * math.sin(stridePhase)
+	end
+	if CC.SprintFov then
+		fovKick = ease(fovKick, if r:GetAttribute("Sprinting") then CC.SprintFovKick else 0, 0.3, dt)
+		fov += fovKick
+	end
+	camera.FieldOfView = fov
+	camera.CFrame = CFrame.new(eye + Vector3.new(0, bob, 0))
+		* CFrame.Angles(0, yaw, 0)
+		* CFrame.Angles(pitch, 0, 0)
+		* CFrame.Angles(0, 0, roll)
 end)

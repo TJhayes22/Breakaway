@@ -1,4 +1,4 @@
-# Milestone 2: Skater + first-person camera (plan agreed 2026-11-25)
+# Milestone 2: Skater + first-person camera (plan agreed 2026-11-25; done 2026-11-25)
 
 Roadmap entry (PUCK_GAMEPLAY_RESEARCH.md §8.5): momentum skating with W thrust, S slow down / skate backwards, C hard stop, A/D turn, glide and edge grip, Ctrl carve with crouch, Shift sprint and Space jump on a shared stamina bar. A camera with pitch offset, FOV and sensitivity settings, RMB free-look, and hold-LMB puck tracking. Design: §6.2 (skating) and §6.5 (camera) of that doc, plus decisions 2, 3 and 7.
 
@@ -128,4 +128,41 @@ One system at a time; each ends with measured checks and your playtest.
 - Speed is kept through the air: a 20 studs/s jump lands at about 20.
 
 **Playtest (2026-11-25):** "feels good". Kept as is, including the backwards slide after a hop-turn.
+
+## 9. Stage 3 results: camera (2026-11-25)
+
+**Built:**
+- `CameraController`:
+  - **Hold right mouse, free-look:** the mouse turns the view, up to ±120° of yaw, pitch −75°..+45°, at `LookSensitivity` 0.004 rad/pixel. On release it eases back in `LookReturnTime` 0.2 s.
+  - **Hold left click, puck tracking:** the view eases onto the puck in `TrackInTime` 0.15 s and follows it; on release it eases back in `TrackOutTime` 0.2 s.
+  - **Effects** (`Config.Camera.Effects`, on): while pushing with W on the ice, the eye dips up to `BobHeight` 0.05 studs each stride and rolls up to `SwayRoll` 0.5°, scaled by speed, with one stride cycle per `StrideLength` 20 studs. While sprinting, the FOV widens by `SprintFovKick` 4°.
+- `StickInputController`: while right mouse is held, mouse movement doesn't reach the stick, so it keeps its last aim. Left click doesn't affect the stick (Q24).
+- `DebugOverlay`: the key help lists all the new controls.
+
+**Measured live.** Studio rendered at ~15 fps in the background during these runs, so times are good to about one frame (0.067 s). Real mouse buttons were pressed through the MCP mouse tool.
+
+| Check | Result |
+|---|---|
+| 8. Free-look and tracking | ✅ **Tracking:** with the puck ~50° off to the side, the view is within 2° of it after 0.13 s and 95% of the way after ~0.2 s. While held, with the skater moving and the puck sliding across, the puck stays within **0.3°** of the screen center (one 3.8° frame when the test teleported the puck). Release: back to the default view in 0.20 s. **Free-look: not measured.** The MCP mouse tool moves the cursor but produces no in-game mouse movement (the stick didn't move either), so the free-look turn needs your playtest. |
+| 9. Stick unaffected | ⚠️ Partly. Holding left click didn't change the stick's aim. Free-look freezing the stick also needs real mouse movement, so it's for your playtest. |
+| Effects | ✅ FOV 95 → **99** while sprinting, back to 95 after. Eye dip up to 0.03 (at ~20) and **0.05** (sprinting), roll ±0.3° and **±0.5°**; both 0 while gliding. |
+
+**Playtest (2026-11-25):**
+- **Stride bob and roll turned off;** the sprint view-widening stays. `Config.Camera.Effects` is split into `StrideBob` (false) and `SprintFov` (true).
+
+- **Free-look confirmed working.**
+
+**Also from this playtest (goals, RINK_PUCK_PLAN §11):** the puck came off the posts too fast. `Config.Goal.FrameRestitution` went 0.6 → 0.45, which was still "too far, especially on harder shots." So the post and crossbar bounce now **depends on how hard the puck hits**:
+- 0.45 up to 20 studs/s into the post (`FrameHardSpeedStart`);
+- easing to **0.30** at 80 and up (`FrameRestitutionHard`, `FrameHardSpeedFull`).
+
+It's livelier than the boards (0.2) at every speed. Code: `PuckGoal`, per-piece `restitutionHard`. Playtested: "feels good." Edit-mode math run, straight-on hits:
+
+| Into the post | Back off the post | Back off the boards |
+|---|---|---|
+| 15 | 6.8 (45%) | 3.0 |
+| 30 | 12.8 (42%) | 6.0 |
+| 60 | 21.0 (35%) | 12.0 |
+| 80 | 24.0 (30%) | 16.0 |
+| 100 | 30.0 (30%) | 20.0 |
 

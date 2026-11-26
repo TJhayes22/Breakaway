@@ -34,7 +34,11 @@ RunService.RenderStepped:Connect(function()
 	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	UserInputService.MouseIconEnabled = false
 
-	local delta = UserInputService:GetMouseDelta()
+	-- Holding right mouse is free-look (CameraController): the mouse turns the view and the
+	-- stick keeps its last aim.
+	local delta = if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+		then Vector2.zero
+		else UserInputService:GetMouseDelta()
 	if delta.X ~= 0 or delta.Y ~= 0 then
 		aim = Vector2.new(
 			math.clamp(aim.X + delta.X * sensX, -1, 1),

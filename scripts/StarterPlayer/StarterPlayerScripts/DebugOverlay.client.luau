@@ -66,7 +66,8 @@ RunService.RenderStepped:Connect(function()
 		string.format(" puck    %5.1f studs/s  y=%.2f", puck.AssemblyLinearVelocity.Magnitude, puck.Position.Y),
 		string.format(" predict root=%s blade=%s puck=%s", status(root), status(blade), status(puck)),
 		string.format(" blade steps %s", tostring((root and root:GetAttribute("BladeSteps")) or "-")),
-		" WASD skate | mouse stick | scroll blade | R puck | F2 stick debug",
+		" WASD skate | Shift sprint | Ctrl carve | C stop | Space jump | R puck",
+		" mouse stick | scroll blade | RMB look | LMB track puck | F2 stick debug",
 	}, "\n")
 
 	if player:GetAttribute("StickDebug") == true then
