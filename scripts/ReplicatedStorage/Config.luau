@@ -35,6 +35,16 @@ Config.Skater = {
 	HardStopDecel = 55, -- C: braking of all horizontal speed (studs/s^2). 25 -> 0 in ~0.45 s
 	CarveTurnRate = math.rad(230), -- Ctrl: max yaw rate while carving (TurnRate is 150)
 	CarveEdgeGrip = 10, -- Ctrl: sideways bleed while carving (EdgeGrip is 6)
+
+	-- Milestone 2 stage 2: jump (Space), docs/SKATER_CAMERA_PLAN.md Q21.
+	JumpHeight = 1.5, -- studs (~0.45 m); ~0.6 s in the air at Config.World.Gravity
+	JumpStaminaCost = 0.25, -- share of the stamina bar; no jump with less
+	AirTurnRate = math.rad(360), -- A/D yaw rate in the air (a hop-turn); 150 on the ice
+	AirTurnAccel = math.rad(2000), -- how fast the yaw rate builds in the air (rad/s^2)
+	-- On the ice when the body's bottom is within GroundTolerance of the ice and it isn't
+	-- rising faster than GroundMaxRiseSpeed (it rests a hair below its nominal height).
+	GroundTolerance = 0.15,
+	GroundMaxRiseSpeed = 2,
 }
 
 Config.Stick = {

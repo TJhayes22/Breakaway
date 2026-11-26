@@ -12,12 +12,17 @@
 --   * Stamina: one bar (attribute "Stamina", 0..1) that refills after a short pause.
 --   * Hard stop (C): strong braking of all horizontal speed, no ramp.
 --   * Carve (Ctrl): faster turning and more edge grip; the camera crouches (attribute "Carving").
+-- Stage 2 adds the jump (Space): a small hop that costs stamina. In the air there's no
+-- thrust or edge grip and A/D turn faster (attributes "Airborne", "JumpHeld").
 -- Custom state lives in attributes on the root, which the simulation predicts and rolls back.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
 
 local C = Config.Skater
+local HALF_HEIGHT = C.BodySize.Y / 2
+-- Take-off speed for a JumpHeight hop under the world's gravity.
+local JUMP_SPEED = math.sqrt(2 * Config.World.Gravity * C.JumpHeight)
 
 local SkaterSim = {}
 
@@ -30,25 +35,37 @@ end
 
 function SkaterSim.step(rec: any, input: any, dt: number)
 	local root: BasePart = rec.root
-	local carving = input.carve
+	local v = root.AssemblyLinearVelocity
+	-- On the ice, or in the air after a jump. The body rests on the ice through Roblox's own
+	-- collision (a hair below its nominal height), so "on the ice" has a tolerance.
+	local grounded = root.Position.Y - HALF_HEIGHT <= Config.Rink.IceY + C.GroundTolerance
+		and v.Y <= C.GroundMaxRiseSpeed
+	setAttr(root, "Airborne", not grounded)
+	local carving = input.carve and grounded
 	setAttr(root, "Carving", carving)
 
 	-- Heading (yaw). A/D turn; D = turn right = negative yaw in Roblox.
 	-- The yaw rate ramps toward the target instead of jumping, so turns ease in and out.
+	-- In the air the skates don't bite, so the body turns faster (a hop-turn).
 	local heading = (root:GetAttribute("Heading") :: number?) or 0
 	local turnVel = (root:GetAttribute("TurnVel") :: number?) or 0
-	local targetTurn = -input.move.X * (if carving then C.CarveTurnRate else C.TurnRate)
-	local maxChange = C.TurnAccel * dt
+	local turnRate = if not grounded then C.AirTurnRate elseif carving then C.CarveTurnRate else C.TurnRate
+	local targetTurn = -input.move.X * turnRate
+	local maxChange = (if grounded then C.TurnAccel else C.AirTurnAccel) * dt
 	turnVel += math.clamp(targetTurn - turnVel, -maxChange, maxChange)
 	heading += turnVel * dt
 	root:SetAttribute("Heading", heading)
 	setAttr(root, "TurnVel", turnVel)
 	rec.upright.CFrame = CFrame.Angles(0, heading, 0)
+	-- Drive the yaw spin directly too (as with the velocity below), so the Upright constraint
+	-- only has to keep the body level. Left to the constraint alone, fast air turns gave
+	-- spin-speed corrections in 2-3 of 8 hop-turns (Milestone 2 stage 2).
+	local w = root.AssemblyAngularVelocity
+	root.AssemblyAngularVelocity = Vector3.new(w.X, turnVel, w.Z)
 
 	local fwd = Vector3.new(-math.sin(heading), 0, -math.cos(heading))
 	local right = Vector3.new(math.cos(heading), 0, -math.sin(heading))
 
-	local v = root.AssemblyLinearVelocity
 	local vf = v:Dot(fwd)
 	local vr = v:Dot(right)
 	local throttle = input.move.Y
@@ -56,7 +73,7 @@ function SkaterSim.step(rec: any, input: any, dt: number)
 	-- Stamina: sprinting drains it; it refills StaminaRegenDelay after the last use.
 	local stamina = (root:GetAttribute("Stamina") :: number?) or 1
 	local idle = (root:GetAttribute("StaminaIdle") :: number?) or C.StaminaRegenDelay
-	local sprinting = input.sprint and throttle > 0 and vf >= 0 and stamina > 0 and not input.hardStop
+	local sprinting = input.sprint and grounded and throttle > 0 and vf >= 0 and stamina > 0 and not input.hardStop
 	if sprinting then
 		stamina = math.max(0, stamina - dt / C.SprintDuration)
 		idle = 0
@@ -66,9 +83,29 @@ function SkaterSim.step(rec: any, input: any, dt: number)
 			stamina = math.min(1, stamina + dt / C.StaminaRegenTime)
 		end
 	end
+
+	-- Jump: on the press (holding Space doesn't repeat), from the ice, with enough stamina.
+	local vy = v.Y
+	local jumpPressed = input.jump and not root:GetAttribute("JumpHeld")
+	setAttr(root, "JumpHeld", input.jump)
+	if jumpPressed and grounded and stamina >= C.JumpStaminaCost then
+		vy = JUMP_SPEED
+		stamina -= C.JumpStaminaCost
+		idle = 0
+		grounded = false
+	end
 	setAttr(root, "Stamina", stamina)
 	setAttr(root, "StaminaIdle", math.min(idle, C.StaminaRegenDelay))
 	setAttr(root, "Sprinting", sprinting)
+
+	-- In the air the skates aren't on the ice: no thrust, braking or edge grip. The skater
+	-- keeps sliding the way it was going while it turns; gravity is the engine's. On
+	-- landing, edge grip swings the speed toward the new heading.
+	if not grounded then
+		setAttr(root, "BrakeTime", 0)
+		root.AssemblyLinearVelocity = Vector3.new(v.X, vy, v.Z)
+		return
+	end
 
 	-- Hard stop: skates turned across, all horizontal speed (forward and sideways) brakes
 	-- hard, with no ramp. Turning still works.

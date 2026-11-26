@@ -105,3 +105,27 @@ One system at a time; each ends with measured checks and your playtest.
 
 **Playtest (2026-11-25):** "feels good". Ctrl carve works with no Studio shortcut conflict. Sprint top speed lowered **32 → 30** ("decrease top speed a little"). Plain skating stays 25.
 
+## 8. Stage 2 results: jump (2026-11-25)
+
+**Built** (`Simulation/SkaterSim`, `Config.Skater`):
+- **Jump (Space):**
+  - Triggers on the press only (holding doesn't repeat; attribute `JumpHeld`), from the ice, with at least 25% stamina, which it costs.
+  - Take-off speed √(2·g·1.5) ≈ 9.9 studs/s.
+- **On the ice:** the body's bottom is within `GroundTolerance` (0.15) of the ice and it isn't rising faster than `GroundMaxRiseSpeed` (2). The sim sets the attribute `Airborne` (for the camera later).
+- **In the air:** no thrust, braking, hard stop, sprint, carve or edge grip; the skater keeps sliding as it was. A/D turn at up to `AirTurnRate` 360°/s, building at `AirTurnAccel` 2000°/s², so a hop turns about 180°. On landing, normal skating resumes.
+- **The yaw spin is now set directly each step** (`AssemblyAngularVelocity.Y` = the turn rate), as the velocity already was. The `Upright` constraint only keeps the body level. Without this, 2–3 of 8 hop-turns gave spin-speed corrections mid-air.
+- The stick needed no change: the blade's height already follows the body, so it lifts with the jump.
+
+**Measured live at ~122 ms ping:**
+
+| Check | Result |
+|---|---|
+| 6. Jump | ✅ Height **1.48–1.49** (target 1.5 ± 0.1). Time in the air 0.58 s moving and 0.70 s standing as measured; 0.61 s by calculation, and the frame-based landing detection explains the spread. Landing: no bounce standing, a 0.06-stud settle at 20 studs/s, no sinking (resting height after landing within 0.003). Holding Space for 2.5 s: **1** jump. At 10% stamina: **no** jump. |
+| 7. Agreement | ✅ After the spin fix: **0 corrections** over 20 jumps (12 hop-turns at 20 studs/s, 4 standing, 4 moving) and the ice turning circles. Hop-turns rotate **183°** in the air every time. Ice turning is unchanged (circles 19.5 and 12.6 studs). A puck resting on the blade is untouched by a standing jump (moved 0.00 studs in 3 of 3). |
+
+**Findings:**
+- **After a 180° hop-turn you slide backwards at the speed you had** (velocity ~174° off your new heading), since the skates bite along the same line. Pressing W then brakes (30 studs/s²) and skates you forward. That's how a real pivot works, but **check whether it feels right in the playtest**: we could also bleed some speed on landing.
+- Speed is kept through the air: a 20 studs/s jump lands at about 20.
+
+**Playtest (2026-11-25):** "feels good". Kept as is, including the backwards slide after a hop-turn.
+
