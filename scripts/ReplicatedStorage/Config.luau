@@ -10,7 +10,7 @@ Config.Skater = {
 	BodyDensity = 0.7,
 	EyeHeight = 2.3, -- above body center
 
-	MaxSpeed = 25, -- cruise top speed (~7.5 m/s). Was 30: "too fast" (M0 playtest)
+	MaxSpeed = 23, -- cruise top speed (~7 m/s). Was 30 ("too fast", M0), then 25 ("decrease slightly", 2026-11-25)
 	ForwardAccel = 26, -- accel at rest; tapers linearly to 0 at MaxSpeed
 	BrakeDecel = 30, -- S while moving forward, at full strength. Was 45: too abrupt
 	BrakeRampTime = 0.25, -- brake force eases in over this long, so stops feel smoother
@@ -26,7 +26,7 @@ Config.Skater = {
 	UprightResponsiveness = 60,
 
 	-- Milestone 2 stage 1 (docs/SKATER_CAMERA_PLAN.md, Q20-Q23).
-	SprintMaxSpeed = 30, -- top speed while sprinting (Shift + W). Was 32: "a little" too fast (stage 1 playtest)
+	SprintMaxSpeed = 28, -- top speed while sprinting (Shift + W). Was 32, then 30 (lowered with MaxSpeed, 2026-11-25)
 	SprintAccelScale = 1.4, -- thrust multiplier while sprinting
 	OverSpeedDecel = 4, -- above the current top speed (sprint just ended): ease down this fast (studs/s^2)
 	SprintDuration = 4, -- seconds of sprint from a full stamina bar
@@ -182,9 +182,18 @@ Config.Rink = {
 	Enabled = true,
 	Center = Vector3.new(0, 0, 0),
 	IceY = 0, -- height of the ice surface
-	HalfLength = 80, -- along X, to the inside face of the end boards
-	HalfWidth = 35, -- along Z, to the inside face of the side boards
-	CornerRadius = 20, -- radius of the rounded corners (0 = square)
+	-- Size: 176 x 77 with 22-stud corners (2026-11-25: "slightly larger", +10% from 160 x 70 / 20).
+	-- After changing these, rebuild the visible rink: ServerStorage.RinkBuilder (see there).
+	HalfLength = 88, -- along X, to the inside face of the end boards
+	HalfWidth = 38.5, -- along Z, to the inside face of the side boards
+	CornerRadius = 22, -- radius of the rounded corners (0 = square)
+	-- Look only (RinkBuilder); the puck's wall has no top (see below).
+	BoardHeight = 4,
+	BoardThickness = 2,
+	GlassHeight = 8, -- on top of the boards
+	GlassThickness = 0.4,
+	CornerSegments = 16, -- flat board/glass pieces per rounded corner
+	BlueLineFromCenter = 22, -- was 20 on the 160-long rink
 	-- The wall has no top: boards, glass and above all count, so the puck never leaves.
 	BoardRestitution = 0.2, -- share of the speed into the wall that comes back on a hit
 	BoardFriction = 0.1, -- friction during a wall hit: slows the puck along the wall
@@ -229,7 +238,7 @@ Config.Goal = {
 
 Config.Camera = {
 	FieldOfView = 95, -- Roblox FOV is vertical. Was 90; will become a player setting
-	PitchDown = math.rad(18), -- default downward tilt so the blade and puck are visible
+	PitchDown = math.rad(25), -- default downward tilt so the blade and puck are visible. Was 18, then 22 ("a little more down", 2026-11-25)
 	CarveCrouch = 0.6, -- the eye drops this much while carving (Ctrl)
 	CrouchTime = 0.12, -- time constant of the crouch easing (s)
 

@@ -108,3 +108,25 @@ placePuck.OnInvoke = function(position: Vector3, velocity: Vector3)
 	return true
 end
 placePuck.Parent = ServerStorage
+
+-- F3 (DebugOverlay) cycles the player's stick skin through StickCosmetics.List. The server
+-- sets the skater's "StickSkin" attribute, so every client draws the new look.
+local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
+local cycleSkin = Instance.new("RemoteEvent")
+cycleSkin.Name = "DevCycleStickSkin"
+cycleSkin.OnServerEvent:Connect(function(player: Player)
+	for _, model in workspace.Skaters:GetChildren() do
+		if model:GetAttribute("UserId") == player.UserId then
+			local list = StickCosmetics.List
+			local current = StickCosmetics.get(model:GetAttribute("StickSkin")).id
+			local index = 1
+			for i, skin in list do
+				if skin.id == current then
+					index = i % #list + 1
+				end
+			end
+			model:SetAttribute("StickSkin", list[index].id)
+		end
+	end
+end)
+cycleSkin.Parent = ReplicatedStorage

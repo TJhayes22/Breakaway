@@ -19,6 +19,8 @@ scripts/
       ClientLoader.client.luau        LocalScript
   ServerScriptService/
     PlayerSetup.server.luau
+  ServerStorage/
+    RinkBuilder.luau                  dev tool: rebuilds Workspace.Rink from Config
   StarterPlayer/
     StarterPlayerScripts/
       CameraController.client.luau

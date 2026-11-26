@@ -67,7 +67,7 @@ RunService.RenderStepped:Connect(function()
 		string.format(" predict root=%s blade=%s puck=%s", status(root), status(blade), status(puck)),
 		string.format(" blade steps %s", tostring((root and root:GetAttribute("BladeSteps")) or "-")),
 		" WASD skate | Shift sprint | Ctrl carve | C stop | Space jump | R puck",
-		" mouse stick | scroll blade | RMB look | LMB track puck | F2 stick debug",
+		" mouse stick | scroll blade | RMB look | LMB track puck | F2 stick debug | F3 stick skin",
 	}, "\n")
 
 	if player:GetAttribute("StickDebug") == true then
@@ -108,5 +108,11 @@ end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.F2 then
 		player:SetAttribute("StickDebug", player:GetAttribute("StickDebug") ~= true)
+	elseif not processed and input.KeyCode == Enum.KeyCode.F3 then
+		-- Studio only: DevTestHarness creates this remote (cycles the stick skin).
+		local cycle = ReplicatedStorage:FindFirstChild("DevCycleStickSkin")
+		if cycle and cycle:IsA("RemoteEvent") then
+			cycle:FireServer()
+		end
 	end
 end)

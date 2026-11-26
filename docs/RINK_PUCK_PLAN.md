@@ -210,6 +210,21 @@ Each ends with measured checks, then your playtest.
 
 **Playtest (2026-11-25):** "feels way smoother." Kept as is.
 
+## 13. Bigger rink and RinkBuilder (2026-11-25)
+
+**Request:** "the rink should be slightly larger" (with skating speed lowered slightly at the same time: `MaxSpeed` 25 → 23, `SprintMaxSpeed` 30 → 28).
+
+**Changed:**
+- `Config.Rink`: **176 × 77 with 22-stud corners** (+10% from 160 × 70 / 20; this revisits Q16). The look-only numbers that were hard-coded in the one-off stage 2 build are now in `Config.Rink` too: `BoardHeight` 4, `BoardThickness` 2, `GlassHeight` 8, `GlassThickness` 0.4, `CornerSegments` 16, `BlueLineFromCenter` 22 (was 20).
+- **`ServerStorage.RinkBuilder` (new dev tool):** rebuilds everything in `Workspace.Rink` from Config: skater floor, rounded ice sheet, boards, glass, markings and both goals. The stage 2 rink and stage 3 goals had been built by one-off scripts that weren't saved. Usage is in the module's header; run it after any change to the rink's size.
+- The puck's collision (`PuckRink`, `PuckGoal`) reads the same Config numbers, so it needed no change. Goals are still 11 in from each end (posts at x = ±77). Behind the net there is still 7.5 studs to the end boards.
+
+**Measured:**
+- **Visible boards vs the puck's wall:** 1440 rays all around, board face within **+0.026 studs** (check 9 limit 0.05; the small bulge is the flat corner segments on a 22-stud arc).
+- **Live:** a puck rimmed around the NE corner never gets more than 0.001 past the wall and comes out along the end boards. A shot at the east goal comes to rest in the net (x 80.1; goal line 77, net back 80.5). The skater spawns as before, and the server reads 176 × 77 and speeds 23/28.
+
+**Playtest (2026-11-25):** "feeling good."
+
 ## 8. Questions (answered 2026-11-14)
 
 - ~~Q15.~~ **Decided: option B**, our own puck-vs-rink math.

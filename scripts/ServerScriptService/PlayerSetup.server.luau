@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
 local StickSim = require(ReplicatedStorage.Simulation.StickSim)
+local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
 
 local SPAWN = Vector3.new(0, Config.Skater.BodySize.Y / 2 + 0.05, 12) -- facing -Z, toward center ice
 
@@ -107,6 +108,9 @@ local function buildSkater(player: Player): Model
 	local model = Instance.new("Model")
 	model.Name = "Skater_" .. player.Name
 	model:SetAttribute("UserId", player.UserId)
+	-- How the stick looks (look only, StickCosmetics). Later this comes from the player's
+	-- saved loadout.
+	model:SetAttribute("StickSkin", StickCosmetics.DefaultId)
 
 	local root = Instance.new("Part")
 	root.Name = "Root"
