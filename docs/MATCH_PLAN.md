@@ -22,12 +22,17 @@
 ## 2. Proposal
 
 ### 2.1 Teams and the match (server)
-- **Two teams, Home and Away,** auto-balanced as players join. Team colors on the skater bodies: Home blue, Away red (Q41).
-- **A match state machine on the server:** `Waiting → Faceoff → Live → Goal → Faceoff → ... → End`.
+- **Two teams, Home and Away,** auto-balanced as players join. Team colors on the skater bodies only: Home blue, Away red. Sticks keep each player's skin (Q41).
+- **Match format (Q37, decided 2026-11-26):** **3 periods of 3 minutes.** If it's tied after the third, a **penalty shootout** decides it (§2.6).
+  - Note: that's ~9 min of play (~11–12 with faceoffs and breaks), longer than CLAUDE.md's original 3–4 min target. The user chose it.
+  - Period and break lengths are Config knobs.
+- **A match state machine on the server:** `Waiting → Faceoff → Live → Goal → Faceoff → ... → Intermission → Faceoff → ... → (Shootout) → End`.
   - **Waiting:** fewer than one player per team (Q42).
   - **Faceoff:** players placed in faceoff positions, short frozen countdown, puck dropped.
-  - **Live:** the clock runs.
+  - **Live:** the period clock runs. It's stopped during goals, faceoff countdowns and intermissions.
   - **Goal:** a short celebration, then a faceoff at center.
+  - **Intermission:** after periods 1 and 2, a **~10 s break** with a banner showing the score and period, then a center faceoff. Teams **don't** switch ends.
+  - **Shootout:** only if tied after period 3 (§2.6).
   - **End:** final score, then back to Waiting.
 - **The state, score and clock live as attributes on a replicated `Match` object,** so every client can show them.
 - **Anything the simulation must agree on** (freeze during a faceoff, who is a goalie) goes through attributes it reads deterministically. Stage 1 proves the exact mechanism, measured for corrections like everything before.
@@ -41,12 +46,12 @@
 ### 2.3 Faceoffs (Q38)
 - **At match start and after every goal: center ice.**
   - Each team's players go to fixed positions (center, two wings) on their own side.
-  - Everyone is frozen for a short countdown.
+  - Everyone is frozen for a **3 s countdown** (Q38). The goal celebration before it is ~3 s.
   - The puck drops at the center dot.
   - The two centers battle for it with their sticks. That's just our normal stick-puck physics, no special faceoff minigame.
 - These are server teleports: one correction each, drawn as a snap (above the smoothing cap), which is right for a reset.
 
-### 2.4 AI goalies (Q39)
+### 2.4 AI goalies (Q39: wider ~1.5× hitbox, own crease movement, "decent but beatable")
 - **Every team gets a goalie: a bot skater** built by `SkaterFactory`, run by a new `BotBrain` brain, `"Goalie"`, on the server only. To clients it's just another remote skater, already handled by Phase 4.
 - **Positioning:** stays in its crease, on the line between the puck and the middle of its net, and squares up to the puck. When the puck is shot toward the net, it reacts after a short **reaction time** and moves to where the puck will cross the goal line.
 - **Saves come from real physics:** its body hitbox and stick block the puck, so rebounds happen naturally.
@@ -57,12 +62,25 @@
 - **Bodies already collide.** Proposed first version: a **hard hit** (relative speed into another skater above a threshold) makes the hit player **stumble** for a moment (short loss of thrust, wider turns).
 - **No knockdowns yet.** Everything happens inside the simulation, so it's predicted like the rest.
 
+### 2.6 Penalty shootout (Q37, decided 2026-11-26)
+- **When:** the score is tied after 3 periods.
+- **Format:** teams take turns. **3 rounds** (one shot per team per round), then **sudden death**: one shot each per round until one team scores and the other doesn't.
+- **Each attempt is one shooter vs the other team's AI goalie.**
+  - The puck starts at center ice with the shooter.
+  - Everyone else is parked out of play: frozen and moved off the ice surface (exact spot decided in the build).
+  - An attempt ends on a **goal**, a **save**, the puck going **wide or behind the net**, or after **8 s**.
+  - **No rebound goals:** once the goalie touches the puck, the attempt ends at its next stop or deflection.
+- **Shooter order:** each team rotates through its roster. In a 1v1 the same player shoots every time.
+- **The shootout winner gets the win.** The final score shows it as e.g. "3–2 (SO)".
+- **Needs AI goalies, so it's built after them** (stage 3).
+
 ## 3. Stages
 
-1. **Teams, match flow, goals, faceoffs, HUD,** without goalies. Testable with you plus bots.
+1. **Teams, match flow (periods, intermissions), goals, faceoffs, HUD,** without goalies. Testable with you plus bots.
 2. **AI goalies:** movement mode and brain, measured save rates against scripted shots.
-3. **Checking:** stumble on hard hits.
-4. **First 3v3 test:** you plus testers (bots fill nothing on the field; field AI isn't planned). Smaller matches (1v1, 2v2) run with the same rules.
+3. **Penalty shootout.**
+4. **Checking:** stumble on hard hits.
+5. **First 3v3 test:** you plus testers (bots fill nothing on the field; field AI isn't planned). Smaller matches (1v1, 2v2) run with the same rules.
 
 ## 4. Acceptance checks
 
@@ -71,7 +89,7 @@
    - 20 that fully cross the line between the posts **count**;
    - 20 that hit a post, the crossbar or the outside of the net, or stop on the line, **don't**.
    Each goal counts once and for the right team.
-2. **Flow:** a full match runs Waiting → Faceoff → Live → Goal → Faceoff → End by itself: clock correct (±0.1 s), score correct, back to Waiting after the end.
+2. **Flow:** a full match runs by itself: Waiting → Faceoff → Live → Goal → Faceoff → Intermission → … → End over 3 periods. Clock correct (±0.1 s) and stopped outside Live, score correct, back to Waiting after the end. Shortened periods are fine for the test.
 3. **Faceoffs:** players and puck reset to the right spots. Frozen players can't move or swing until the drop; then play resumes with 0 corrections of your own skater beyond the teleport.
 4. **Server authority:** a client changing its local copy of the score, clock or state changes nothing on the server.
 
@@ -81,7 +99,10 @@
 7. **Prediction:** the goalie corrects only when its brain changes its plan (like any remote player), with no extra corrections.
 
 **Stage 3**
-8. **Checking:** a hit above the threshold stumbles the target for the set time. Gentle bumps don't. No extra corrections.
+8. **Shootout:** a tied match goes to the shootout. Turns alternate correctly. It ends after 3 rounds when decided, otherwise in sudden death. Attempts end on goal, save, wide shot or 8 s, and a rebound after a goalie touch doesn't count. The winner is recorded with "(SO)".
+
+**Stage 4**
+9. **Checking:** a hit above the threshold stumbles the target for the set time. Gentle bumps don't. No extra corrections.
 
 ## 5. Risks and limitations
 
@@ -92,12 +113,9 @@
 
 ## 6. Questions
 
-- **Q37. Match format:** one **4-minute period** with a running clock that pauses during goal celebrations and faceoff countdowns? If tied at the end: **sudden-death overtime** (next goal wins, up to 2 min, then a tie)?
-- **Q38. Faceoffs:** center-ice faceoff after every goal and at the start, with a **1.5 s frozen countdown**, then the puck drops and the centers battle (no special minigame)? Celebration after a goal: ~3 s?
-- **Q39. Goalies:**
-  - **Body:** same body as skaters, or a **wider goalie hitbox** (e.g. 1.5× wide, it's AI so no fairness issue)?
-  - **Movement:** OK for goalies to have their own crease movement (slide in any direction), unlike field skaters?
-  - **Difficulty:** start at "decent but beatable"?
-- **Q40. Checking:** first version = stumble on hard hits (no knockdowns). Or skip checking until later?
-- **Q41. Team look:** Home blue, Away red on skater bodies? Also tint the stick, or keep sticks as each player's chosen skin?
-- **Q42. Starting a match:** start automatically once each team has ≥1 player (1v1, 2v2, 3v3), with up to 3 per team? Plus a Studio-only key to start a match with bots for testing?
+- **Q37. Match format: ANSWERED 2026-11-26.** 3 periods × 3 min, ~10 s intermissions, no end switch. If tied, a penalty shootout: 1 shooter vs the AI goalie, 3 rounds, then sudden death (§2.6).
+- **Q38. Faceoffs: ANSWERED 2026-11-26.** Center ice at every period start and after every goal. **3 s frozen countdown**, ~3 s goal celebration. The centers battle with normal stick physics.
+- **Q39. Goalies: ANSWERED 2026-11-26.** **Wider hitbox (~1.5×, a Config knob)**; their own crease movement (slide in any direction, capped); difficulty starts at **"decent but beatable"** (~60–75% saves from the slot at medium range).
+- **Q40. Checking: ANSWERED 2026-11-26.** Stumble on hard hits, no knockdowns (stage 4).
+- **Q41. Team look: ANSWERED 2026-11-26.** Home blue, Away red on bodies only. Sticks keep each player's skin.
+- **Q42. Starting a match: ANSWERED 2026-11-26.** Auto start once each team has ≥1 player (max 3 per team), plus a Studio-only key that starts a match against a bot opponent.
