@@ -24,6 +24,17 @@ Config.Skater = {
 	CarveEfficiency = 0.6, -- share of bled-off sideways speed that is redirected forward
 
 	UprightResponsiveness = 60,
+
+	-- Milestone 2 stage 1 (docs/SKATER_CAMERA_PLAN.md, Q20-Q23).
+	SprintMaxSpeed = 30, -- top speed while sprinting (Shift + W). Was 32: "a little" too fast (stage 1 playtest)
+	SprintAccelScale = 1.4, -- thrust multiplier while sprinting
+	OverSpeedDecel = 4, -- above the current top speed (sprint just ended): ease down this fast (studs/s^2)
+	SprintDuration = 4, -- seconds of sprint from a full stamina bar
+	StaminaRegenDelay = 1, -- refill starts this long after stamina was last used
+	StaminaRegenTime = 5, -- empty to full
+	HardStopDecel = 55, -- C: braking of all horizontal speed (studs/s^2). 25 -> 0 in ~0.45 s
+	CarveTurnRate = math.rad(230), -- Ctrl: max yaw rate while carving (TurnRate is 150)
+	CarveEdgeGrip = 10, -- Ctrl: sideways bleed while carving (EdgeGrip is 6)
 }
 
 Config.Stick = {
@@ -204,6 +215,8 @@ Config.Goal = {
 Config.Camera = {
 	FieldOfView = 95, -- Roblox FOV is vertical. Was 90; will become a player setting
 	PitchDown = math.rad(18), -- default downward tilt so the blade and puck are visible
+	CarveCrouch = 0.6, -- the eye drops this much while carving (Ctrl)
+	CrouchTime = 0.12, -- time constant of the crouch easing (s)
 }
 
 Config.Input = {

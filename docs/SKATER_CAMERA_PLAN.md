@@ -74,3 +74,34 @@ One system at a time; each ends with measured checks and your playtest.
 - ~~Q24.~~ **Approved:** while LMB tracks the puck, the mouse still drives the stick. RMB free-look freezes the stick.
 - ~~Q25.~~ **Bob and sprint view-widening on by default, subtle,** with one `Config` switch to turn them off.
 - ~~Q26.~~ **Sliders wait for the settings menu;** FOV and sensitivity stay in `Config`.
+
+## 7. Stage 1 results: sprint, stamina, hard stop, carve (2026-11-25)
+
+**Built:**
+- `Simulation/SkaterSim`:
+  - **Sprint:** Shift with W, top speed 32 (30 after the playtest), thrust ×1.4. After a sprint, holding W eases back to 25 at `OverSpeedDecel` (4 studs/s²).
+  - **Stamina:** attributes `Stamina` and `StaminaIdle` on the root. Sprint drains it over 4 s; refill starts 1 s after last use, 5 s empty to full.
+  - **Hard stop:** C brakes all horizontal speed at 55 studs/s², no ramp. Turning still works.
+  - **Carve:** Ctrl gives a 230°/s turn rate and edge grip 10.
+  - The sim also sets `Sprinting` and `Carving` attributes, for the camera now and the FOV kick in stage 3.
+- `Config.Skater`: `SprintMaxSpeed`, `SprintAccelScale`, `OverSpeedDecel`, `SprintDuration`, `StaminaRegenDelay`, `StaminaRegenTime`, `HardStopDecel`, `CarveTurnRate`, `CarveEdgeGrip`. `Config.Camera`: `CarveCrouch` 0.6, `CrouchTime` 0.12.
+- `CameraController`: the eye eases down 0.6 studs while carving.
+- `StaminaBar` (new LocalScript): a plain bar at the bottom center, shown only while stamina isn't full, reddish below 25% (a jump's cost).
+
+**Measured live at ~121 ms ping.** Times are from when the move actually started on the server: input takes ~0.23 s to make the round trip in these scripted tests.
+
+| Check | Result |
+|---|---|
+| 1. Sprint | ✅ Plain W tops out at 24.8. Sprint tops out at 31.7 and stamina empties ~4.0 s after the sprint starts. Holding W+Shift with no stamina, the speed eases from 31.7 to 29.7 in 0.5 s. Refill from 5% to full in 4.7 s, starting about 1 s after the sprint ends. |
+| 2. Hard stop | ✅ From 24.7: **0.43 s, 5.0 studs**. From 30.3 (sprint): 0.55 s, 7.6 studs. Sideways drift going in (−1.75 studs/s mid-turn) is gone: 0.000 after. |
+| 3. Carve | ✅ Turning circle at ~20 studs/s: gliding **9.6 studs (carve) vs 13.9 (normal)**; holding W 12.7 vs 19.5. The velocity turns at 230°/s vs 138–150°/s. Carving keeps speed a little better while gliding (19.2 vs 16.8 steady) and never goes above what plain turning reaches. |
+| 4. Agreement | ✅ **0 skater, stick or puck corrections** over the full run of sprints, stamina drain and refill, hard stops and carve circles. The only corrections were the tests' own teleports. |
+| 5. Handling | ✅ Catch-up at full sprint (31.5) and closing 3/6/10: the puck leaves at most 0.66 studs/s faster than the skater, opens a gap of up to 0.05 studs, and is back on the blade after 0.17 s. Same as at 25 (§12 of RINK_PUCK_PLAN). 0 puck corrections apart from placements. |
+
+**Findings:**
+- **A skater pressed against a goal gets many corrections** (skater, blade, shaft). Found by accident: the first test run started the skater inside the east goal. Body-vs-part contact is Roblox's own collision, like the boards. Worth a look with checking (Phase 5).
+- Turning while holding W reaches ~26.3 studs/s, a little over the 25 top speed, because the sideways part of the velocity adds to the forward part. This was already there before stage 1 and is unchanged.
+- Ctrl combos and Studio shortcuts (Q23) can only be checked with real keys: **check in your playtest that Ctrl+W/A/D carve without triggering Studio**.
+
+**Playtest (2026-11-25):** "feels good". Ctrl carve works with no Studio shortcut conflict. Sprint top speed lowered **32 → 30** ("decrease top speed a little"). Plain skating stays 25.
+
