@@ -111,7 +111,11 @@ Config.Puck = {
 	HalfHeight = 0.085,
 	StartPosition = Vector3.new(0, 0.2, 0),
 	MaxSpeed = 100, -- ~30 m/s, same cap as Puck
-	LinearDrag = 0.15, -- fraction of horizontal speed lost per second on the ice
+	LinearDrag = 0.15, -- fraction of horizontal speed lost per second (ice and air)
+	-- Constant slowdown while sliding on the ice (studs/s^2), on top of LinearDrag. This is
+	-- what stops slow pucks: a 5 studs/s touch glides ~5 studs instead of ~33 (2026-11-25
+	-- playtest: "slight touches send the puck too far"). 0 = off.
+	IceFriction = 2,
 	AngularDrag = 0.8,
 	KillY = -20, -- below this the puck is reset
 	-- The puck counts as lying flat on the ice when its center is below FlatOnIceY (it
@@ -129,8 +133,9 @@ Config.Contact = {
 	Restitution = 0.2, -- bounce: share of the closing speed returned on a hit
 	-- Bounce fades out for gentle contact so a carried puck doesn't chatter on the blade:
 	-- none below MinSpeed (closing speed, studs/s), full above FullSpeed.
-	RestitutionMinSpeed = 2,
-	RestitutionFullSpeed = 6,
+	-- Was 2 / 6; raised 2026-11-25 so handling touches while skating are dead, not kicks.
+	RestitutionMinSpeed = 4,
+	RestitutionFullSpeed = 15,
 	FaceFriction = 0.3, -- friction during a hit: drags the puck along the blade's motion
 	-- Grip assist (STICK_DESIGN.md §11.4, Q8): while the puck is pressed on a blade face, its
 	-- sliding along the face dies off at this rate (1/s), like tape on a blade. It never

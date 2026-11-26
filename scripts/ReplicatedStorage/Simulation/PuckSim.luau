@@ -43,7 +43,12 @@ function PuckSim.step(puck: BasePart, dt: number)
 	-- gives both sides the same start (measured: 0 corrections in 40 shots).
 	if puck.Position.Y < C.FlatOnIceY and math.abs(v.Y) < C.FlatOnIceMaxVy then
 		w = Vector3.new(0, w.Y, 0)
-		newV = Vector3.new(newV.X, 0, newV.Z)
+		-- Ice friction: a constant slowdown while sliding (real puck-on-ice friction). Slow
+		-- pucks stop within a few studs; fast passes and shots barely notice it. LinearDrag
+		-- alone barely slowed slow pucks, so light touches glided ~30+ studs.
+		local hs = math.sqrt(newV.X * newV.X + newV.Z * newV.Z)
+		local k = if hs > 1e-6 then math.max(hs - C.IceFriction * dt, 0) / hs else 0
+		newV = Vector3.new(newV.X * k, 0, newV.Z * k)
 	end
 	puck.AssemblyLinearVelocity = newV
 	puck.AssemblyAngularVelocity = w

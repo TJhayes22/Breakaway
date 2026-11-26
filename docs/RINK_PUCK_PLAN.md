@@ -182,6 +182,34 @@ Each ends with measured checks, then your playtest.
 - The goal can't move and the net doesn't flex (§7).
 - Scoring and goal detection are a later milestone.
 
+## 12. Puck handling: light touches went too far (2026-11-25)
+
+**Playtest:** "some slight touches send the puck too far". Skating while handling should be easier and smoother.
+
+**Cause (measured):**
+- The puck only slowed by `LinearDrag`, a fixed share (15%) of its speed per second. That barely slows a slow puck: a 3 studs/s touch was still sliding 17 studs away after 10 s.
+- A smaller cause: the blade's bounce reached its full 0.2 at only 6 studs/s of closing speed, so normal handling contacts while skating kicked the puck ahead.
+
+**Changed (decided with the user: both):**
+- `Config.Puck.IceFriction` = 2 studs/s², a constant slowdown while the puck slides on the ice, applied in `PuckSim` on top of `LinearDrag`. 0 = off.
+- `Config.Contact.RestitutionMinSpeed` 2 → 4 and `RestitutionFullSpeed` 6 → 15. Handling touches are dead; hard hits and shots bounce as before.
+
+**Results:** live, 122 ms ping. Old values tested in a separate play session.
+
+| Test | Old | New |
+|---|---|---|
+| Glide from 2 / 5 / 10 studs/s | 9 / 23 / 46 studs after 8 s, still moving | 0.9 / 5 / 17 studs, stopped |
+| Stick nudge forward, aim +0.04 / +0.08 (puck leaves at ~3 / ~7 studs/s) | 17 / 39 studs after 10 s, still moving | 2.2 / 8.5 studs, stopped |
+| Stick nudge sideways, aim −0.04 / −0.08 (~4 / ~9 studs/s) | 24 / 50 studs, still moving | 3.7 / 13.9 studs, stopped |
+| Skating at ~25, blade catches a slower puck (closing 3 / 6 / 10) | gap up to 0.01 / 0.27 / 0.41 studs, back on the blade after 0.15 / 0.53 / 0.73 s | gap up to 0.00 / 0.05 / 0.06 studs, back after 0.15 s |
+| Pass at 30 studs/s, speed after 40 studs | ~24 (math) | 20.7 |
+| Shot at 60 studs/s, speed after 40 studs | ~54 (math) | 52.5 |
+| Client corrections (6 glides, 8 touches) | — | 0 apart from the test's own placements |
+
+**Trade-off:** passes lose a little more speed over distance (a 30 studs/s pass now stops after ~95 studs). Shots are nearly unchanged.
+
+**Playtest (2026-11-25):** "feels way smoother." Kept as is.
+
 ## 8. Questions (answered 2026-11-14)
 
 - ~~Q15.~~ **Decided: option B**, our own puck-vs-rink math.
