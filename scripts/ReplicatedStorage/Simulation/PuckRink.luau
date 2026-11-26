@@ -9,6 +9,7 @@
 --   * Walls: one wall along the rink's outline (Config.Rink: straight sides, rounded
 --     corners), with no top, so the puck can never leave the rink. The puck's whole path
 --     during the step is tested, so speed doesn't matter.
+--   * Goals: posts, crossbar and net, swept by Simulation.PuckGoal after the walls and ice.
 --   * The puck is always a flat disc: it stays level and only spins around the vertical.
 -- Client and server run the same math on the same state, so they agree.
 --
@@ -17,6 +18,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
+local PuckGoal = require(script.Parent.PuckGoal)
 
 local R = Config.Rink
 local PUCK_R = Config.Puck.Radius
@@ -54,6 +56,21 @@ local function wallNormal(x: number, z: number): (number, number)
 	else
 		return 0, sz
 	end
+end
+
+-- The ice under the puck's end-of-step height and vertical speed. The height we read can be
+-- off by a few thousandths (the engine rounds it, by a different amount in different
+-- places), so "on the ice" has a small tolerance. Returns the new height, vertical speed,
+-- and whether the puck is lying on the ice (or landed too softly to bounce).
+local function iceRule(yEnd: number, vyEnd: number): (number, number, boolean)
+	if yEnd <= REST_Y + R.RestTolerance and vyEnd <= 0 then
+		local impact = -vyEnd
+		if impact > R.IceBounceMinSpeed then
+			return REST_Y, impact * R.IceRestitution, false
+		end
+		return REST_Y, 0, true
+	end
+	return yEnd, vyEnd, false
 end
 
 -- Exposed for tests and debug tools.
@@ -160,17 +177,15 @@ function PuckRink.step(puck: BasePart, dt: number)
 	-- puck moves (GravityStepFactor covers how the engine splits the step).
 	local vyEnd = v.Y - g * dt
 	local yEnd = p.Y + v.Y * dt - R.GravityStepFactor * g * dt * dt
-	-- The height we read can be off by a few thousandths (the engine rounds it, by a
-	-- different amount in different places), so "on the ice" has a small tolerance.
-	local hold = false
-	if yEnd <= REST_Y + R.RestTolerance and vyEnd <= 0 then
-		local impact = -vyEnd
-		if impact > R.IceBounceMinSpeed then
-			yEnd = REST_Y
-			vyEnd = impact * R.IceRestitution
-		else
-			hold = true -- lying on the ice (or a landing too soft to bounce)
-		end
+	local hold
+	yEnd, vyEnd, hold = iceRule(yEnd, vyEnd)
+
+	-- ===== Goals (posts, crossbar, net) =====
+	-- The goals sit well away from the boards, so a puck can't touch both in one step.
+	local gPos, gVel, gHit = PuckGoal.sweep(p, Vector3.new(x, yEnd, z), Vector3.new(vx, vyEnd, vz), dt)
+	if gHit then
+		x, z, vx, vz = gPos.X, gPos.Z, gVel.X, gVel.Z
+		yEnd, vyEnd, hold = iceRule(gPos.Y, gVel.Y)
 	end
 
 	-- ===== Write the start state that lands on (x, yEnd, z) with (vx, vyEnd, vz) =====

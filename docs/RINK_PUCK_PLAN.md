@@ -52,7 +52,7 @@ Each ends with measured checks, then your playtest.
 
 1. **Stage 1, ice and straight boards:** our math on the current rink shape. Proves no tunneling, client/server agreement on bounces, no rocking or sinking.
 2. **Stage 2, rounded corners:** add the corner radius to the math and rebuild the visible rink to match (boards, glass, basic markings).
-3. **Stage 3, goals:** goal frames and nets the puck collides with (Q18). Scoring is a later milestone.
+3. **Stage 3, goals:** goal frames and nets the puck collides with (Q18), sloped like a real goal. Scoring is a later milestone. Built 2026-11-25 (§11).
 
 ## 6. Acceptance checks
 
@@ -141,6 +141,46 @@ Each ends with measured checks, then your playtest.
 - Skaters and sticks against the corner boards (those are Roblox collisions on 16 flat segments per corner; not measured).
 - A lifted puck against the corner glass (same wall math as the boards; not run separately).
 - The stage 2 feel playtest.
+
+## 11. Stage 3 results: goals (2026-11-25)
+
+**Decided at the start of the session:** a net sloped like a real goal (not a box), built on Opus.
+
+**Built:**
+- `Config.Goal`:
+  - 6 × 4 opening (inside of the posts, ice to the underside of the bar), posts on the goal line 11 in from each end.
+  - Bars 0.2 across.
+  - Net top 2 deep, base 3.5 deep, net 0.1 thick.
+  - Posts and bar: bounce 0.6, friction 0.1.
+  - Net: bounce 0, friction 1.
+- `Simulation/PuckGoal.luau` (new), the puck against each goal's 7 convex pieces:
+  - posts (vertical bars) and the crossbar (a horizontal bar);
+  - the net's top, sloped back and two sides.
+  - The puck is measured as the flat disc it is.
+  - The step's path is swept so speed doesn't matter. The puck moves only as far as the nearest piece's gap allows, using each piece's rate of approach, which is safe because every piece is convex. Up to 4 contacts per step.
+- `PuckRink.step` calls it after the walls and ice, then re-applies the ice rule. The ice rule is now its own function (`iceRule`), with no change in behavior.
+- **Visible goals** in `Workspace.Rink.Goals` (`GoalEast`, `GoalWest`), generated from the Config numbers:
+  - red posts and crossbar;
+  - see-through white net: a top, the sloped back, and sides built from a block plus a wedge;
+  - white base tubes on the ice, for looks only (no collision, no queries).
+  - Parts are in the `Rink` group, so skaters and sticks hit them and the puck doesn't.
+
+| Check | Result |
+|---|---|
+| 10. Goals | ✅ **Math run** (edit mode, the engine's gravity step copied):<br>• **Posts:** 60 straight-in shots at 25, 60 and 100 across the whole post: all deflect, 0 penetrations, smallest gap +0.006.<br>• **Crossbar:** 60 lifted shots at ±0.3 around its center: all deflect, 15 drop in, 0 penetrations.<br>• **Into the net:** 60 shots, flat and lifted, at 25/60/100: 60 stay in, settle within 0.8 s, 0 escape through the net.<br>• **From behind, the sides and above:** 90 shots at 25/60/100: 0 get in, 0 penetrations.<br>**Live at 123 ms ping:** 25 shots (10 posts, 5 crossbar, 5 into the net, 5 from behind and the side). Server: posts and bar ring out, all 5 net shots stay in and stop, all outside shots stop against the net. **Client: 0 corrections from goal contact;** the only correction per shot is the server's placement. |
+
+**Findings:**
+- At net bounce 0.05, shots at 60 and 100 rolled back out through the mouth within 2.5 s, so the net bounce is now 0. With 0, a hard shot stops dead in the net, and a puck hitting the outside of the net also stops against it.
+- Cost: 0.011 ms per step near a goal, 0.001 ms elsewhere (edit mode).
+- The net sides treat the puck as its bounding box, so right at a side's edges it can touch about 0.1 studs early. It is exact elsewhere.
+
+**Playtest (2026-11-25):** the size feels "pretty good" (6 × 4 stays) and contact "seems good." The goals **need to look better, with more rounded corners**. That is left for the styling pass, alongside the rink styling.
+
+**Not done:**
+- Goal looks: rounded frame corners and a nicer net (playtest feedback above).
+- Skaters and sticks against the goal parts (Roblox collisions; not measured).
+- The goal can't move and the net doesn't flex (§7).
+- Scoring and goal detection are a later milestone.
 
 ## 8. Questions (answered 2026-11-14)
 

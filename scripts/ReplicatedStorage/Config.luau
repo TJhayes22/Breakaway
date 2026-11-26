@@ -177,6 +177,25 @@ Config.Rink = {
 	GravityStepFactor = 0.625,
 }
 
+-- The two goals, collided with the puck by Simulation.PuckGoal (docs/RINK_PUCK_PLAN.md §11).
+-- The goal parts in Workspace.Rink.Goals must match these numbers. Shaped like a real
+-- goal: the net's top runs back from the crossbar, then its back slopes down to the ice.
+Config.Goal = {
+	Enabled = true,
+	LineFromEnd = 11, -- goal line (the posts stand on it), measured in from the end boards
+	Width = 6, -- between the inside edges of the posts
+	Height = 4, -- ice to the underside of the crossbar
+	BarRadius = 0.1, -- posts and crossbar (0.2 across)
+	TopDepth = 2, -- how far back the net's top reaches from the crossbar
+	BaseDepth = 3.5, -- how far back the net reaches on the ice
+	NetThickness = 0.1,
+	FrameRestitution = 0.6, -- posts and crossbar: lively, the puck rings off them
+	FrameFriction = 0.1,
+	NetRestitution = 0, -- the net soaks up the puck (0.05 already rolled it back out of the mouth)
+	NetFriction = 1,
+	Skin = 0.01, -- gap kept between puck and goal after contact
+}
+
 Config.Camera = {
 	FieldOfView = 95, -- Roblox FOV is vertical. Was 90; will become a player setting
 	PitchDown = math.rad(18), -- default downward tilt so the blade and puck are visible
