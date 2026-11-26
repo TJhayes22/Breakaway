@@ -175,3 +175,39 @@ Built on Server Authority (decided in Milestone 0). Sources: Roblox docs ["Serve
 - **Check 6 (security):** a client writing the bot's `InMove`/`InFlags` changed nothing on the server; the client's own copy was rolled back to the server's values.
 
 **Checks 1, 2, 5, 6 pass.** Check 3 (small corrections on input changes) passes for the body. The stick snap is left for stage 3. Check 4 (battles, ≤0.3 studs visible puck jump) passes: max 0.06 off, 0 corrections.
+
+## 11. Stage 3 results: smoothing (2026-11-25)
+
+**Built (client only, look layer):**
+- `StarterPlayerScripts/CorrectionSmoothing` (new module).
+  - Acts **only when the engine rolled back** (`RunService.Rollback`, usable by game scripts).
+  - On that frame, the jump is the difference between where a drawn object would be without the correction (last state + velocity × elapsed simulation time) and the corrected simulation. The object is drawn continuous, then the offset eases out (`Config.Smoothing.Time` 0.1 s for ~95%).
+  - Real motion (swings, bounces) is never smoothed. Corrections over `MaxPuckOffset` (3) / `MaxStickOffset` (10) are drawn as is (resets, faceoffs).
+  - A Studio-only test switch, workspace attribute `DevSmoothingOff`, turns it off.
+- `StickVisuals`: **other players' sticks** get a smoother on the blade, and the whole drawn stick moves rigidly by its offset. **Your own stick has none** (measured: drawn blade 0.0001 studs from the physical blade).
+- `PuckVisuals` (new LocalScript): a look-only puck drawn over the real one (now hidden on screen), smoothed the same way.
+- `PlayerSetup`: players spawn in 6 slots 6 studs apart (`SpawnSlot`), so two players no longer start inside each other. Found while preparing stage 4.
+
+**Measured** at ~121 ms with the bot (run 1: skating with big stick sweeps; run 2: pushing the puck), smoothing off vs on:
+
+| | Off | On |
+|---|---|---|
+| Bot stick, frame of a correction (simulated jump up to 7.85–8.42 / 2.41–2.43 studs) | drawn jumps **8.31 / 2.37** | drawn moves **0.02 / 0.01** (continuous) |
+| ...the frames after (the ease) | — | up to 6.51 / 2.07 per frame **at the ~15 fps Studio renders in the background**. At 60 fps the same 0.1 s ease spreads over ~6 frames (~39%, 24%, 14%... of the gap per frame). |
+| Drawn puck in rollback frames | 0.01–0.02 | 0.01–0.02 (the puck barely corrects since stage 2; its larger per-frame moves, up to 0.76, are real shoves by the bot) |
+
+- **Check 3** (other players' corrections visually settle within ~0.1 s): passes by construction and measurement (continuous correction frame, exponential 0.1 s ease). It can only be **seen** properly at full frame rate: stage 4.
+- **Check 4** (visible puck jump ≤ 0.3 studs per frame from corrections): passes, max 0.02 in rollback frames.
+- **Limitation:** with Studio in the background at ~15 fps, a 0.1 s ease is only 1–2 frames. The design assumes 60 fps; on slow devices the ease will look quicker.
+
+## 12. Stage 4: your two-player test (instructions)
+
+1. Save the place. In Studio: **Test → Clients and Servers**, Local Server, **2 players**, then Start. Two client windows open.
+2. Optional: set the network simulator (Device Simulator toolbar → Network, or ask me) to ~120 ms and to ~150 ms. The current Studio setting is 55 ms each way, ±10 ms jitter, 0.5% loss.
+3. Things to try and judge:
+   - Skate around each other and watch the **other** player's skater and stick: smooth, or jumpy?
+   - **Puck battles:** both go for a loose puck; one carries while the other pokes/sweeps; pin the puck between blades.
+   - **Passes** between the two.
+   - **Body bumps:** skate into each other.
+   - **Your own** controls should feel exactly as before.
+4. Report what looked or felt wrong, and when. If something looks off, F2/F3 and the overlay still work in each window.

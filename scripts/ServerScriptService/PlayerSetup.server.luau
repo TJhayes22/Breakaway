@@ -12,8 +12,28 @@ local skaterFolder = workspace:FindFirstChild("Skaters") or Instance.new("Folder
 skaterFolder.Name = "Skaters"
 skaterFolder.Parent = workspace
 
+-- Spread players along the spawn line so two skaters never start inside each other
+-- (6 slots, 6 studs apart, centered on the default spawn).
+local function spawnFor(): (CFrame, number)
+	local used: { [number]: boolean } = {}
+	for _, m in skaterFolder:GetChildren() do
+		local slot = m:GetAttribute("SpawnSlot")
+		if typeof(slot) == "number" then
+			used[slot] = true
+		end
+	end
+	for slot = 0, 5 do
+		if not used[slot] then
+			return SkaterFactory.DefaultSpawn * CFrame.new((slot - 2.5) * 6, 0, 0), slot
+		end
+	end
+	return SkaterFactory.DefaultSpawn, 0
+end
+
 local function buildSkater(player: Player): Model
-	local model = SkaterFactory.build("Skater_" .. player.Name, SkaterFactory.DefaultSpawn)
+	local spawn, slot = spawnFor()
+	local model = SkaterFactory.build("Skater_" .. player.Name, spawn)
+	model:SetAttribute("SpawnSlot", slot)
 	model:SetAttribute("UserId", player.UserId)
 	-- The stick skin is the factory default for now; later it comes from the saved loadout.
 	return model

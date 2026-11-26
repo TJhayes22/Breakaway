@@ -18,11 +18,13 @@
 -- later be replaced by a mesh of the same size. Colors and materials come from the
 -- skater's skin (StickCosmetics, "StickSkin" attribute on the skater model).
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
+local CorrectionSmoothing = require(script.Parent.CorrectionSmoothing)
 
 local S = Config.Stick
 local skaterFolder = workspace:WaitForChild("Skaters")
@@ -64,6 +66,10 @@ type Look = {
 	onShaft: { ShaftPiece },
 	shaftPhys: BasePart,
 	handlePhys: BasePart,
+	bladePhys: BasePart,
+	-- Other players' sticks only: eases the drawn stick over after a correction (stage 3 of
+	-- docs/MULTIPLAYER_PLAN.md). nil for your own stick, which is never smoothed.
+	smoother: CorrectionSmoothing.Smoother?,
 	phys: { BasePart },
 }
 
@@ -171,7 +177,18 @@ local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: Ba
 	for _, p in phys do
 		p.LocalTransparencyModifier = 1 -- hidden on this screen only; still collides as before
 	end
-	return { model = model, pieces = pieces, shaftLook = shaftLook, onShaft = onShaft, shaftPhys = shaft, handlePhys = handle, phys = phys }
+	local isMine = skater:GetAttribute("UserId") == Players.LocalPlayer.UserId
+	return {
+		model = model,
+		pieces = pieces,
+		shaftLook = shaftLook,
+		onShaft = onShaft,
+		shaftPhys = shaft,
+		handlePhys = handle,
+		bladePhys = blade,
+		smoother = if isMine then nil else CorrectionSmoothing.new(Config.Smoothing.MaxStickOffset),
+		phys = phys,
+	}
 end
 
 local function drop(skater: Model)
@@ -222,10 +239,11 @@ end
 -- and stretch the one drawn shaft from the heel to the butt end.
 local parts: { BasePart } = {}
 local cframes: { CFrame } = {}
-RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, function()
+RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, function(dt: number)
 	table.clear(parts)
 	table.clear(cframes)
 	for _, look in looks do
+		local first = #cframes + 1
 		for _, piece in look.pieces do
 			table.insert(parts, piece.part)
 			table.insert(cframes, piece.phys.CFrame * piece.offset)
@@ -250,6 +268,19 @@ RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, func
 			local z = if sp.atHeel then length / 2 - sp.center else -length / 2 + sp.center
 			table.insert(parts, sp.part)
 			table.insert(cframes, shaftCF * CFrame.new(0, 0, z))
+		end
+		-- Another player's stick: move the whole drawn stick rigidly by the blade's smoothing
+		-- offset (zero except just after a correction).
+		local smoother = look.smoother
+		if smoother then
+			local bladeCF = look.bladePhys.CFrame
+			local drawn = smoother:update(bladeCF, look.bladePhys.AssemblyLinearVelocity, look.bladePhys.AssemblyAngularVelocity, dt)
+			if drawn ~= bladeCF then
+				local w = drawn * bladeCF:Inverse()
+				for i = first, #cframes do
+					cframes[i] = w * cframes[i]
+				end
+			end
 		end
 	end
 	if #parts > 0 then

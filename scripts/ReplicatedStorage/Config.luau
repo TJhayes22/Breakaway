@@ -239,6 +239,17 @@ Config.Goal = {
 	Skin = 0.01, -- gap kept between puck and goal after contact
 }
 
+-- Visual smoothing of corrections (client only; docs/MULTIPLAYER_PLAN.md stage 3, Q33). Applies
+-- to the drawn puck and OTHER players' drawn sticks, never your own stick. Collisions always
+-- use the real parts.
+Config.Smoothing = {
+	Enabled = true,
+	Time = 0.1, -- a correction's visual offset is ~95% gone after this long (s)
+	Threshold = 0.03, -- corrections smaller than this (studs) are drawn as is
+	MaxPuckOffset = 3, -- bigger corrections (resets, faceoffs) are drawn as is
+	MaxStickOffset = 10, -- a full sweep across the body can correct by ~8 studs; still eased
+}
+
 Config.Camera = {
 	FieldOfView = 95, -- Roblox FOV is vertical. Was 90; will become a player setting
 	PitchDown = math.rad(25), -- default downward tilt so the blade and puck are visible. Was 18, then 22 ("a little more down", 2026-11-25)
