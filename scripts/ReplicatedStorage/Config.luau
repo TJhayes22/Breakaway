@@ -8,6 +8,9 @@ local Config = {}
 Config.Skater = {
 	BodySize = Vector3.new(2.2, 5.6, 1.4), -- collider (W, H, D); visual rig comes later
 	BodyDensity = 0.7,
+	-- The puck hitbox starts this far above the ice: pucks on the ice (0.17 tall) slide under
+	-- skaters, raised ones hit the body (MULTIPLAYER_PLAN.md Q36). Must stay above the puck.
+	HitboxClearance = 0.3,
 	EyeHeight = 2.3, -- above body center
 
 	MaxSpeed = 23, -- cruise top speed (~7 m/s). Was 30 ("too fast", M0), then 25 ("decrease slightly", 2026-11-25)

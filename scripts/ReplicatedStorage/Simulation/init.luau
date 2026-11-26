@@ -19,6 +19,8 @@ local StickSim = require(script.StickSim)
 local PuckSim = require(script.PuckSim)
 local StickPuckContact = require(script.StickPuckContact)
 local PuckRink = require(script.PuckRink)
+local SkaterInput = require(script.SkaterInput)
+local BotBrain = require(script.BotBrain)
 
 export type SkaterInput = {
 	move: Vector2, -- X: A/D turn, Y: W/S
@@ -40,7 +42,8 @@ export type SkaterRecord = {
 	handle: BasePart, -- upper shaft piece (grip), telescopes over the shaft (STICK_DESIGN.md §10.4)
 	drive: AlignPosition,
 	aimAlign: AlignOrientation,
-	actions: { [string]: InputAction },
+	actions: { [string]: InputAction }?, -- this machine's InputActions; nil = inputs come from Root attributes (SkaterInput)
+	bot: boolean, -- server-driven skater (BotBrain writes its inputs on the server)
 	pieces: { StickPuckContact.Piece }?, -- this step's stick motion, filled in by StickSim
 }
 
@@ -48,6 +51,19 @@ local Simulation = {}
 
 local isServer = RunService:IsServer()
 local skaters: { [Model]: SkaterRecord } = {}
+-- The same skaters in a fixed order (by model name), so every machine steps them, and so
+-- applies their stick contacts to the puck, in the same order.
+local order: { SkaterRecord } = {}
+
+local function rebuildOrder()
+	table.clear(order)
+	for _, rec in skaters do
+		table.insert(order, rec)
+	end
+	table.sort(order, function(a, b)
+		return a.model.Name < b.model.Name
+	end)
+end
 local puck: BasePart? = nil
 
 local ACTION_NAMES = { "Move", "Sprint", "Carve", "Jump", "HardStop", "ResetPuck", "StickAim", "BladeAngle" }
@@ -66,20 +82,21 @@ local function asNumber(v: any): number
 end
 
 -- Read and sanitize one player's inputs. The server never trusts the raw values.
+-- SkaterInput.clean clamps and rounds them to a fixed precision, so the value this machine
+-- simulates with is exactly what goes into the skater's input attributes (stage 2 of
+-- docs/MULTIPLAYER_PLAN.md: every machine simulates every skater from those attributes).
 local function readInput(actions: { [string]: InputAction }): SkaterInput
-	local move = asVector2(actions.Move:GetState())
-	local aim = asVector2(actions.StickAim:GetState())
-	local steps = Config.Stick.BladeAngleSteps
-	return {
-		move = Vector2.new(math.clamp(move.X, -1, 1), math.clamp(move.Y, -1, 1)),
-		sprint = actions.Sprint:GetState() == true,
-		carve = actions.Carve:GetState() == true,
-		jump = actions.Jump:GetState() == true,
-		hardStop = actions.HardStop:GetState() == true,
-		resetPuck = actions.ResetPuck:GetState() == true,
-		aim = Vector2.new(math.clamp(aim.X, -1, 1), math.clamp(aim.Y, 0, 1)),
-		bladeSteps = math.clamp(math.round(asNumber(actions.BladeAngle:GetState()) * steps), -steps, steps),
-	}
+	local flags = (if actions.Sprint:GetState() == true then 1 else 0)
+		+ (if actions.Carve:GetState() == true then 2 else 0)
+		+ (if actions.Jump:GetState() == true then 4 else 0)
+		+ (if actions.HardStop:GetState() == true then 8 else 0)
+		+ (if actions.ResetPuck:GetState() == true then 16 else 0)
+	return SkaterInput.clean(
+		asVector2(actions.Move:GetState()),
+		asVector2(actions.StickAim:GetState()),
+		asNumber(actions.BladeAngle:GetState()) * Config.Stick.BladeAngleSteps,
+		flags
+	)
 end
 
 -- Dev/testing: R drops the puck in front of you. Edge-triggered via an attribute so it
@@ -101,8 +118,23 @@ local stickPieces: { StickPuckContact.Piece } = {}
 
 local function step(dt: number)
 	table.clear(stickPieces)
-	for _, rec in skaters do
-		local input = readInput(rec.actions)
+	for _, rec in order do
+		if rec.bot and isServer then
+			BotBrain.step(rec.model, rec.root, dt)
+		end
+		local input
+		if rec.actions then
+			-- Inputs from this machine (the server for every player, a client for its own
+			-- skater): use them and publish them, so every other machine can simulate this
+			-- skater. The local client writes the same values the server will, so its
+			-- prediction of these attributes matches.
+			input = readInput(rec.actions)
+			SkaterInput.write(rec.root, input)
+		else
+			-- Another player or a bot: the latest inputs the server has published. Until
+			-- newer ones arrive, the last ones are kept (and corrected by rollback after).
+			input = SkaterInput.read(rec.root)
+		end
 		SkaterSim.step(rec, input, dt)
 		StickSim.step(rec, input, dt)
 		handlePuckReset(rec, input)
@@ -129,32 +161,41 @@ local function setPredicted(inst: Instance)
 end
 
 local function registerSkater(model: Model)
+	-- Every machine simulates every skater (docs/MULTIPLAYER_PLAN.md stage 2). Inputs:
+	--   * on the server: each player's InputActions; bots via BotBrain;
+	--   * on a client: its own skater's InputActions; everyone else (players and bots) from
+	--     the input attributes the server publishes on their Root.
+	local isBot = model:GetAttribute("Bot") == true
 	local userId = model:GetAttribute("UserId")
 	local player = if typeof(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
-	if not player then
+	if not isBot and not player then
 		return
 	end
-	-- The client only simulates its own skater for now. Other skaters render from server
-	-- state; forwarding their inputs (Racing-template technique) is Milestone 5.
-	if not isServer and player ~= Players.LocalPlayer then
-		return
-	end
+	local localInputs = player ~= nil and (isServer or player == Players.LocalPlayer)
 
 	local root = model:WaitForChild("Root", 10) :: BasePart?
 	local stick = model:WaitForChild("Stick", 10)
 	local blade = stick and stick:WaitForChild("Blade", 10) :: BasePart?
 	local shaft = stick and stick:WaitForChild("Shaft", 10) :: BasePart?
 	local handle = stick and stick:WaitForChild("Handle", 10) :: BasePart?
-	local controls = player:WaitForChild("Inputs", 10)
-	controls = controls and controls:WaitForChild("Controls", 10)
-	if not (root and blade and shaft and handle and controls) then
+	if not (root and blade and shaft and handle) then
 		warn("[Simulation] skater incomplete, not registered:", model:GetFullName())
 		return
 	end
 
-	local actions: { [string]: InputAction } = {}
-	for _, name in ACTION_NAMES do
-		actions[name] = controls:WaitForChild(name, 10) :: InputAction
+	local actions: { [string]: InputAction }? = nil
+	if player and localInputs then
+		local controls = player:WaitForChild("Inputs", 10)
+		controls = controls and controls:WaitForChild("Controls", 10)
+		if not controls then
+			warn("[Simulation] player inputs missing, not registered:", model:GetFullName())
+			return
+		end
+		local a: { [string]: InputAction } = {}
+		for _, name in ACTION_NAMES do
+			a[name] = controls:WaitForChild(name, 10) :: InputAction
+		end
+		actions = a
 	end
 
 	setPredicted(root)
@@ -172,11 +213,14 @@ local function registerSkater(model: Model)
 		drive = blade:WaitForChild("Drive") :: AlignPosition,
 		aimAlign = blade:WaitForChild("Aim") :: AlignOrientation,
 		actions = actions,
+		bot = isBot,
 	}
+	rebuildOrder()
 
 	model.AncestryChanged:Connect(function()
 		if not model:IsDescendantOf(workspace) then
 			skaters[model] = nil
+			rebuildOrder()
 		end
 	end)
 end

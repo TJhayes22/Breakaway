@@ -2,8 +2,11 @@
 -- DevTestHarness (Studio only): hooks for automated playtests driven over MCP.
 --   * Adds a Scriptable binding ("TestScript") to each player's Move action so tests can
 --     skate without a keyboard.
---   * ServerStorage.TestReset(rootPos, heading, puckPos) puts the first skater and the
---     puck in a known state.
+--   * ServerStorage.TestReset(rootPos, heading, puckPos?, skaterName?) puts a skater (the first
+--     player's by default) and the puck in a known state.
+--   * ServerStorage.TestSpawnBot(name, position, heading) adds a server-driven skater (Bot
+--     attribute; BotBrain "Scripted": steer it with the model attributes CmdMove, CmdAim,
+--     CmdBlade, CmdFlags). docs/MULTIPLAYER_PLAN.md stage 1.
 --   * ServerStorage.TestRecord(seconds) records the puck and blade every server frame for
 --     that long (in this script's own thread, so it outlives the MCP call that started
 --     it). ServerStorage.TestRecordGet() returns the samples:
@@ -40,8 +43,18 @@ end
 
 local reset = Instance.new("BindableFunction")
 reset.Name = "TestReset"
-reset.OnInvoke = function(rootPos: Vector3, heading: number, puckPos: Vector3)
-	local model = workspace.Skaters:GetChildren()[1] :: Model?
+-- Finds a skater by name, or the first player's skater (not a bot) when no name is given.
+local function findSkater(name: string?): Model?
+	for _, m in workspace.Skaters:GetChildren() do
+		if (name and m.Name == name) or (not name and m:GetAttribute("UserId") ~= nil) then
+			return m :: Model
+		end
+	end
+	return nil
+end
+
+reset.OnInvoke = function(rootPos: Vector3, heading: number, puckPos: Vector3?, skaterName: string?)
+	local model = findSkater(skaterName)
 	if not model then
 		return false
 	end
@@ -57,7 +70,9 @@ reset.OnInvoke = function(rootPos: Vector3, heading: number, puckPos: Vector3)
 	blade.CFrame = CFrame.new(rootPos + yaw.LookVector * 3 - Vector3.new(0, 2.6, 0)) * yaw
 	blade.AssemblyLinearVelocity = Vector3.zero
 	blade.AssemblyAngularVelocity = Vector3.zero
-	PuckSim.place(workspace:FindFirstChild("Puck") :: BasePart, puckPos)
+	if puckPos then
+		PuckSim.place(workspace:FindFirstChild("Puck") :: BasePart, puckPos)
+	end
 	return true
 end
 reset.Parent = ServerStorage
@@ -130,3 +145,22 @@ cycleSkin.OnServerEvent:Connect(function(player: Player)
 	end
 end)
 cycleSkin.Parent = ReplicatedStorage
+
+-- Bots: server-driven skaters, built exactly like players (SkaterFactory).
+local SkaterFactory = require(script.Parent.SkaterFactory)
+local spawnBot = Instance.new("BindableFunction")
+spawnBot.Name = "TestSpawnBot"
+spawnBot.OnInvoke = function(name: string, position: Vector3, heading: number): Model
+	local old = workspace.Skaters:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+	local model = SkaterFactory.build(name, CFrame.new(position) * CFrame.Angles(0, heading, 0))
+	model:SetAttribute("Bot", true)
+	model:SetAttribute("Brain", "Scripted")
+	local root = model:FindFirstChild("Root") :: BasePart
+	root:SetAttribute("Heading", heading)
+	model.Parent = workspace.Skaters
+	return model
+end
+spawnBot.Parent = ServerStorage
