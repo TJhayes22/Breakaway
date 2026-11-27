@@ -119,3 +119,56 @@
 - **Q40. Checking: ANSWERED 2026-11-26.** Stumble on hard hits, no knockdowns (stage 4).
 - **Q41. Team look: ANSWERED 2026-11-26.** Home blue, Away red on bodies only. Sticks keep each player's skin.
 - **Q42. Starting a match: ANSWERED 2026-11-26.** Auto start once each team has ≥1 player (max 3 per team), plus a Studio-only key that starts a match against a bot opponent.
+
+## 7. Stage 1 results (built and measured 2026-11-26)
+
+**Built** (Studio and /scripts identical):
+- `ServerScriptService.MatchServer` (new):
+  - teams (smaller team first, body color);
+  - the state machine (Waiting → Faceoff → Live → Goal / Intermission → End → Waiting);
+  - the clock on server time;
+  - faceoffs;
+  - calls a match off when a team empties.
+  - State lives on `ReplicatedStorage.Match` attributes.
+- `Simulation` (init):
+  - **faceoff freeze inside the simulation.** The puck attribute `FaceoffFrames` counts down on every machine. While it's above 0, skaters can't skate or turn, sticks still move, the puck is held above the dot and there's no stick contact.
+  - **`Practice`:** the R puck key works only outside a match.
+  - **`SetServerStepHook`** for the goal check.
+- `PuckGoal.goalAt`: the whole puck past the line, between the posts, under the bar, and under the net's back slope.
+- `SkaterFactory.place`: the teleport, shared with `TestReset`.
+- `Config.Match`: every time and spot.
+- `StarterPlayerScripts.MatchHud` (new): scoreboard, clock, your team, banners.
+- `DevTestHarness`: `TestMatchConfig`, and **F4** adds or removes a standing bot opponent. `DebugOverlay` has the F4 key and help text.
+
+**One deviation from §4 check 3, flagged for the playtest:** during the countdown, players can still move their **stick** (only skating is frozen). That lets centers set up for the drop. The puck can't be touched until it drops, so moving the stick gives no edge.
+
+**Results** (network simulator at 55/55 ms ±10, 0.5% loss):
+1. **Goals: pass.**
+   - 20 of 20 goals counted once, for the right team, in both nets: ground shots across the mouth, lifted, angled, resting just past the line, bar-and-in.
+   - 22 of 22 non-goals didn't count: posts, square bar hits, off the top of the bar onto the net, wide, the back of the net, dropped on the net top, stopped on the line (0.2 and 0.3 past it).
+2. **Flow: pass.**
+   - With 6 s periods: live time 6.000 / 6.016 / 6.016 s.
+   - The clock stopped through the goal celebration and faceoff, the score was right (Home 1–0), then End → Waiting → the next match started by itself.
+   - Removing a team's only skater called the match off.
+3. **Faceoffs: pass.**
+   - Skaters were placed on their spots facing each other, with W held for the whole 3 s: still at x = −5.00 on server and client.
+   - The client predicted the drop at the same step and skated off at once.
+   - Corrections: one burst at the faceoff teleport (puck and sticks), plus the bot's own input changes. 0 for your skater from your input.
+4. **Server authority: pass.**
+   - A client setting the score, the state or the puck's `FaceoffFrames`/`Practice` changed nothing on the server.
+   - The puck values were rolled back on the client, and its state text was overwritten at the next change.
+
+**Known limits:**
+- A client that edits its own score only fools its own HUD until the next real change.
+- More than 6 players join the smaller team anyway: no matchmaking yet (Phase 6).
+- With you and the F4 bot alone, matches restart back to back.
+
+**Playtest (2026-11-26):** the user played it ("feels good"). The stick moving during the countdown stays.
+
+## 8. Requested after the stage 1 playtest (not planned yet)
+
+The user asked for these on 2026-11-26. Each needs its own written plan before any code.
+- **Goal replay** after every goal: replay the last few seconds of the play before the faceoff.
+- **Scoreboard with scorers and assists:** who scored each goal, and who assisted on it.
+- **Skater look** (later): bodies, gear, team colors. It ties in with the Phase 7 cosmetics.
+- **AI goalie look** (later): a real goalie model and pads, after the goalies play well (stage 2).

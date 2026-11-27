@@ -24,7 +24,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "DebugOverlay"
 gui.ResetOnSpawn = false
 local label = Instance.new("TextLabel")
-label.Size = UDim2.fromOffset(380, 110)
+label.Size = UDim2.fromOffset(380, 126)
 label.Position = UDim2.fromOffset(10, 10)
 label.BackgroundTransparency = 0.4
 label.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -68,6 +68,7 @@ RunService.RenderStepped:Connect(function()
 		string.format(" blade steps %s", tostring((root and root:GetAttribute("BladeSteps")) or "-")),
 		" WASD skate | Shift sprint | Ctrl carve | C stop | Space jump | R puck",
 		" mouse stick | scroll blade | RMB look | LMB track puck | F2 stick debug | F3 stick skin",
+		" F4 add/remove bot opponent (Studio) | R puck works outside matches only",
 	}, "\n")
 
 	if player:GetAttribute("StickDebug") == true then
@@ -93,7 +94,7 @@ RunService.RenderStepped:Connect(function()
 			string.format(" flip %+.2f  side %.2f  pullback %.2f", b.flip, b.sideWeight, b.pullBack),
 			string.format(" tilt step %+d  roll %+.1f  shaft lie %.1f  blade vs shaft %+.1f  face lean %+.1f", steps, math.deg(t.roll), math.deg(t.lie), math.deg(t.swing), math.deg(t.alpha)),
 		}
-		label.Size = UDim2.fromOffset(560, 182)
+		label.Size = UDim2.fromOffset(560, 198)
 		label.Text ..= "\n" .. table.concat(lines, "\n")
 		local now = os.clock()
 		if now - lastPrint > 0.5 then
@@ -101,7 +102,7 @@ RunService.RenderStepped:Connect(function()
 			print("[StickDebug]" .. table.concat(lines, " |"))
 		end
 	else
-		label.Size = UDim2.fromOffset(380, 110)
+		label.Size = UDim2.fromOffset(380, 126)
 	end
 end)
 
@@ -113,6 +114,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		local cycle = ReplicatedStorage:FindFirstChild("DevCycleStickSkin")
 		if cycle and cycle:IsA("RemoteEvent") then
 			cycle:FireServer()
+		end
+	elseif not processed and input.KeyCode == Enum.KeyCode.F4 then
+		-- Studio only: DevTestHarness creates this remote (adds or removes a bot opponent).
+		local toggle = ReplicatedStorage:FindFirstChild("DevToggleBotOpponent")
+		if toggle and toggle:IsA("RemoteEvent") then
+			toggle:FireServer()
 		end
 	end
 end)

@@ -239,6 +239,33 @@ Config.Goal = {
 	Skin = 0.01, -- gap kept between puck and goal after contact
 }
 
+-- The match (docs/MATCH_PLAN.md, Q37-Q42 decided 2026-11-26). Run by ServerScriptService.MatchServer.
+-- Home defends the west goal (-X) and attacks east; Away the reverse. Teams don't switch ends.
+Config.Match = {
+	Periods = 3,
+	PeriodLength = 180, -- seconds of running clock per period
+	IntermissionTime = 10, -- break after periods 1 and 2
+	FaceoffCountdown = 3, -- frozen before the puck drops (Q38)
+	GoalCelebration = 3, -- after a goal, before the next faceoff
+	EndScreenTime = 8, -- final score on screen, then back to waiting
+	MaxPerTeam = 3,
+	-- Team colors on skater bodies only; sticks keep each player's skin (Q41).
+	TeamColors = {
+		Home = Color3.fromRGB(40, 90, 200),
+		Away = Color3.fromRGB(200, 50, 45),
+	},
+	-- Faceoff spots for Home as (x, z), facing +X (Away is mirrored in x, facing -X): center,
+	-- then wings. Extra players (above MaxPerTeam) go to the later spots.
+	FaceoffSpots = {
+		Vector2.new(-5, 0),
+		Vector2.new(-12, -14),
+		Vector2.new(-12, 14),
+		Vector2.new(-22, 0),
+	},
+	-- Where a player who joins mid-match appears (Home side; mirrored for Away).
+	JoinSpot = Vector2.new(-30, 0),
+}
+
 -- Visual smoothing of corrections (client only; docs/MULTIPLAYER_PLAN.md stage 3, Q33). Applies
 -- to the drawn puck and OTHER players' drawn sticks, never your own stick. Collisions always
 -- use the real parts.

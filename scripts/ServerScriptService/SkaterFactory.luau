@@ -163,4 +163,27 @@ function SkaterFactory.build(name: string, spawnCFrame: CFrame): Model
 	return model
 end
 
+-- Teleport a skater (body and stick) to a spot on the ice, standing still, facing `heading`
+-- (0 = -Z; -pi/2 = +X). Server only, outside the simulation: faceoffs (MatchServer) and
+-- tests (DevTestHarness). Each machine sees it as one correction, drawn as a snap.
+function SkaterFactory.place(model: Model, position: Vector3, heading: number)
+	local root = model:FindFirstChild("Root") :: BasePart
+	local blade = (model:FindFirstChild("Stick") :: Model):FindFirstChild("Blade") :: BasePart
+	local yaw = CFrame.Angles(0, heading, 0)
+	local upright = root:FindFirstChild("Upright") :: AlignOrientation
+	root:SetAttribute("Heading", heading)
+	root:SetAttribute("TurnVel", 0)
+	upright.CFrame = yaw
+	root.CFrame = CFrame.new(position) * yaw
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	-- The stick's shaft pieces follow the blade on the next step (StickSim).
+	blade.CFrame = CFrame.new(position + yaw.LookVector * 3 - Vector3.new(0, 2.6, 0)) * yaw
+	blade.AssemblyLinearVelocity = Vector3.zero
+	blade.AssemblyAngularVelocity = Vector3.zero
+end
+
+-- Root height for a skater standing on the ice.
+SkaterFactory.StandY = Config.Skater.BodySize.Y / 2 + 0.05
+
 return SkaterFactory

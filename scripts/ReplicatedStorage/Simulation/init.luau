@@ -99,14 +99,15 @@ local function readInput(actions: { [string]: InputAction }): SkaterInput
 	)
 end
 
--- Dev/testing: R drops the puck in front of you. Edge-triggered via an attribute so it
--- resimulates correctly.
-local function handlePuckReset(rec: SkaterRecord, input: SkaterInput)
+-- Practice: R drops the puck in front of you. Edge-triggered via an attribute so it
+-- resimulates correctly. Only outside a match (the puck's "Practice" attribute, set by
+-- MatchServer): during a match it would be a teleport cheat.
+local function handlePuckReset(rec: SkaterRecord, input: SkaterInput, practice: boolean)
 	local wasHeld = rec.root:GetAttribute("ResetHeld") == true
 	if input.resetPuck ~= wasHeld then
 		rec.root:SetAttribute("ResetHeld", input.resetPuck)
 	end
-	if input.resetPuck and not wasHeld and puck then
+	if practice and input.resetPuck and not wasHeld and puck then
 		local heading = rec.root:GetAttribute("Heading") :: number? or 0
 		local fwd = Vector3.new(-math.sin(heading), 0, -math.cos(heading))
 		local pos = rec.root.Position + fwd * 3.5
@@ -116,8 +117,34 @@ end
 
 local stickPieces: { StickPuckContact.Piece } = {}
 
+-- Match rules the simulation itself must agree on (docs/MATCH_PLAN.md stage 1). MatchServer
+-- sets them as attributes on the puck, a predicted instance, so every machine steps them the
+-- same way and a client predicts them exactly:
+--   FaceoffFrames: simulation steps left before the puck drops. While above 0, skaters can't
+--     skate or turn (they hold still; their sticks still move), the puck is held on the dot
+--     and sticks don't touch it. Counted down here, on every machine.
+--   Practice: true or missing outside a match. The R key works only then.
+local function frozenInput(input: SkaterInput): SkaterInput
+	return {
+		move = Vector2.zero,
+		sprint = false,
+		carve = false,
+		jump = false,
+		hardStop = true, -- brakes anything left over, so a pushed skater stays put
+		resetPuck = input.resetPuck,
+		aim = input.aim,
+		bladeSteps = input.bladeSteps,
+	}
+end
+
+-- Server only: called at the end of every simulation step (MatchServer's goal check).
+local serverStepHook: ((puck: BasePart?) -> ())? = nil
+
 local function step(dt: number)
 	table.clear(stickPieces)
+	local faceoffFrames = if puck then (puck:GetAttribute("FaceoffFrames") :: number?) or 0 else 0
+	local frozen = faceoffFrames > 0
+	local practice = puck == nil or puck:GetAttribute("Practice") ~= false
 	for _, rec in order do
 		if rec.bot and isServer then
 			BotBrain.step(rec.model, rec.root, dt)
@@ -135,9 +162,13 @@ local function step(dt: number)
 			-- newer ones arrive, the last ones are kept (and corrected by rollback after).
 			input = SkaterInput.read(rec.root)
 		end
+		-- The published inputs stay the real ones; every machine applies the freeze itself.
+		if frozen then
+			input = frozenInput(input)
+		end
 		SkaterSim.step(rec, input, dt)
 		StickSim.step(rec, input, dt)
-		handlePuckReset(rec, input)
+		handlePuckReset(rec, input, practice)
 		if rec.pieces then
 			for _, piece in rec.pieces do
 				table.insert(stickPieces, piece)
@@ -145,12 +176,28 @@ local function step(dt: number)
 		end
 	end
 	if puck then
-		PuckSim.step(puck, dt)
-		StickPuckContact.step(puck, stickPieces, dt)
-		-- Last, so nothing leaves the step inside the ice or a wall, and the result is what
-		-- the engine integrates this step.
-		PuckRink.step(puck, dt)
+		if frozen then
+			-- Faceoff countdown: the puck waits just above the dot and drops when it ends.
+			PuckSim.place(puck, Config.Puck.StartPosition)
+			puck:SetAttribute("FaceoffFrames", faceoffFrames - 1)
+		else
+			PuckSim.step(puck, dt)
+			StickPuckContact.step(puck, stickPieces, dt)
+			-- Last, so nothing leaves the step inside the ice or a wall, and the result is what
+			-- the engine integrates this step.
+			PuckRink.step(puck, dt)
+		end
 	end
+	if serverStepHook then
+		serverStepHook(puck)
+	end
+end
+
+-- Server only. The hook runs inside the simulation, so it must only read state (MatchServer
+-- uses it to check for goals) and leave any changes to code outside the simulation.
+function Simulation.SetServerStepHook(fn: ((puck: BasePart?) -> ())?)
+	assert(isServer, "SetServerStepHook is server only")
+	serverStepHook = fn
 end
 
 -- Registration happens OUTSIDE the simulation (events + WaitForChild are not simulation-safe).

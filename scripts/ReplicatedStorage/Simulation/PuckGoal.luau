@@ -337,6 +337,25 @@ local PuckGoal = {}
 PuckGoal.Pieces = PIECES
 PuckGoal.Goals = GOALS
 
+-- Goal check (docs/MATCH_PLAN.md §2.2): is the whole puck past the goal line, between the
+-- posts, under the crossbar and inside the net? Returns the index into PuckGoal.Goals
+-- (1 = east goal at +X, 2 = west goal at -X), or nil. The posts' far edge (BAR past the
+-- line) counts as the line's far edge. "Inside" uses the same outline as the net pieces,
+-- so a puck lying on the outside of the sloped back never counts.
+function PuckGoal.goalAt(pos: Vector3): number?
+	for i, goal in GOALS do
+		local x = (pos.X - goal.x) * goal.sign
+		local y = pos.Y - R.IceY
+		if x > BAR + PUCK_R and x < DB and math.abs(pos.Z - R.Center.Z) < G.Width / 2 and y < G.Height then
+			-- Under the back slope (it runs from the top's end at DT down to the ice at DB).
+			if x <= DT or y < TOP * (DB - x) / (DB - DT) then
+				return i
+			end
+		end
+	end
+	return nil
+end
+
 -- The puck moves from startPos to endPos this step (world space) and ends with velocity
 -- endVel. If that path touches a goal, returns the corrected end position and velocity and
 -- true (plus the name of the last piece hit); otherwise returns the inputs and false.

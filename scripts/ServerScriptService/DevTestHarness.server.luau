@@ -12,6 +12,10 @@
 --     it). ServerStorage.TestRecordGet() returns the samples:
 --     { t, puckPos, puckVel, bladePos, bladeVel } per frame.
 --   * ServerStorage.TestPuck(position, velocity) places the puck with a velocity.
+--   * ServerStorage.TestMatchConfig(key, value) changes a Config.Match value on the server
+--     (e.g. a short PeriodLength for flow tests); returns the old value.
+--   * F4 (DebugOverlay, remote DevToggleBotOpponent) adds or removes a standing bot that
+--     MatchServer puts on the other team, so one person can start a match (Q42).
 -- Does nothing outside Studio.
 
 local RunService = game:GetService("RunService")
@@ -24,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local PuckSim = require(ReplicatedStorage.Simulation.PuckSim)
+local SkaterFactory = require(script.Parent.SkaterFactory)
 
 local function onPlayerAdded(player: Player)
 	local move = player:WaitForChild("Inputs"):WaitForChild("Controls"):WaitForChild("Move")
@@ -58,18 +63,7 @@ reset.OnInvoke = function(rootPos: Vector3, heading: number, puckPos: Vector3?, 
 	if not model then
 		return false
 	end
-	local root = model:FindFirstChild("Root") :: BasePart
-	local blade = (model:FindFirstChild("Stick") :: Model):FindFirstChild("Blade") :: BasePart
-	local yaw = CFrame.Angles(0, heading, 0)
-	local upright = root:FindFirstChild("Upright") :: AlignOrientation
-	root:SetAttribute("Heading", heading)
-	upright.CFrame = yaw
-	root.CFrame = CFrame.new(rootPos) * yaw
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.AssemblyAngularVelocity = Vector3.zero
-	blade.CFrame = CFrame.new(rootPos + yaw.LookVector * 3 - Vector3.new(0, 2.6, 0)) * yaw
-	blade.AssemblyLinearVelocity = Vector3.zero
-	blade.AssemblyAngularVelocity = Vector3.zero
+	SkaterFactory.place(model, rootPos, heading)
 	if puckPos then
 		PuckSim.place(workspace:FindFirstChild("Puck") :: BasePart, puckPos)
 	end
@@ -147,7 +141,6 @@ end)
 cycleSkin.Parent = ReplicatedStorage
 
 -- Bots: server-driven skaters, built exactly like players (SkaterFactory).
-local SkaterFactory = require(script.Parent.SkaterFactory)
 local spawnBot = Instance.new("BindableFunction")
 spawnBot.Name = "TestSpawnBot"
 spawnBot.OnInvoke = function(name: string, position: Vector3, heading: number): Model
@@ -164,3 +157,30 @@ spawnBot.OnInvoke = function(name: string, position: Vector3, heading: number): 
 	return model
 end
 spawnBot.Parent = ServerStorage
+
+-- Match tests: change Config.Match on the server. MatchServer reads it at use time, and both
+-- scripts share the server's require cache, so this reaches it.
+local Config = require(ReplicatedStorage.Config)
+local matchConfig = Instance.new("BindableFunction")
+matchConfig.Name = "TestMatchConfig"
+matchConfig.OnInvoke = function(key: string, value: any)
+	local old = (Config.Match :: any)[key]
+	;(Config.Match :: any)[key] = value
+	return old
+end
+matchConfig.Parent = ServerStorage
+
+-- F4: a bot opponent for testing alone. It stands still (BotBrain "Scripted" with no
+-- commands); MatchServer gives it a team like anyone else, so a match starts.
+local BOT_NAME = "Bot_Opponent"
+local toggleBot = Instance.new("RemoteEvent")
+toggleBot.Name = "DevToggleBotOpponent"
+toggleBot.OnServerEvent:Connect(function()
+	local old = workspace.Skaters:FindFirstChild(BOT_NAME)
+	if old then
+		old:Destroy()
+		return
+	end
+	spawnBot:Invoke(BOT_NAME, Vector3.new(30, SkaterFactory.StandY, 0), math.pi / 2)
+end)
+toggleBot.Parent = ReplicatedStorage
