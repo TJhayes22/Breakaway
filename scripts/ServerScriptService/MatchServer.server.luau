@@ -12,6 +12,17 @@
 --   StateEndsAt  server time the current timed state ends (countdown, celebration, break), else 0
 --   LastGoal     "Home" | "Away" | "" (the team that scored last)
 --   Winner       "Home" | "Away" | "Tie" | "" (set at the end)
+--   LastScorer, LastAssist1, LastAssist2   names for the last goal ("" = none)
+--   LastOwnGoal  true when the last goal had no attacking skater to credit
+--
+-- Scorers and assists (docs/MATCH_PLAN.md §9): the simulation reports whose stick last pushed
+-- the puck each step; we keep the skaters who touched it since the faceoff, in order. On a
+-- goal the scorer is the last attacking skater on that list (a defender's later touch, as on
+-- an own goal, doesn't take it away). Assists are up to two other attacking skaters before
+-- the scorer; the first defender touch before the scorer ends the search. Goalies (models
+-- with a Goalie attribute) aren't credited. Per-skater totals live in the folder
+-- ReplicatedStorage.Match.Stats: one Configuration per skater (name = key "u<UserId>" or
+-- "b<bot name>") with attributes Name, Team, Goals, Assists, Left. Cleared at match start.
 --
 -- Flow: Waiting -> Faceoff -> Live -> Goal -> Faceoff -> ... -> (clock 0) Intermission ->
 -- Faceoff -> ... -> End -> Waiting. A tie after the last period would go to the penalty
@@ -24,6 +35,7 @@
 -- Only the goal check runs inside the simulation (a read-only hook, Simulation.SetServerStepHook).
 -- The rest runs on Heartbeat: teleports, attributes and timers.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -64,6 +76,9 @@ end
 match:SetAttribute("LastGoal", "")
 match:SetAttribute("Winner", "")
 publish()
+local statsFolder = Instance.new("Folder")
+statsFolder.Name = "Stats"
+statsFolder.Parent = match
 match.Parent = ReplicatedStorage
 puck:SetAttribute("Practice", true)
 puck:SetAttribute("FaceoffFrames", 0)
@@ -96,6 +111,122 @@ local function teamCounts(): (number, number)
 		end
 	end
 	return home, away
+end
+
+---------------------------------------------------------------------------------------------
+-- Stats: goals and assists per skater, this match
+
+local function skaterKey(model: Model): string
+	local userId = model:GetAttribute("UserId")
+	return if typeof(userId) == "number" then "u" .. userId else "b" .. model.Name
+end
+
+local function displayName(model: Model): string
+	local userId = model:GetAttribute("UserId")
+	local player = if typeof(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+	return if player then player.DisplayName else model.Name
+end
+
+local function isCredited(model: Model): boolean
+	local team = model:GetAttribute("Team")
+	return (team == "Home" or team == "Away") and model:GetAttribute("Goalie") ~= true
+end
+
+-- The skater's row, made on first use.
+local function statRow(model: Model): Configuration
+	local key = skaterKey(model)
+	local row = statsFolder:FindFirstChild(key) :: Configuration?
+	if not row then
+		local new = Instance.new("Configuration")
+		new.Name = key
+		new:SetAttribute("Goals", 0)
+		new:SetAttribute("Assists", 0)
+		new.Parent = statsFolder
+		row = new
+	end
+	local r = row :: Configuration
+	r:SetAttribute("Name", displayName(model))
+	r:SetAttribute("Team", model:GetAttribute("Team"))
+	r:SetAttribute("Left", not model:IsDescendantOf(workspace)) -- credited after leaving
+	return r
+end
+
+local function resetStats()
+	statsFolder:ClearAllChildren()
+	for _, m in skaters() do
+		if isCredited(m) then
+			statRow(m)
+		end
+	end
+end
+
+skaterFolder.ChildRemoved:Connect(function(child)
+	if child:IsA("Model") then
+		local row = statsFolder:FindFirstChild(skaterKey(child))
+		if row then
+			row:SetAttribute("Left", true)
+		end
+	end
+end)
+
+-- Touch log since the last faceoff: skaters in the order their sticks touched the puck, one
+-- entry per change of toucher (a carry touches it every step).
+type Touch = { model: Model, key: string, team: string }
+local touches: { Touch } = {}
+
+local function logTouch(model: Model)
+	if not isCredited(model) then
+		return
+	end
+	local key = skaterKey(model)
+	local last = touches[#touches]
+	if last and last.key == key then
+		return
+	end
+	table.insert(touches, { model = model, key = key, team = model:GetAttribute("Team") :: string })
+end
+
+-- Scorer and assists for a goal by `team` (see the header). Returns nil for the scorer when no
+-- attacking skater touched the puck since the faceoff (an own goal with nobody to credit).
+local function creditGoal(team: string): (Touch?, { Touch })
+	local i = #touches
+	while i >= 1 and touches[i].team ~= team do
+		i -= 1
+	end
+	local assists: { Touch } = {}
+	if i < 1 then
+		return nil, assists
+	end
+	local scorer = touches[i]
+	for j = i - 1, 1, -1 do
+		local t = touches[j]
+		if t.team ~= team or #assists >= 2 then
+			break
+		end
+		if t.key ~= scorer.key and (assists[1] == nil or assists[1].key ~= t.key) then
+			table.insert(assists, t)
+		end
+	end
+	return scorer, assists
+end
+
+local function addStat(t: Touch, attrName: string)
+	local row = statRow(t.model)
+	row:SetAttribute(attrName, ((row:GetAttribute(attrName) :: number?) or 0) + 1)
+end
+
+local function recordGoal(team: string)
+	local scorer, assists = creditGoal(team)
+	match:SetAttribute("LastOwnGoal", scorer == nil)
+	match:SetAttribute("LastScorer", if scorer then displayName(scorer.model) else "")
+	match:SetAttribute("LastAssist1", if assists[1] then displayName(assists[1].model) else "")
+	match:SetAttribute("LastAssist2", if assists[2] then displayName(assists[2].model) else "")
+	if scorer then
+		addStat(scorer, "Goals")
+		for _, a in assists do
+			addStat(a, "Assists")
+		end
+	end
 end
 
 -- Home attacks +X, so its skaters face +X (heading -pi/2); Away is mirrored.
@@ -136,6 +267,9 @@ local function assignTeam(model: Model)
 	root.Color = Config.Match.TeamColors[team :: string]
 	if state ~= "Waiting" then
 		joinedMidMatch(model, team :: string)
+		if isCredited(model) then
+			statRow(model)
+		end
 	end
 end
 
@@ -190,6 +324,7 @@ local function faceoff()
 		end
 	end
 	PuckSim.place(puck, Config.Puck.StartPosition)
+	table.clear(touches)
 	puck:SetAttribute("FaceoffFrames", math.round(Config.Match.FaceoffCountdown * 60))
 	setState("Faceoff", Config.Match.FaceoffCountdown)
 end
@@ -201,6 +336,11 @@ local function startMatch()
 	clockEndsAt = 0
 	match:SetAttribute("LastGoal", "")
 	match:SetAttribute("Winner", "")
+	match:SetAttribute("LastScorer", "")
+	match:SetAttribute("LastAssist1", "")
+	match:SetAttribute("LastAssist2", "")
+	match:SetAttribute("LastOwnGoal", false)
+	resetStats()
 	puck:SetAttribute("Practice", false)
 	faceoff()
 end
@@ -227,10 +367,15 @@ local function endPeriod()
 	setState("End", Config.Match.EndScreenTime)
 end
 
--- Goal check, inside the server's simulation step: only records which net the puck is in.
--- Goal 1 (east, +X) is Away's net, so Home scored; goal 2 (west) is Home's net.
+-- Goal check and touch log, inside the server's simulation step: only records which net the
+-- puck is in and who touched it. Goal 1 (east, +X) is Away's net, so Home scored; goal 2
+-- (west) is Home's net. The touch is logged before the goal check, so a stick that knocks the
+-- puck in on the same step gets the credit.
 local pendingGoal: string? = nil
-Simulation.SetServerStepHook(function(p: BasePart?)
+Simulation.SetServerStepHook(function(p: BasePart?, toucher: Model?)
+	if state == "Live" and toucher and not pendingGoal then
+		logTouch(toucher)
+	end
 	if state == "Live" and p and not pendingGoal then
 		local goal = PuckGoal.goalAt(p.Position)
 		if goal then
@@ -264,6 +409,7 @@ RunService.Heartbeat:Connect(function()
 			pendingGoal = nil
 			stopClock()
 			score[team] += 1
+			recordGoal(team)
 			match:SetAttribute("LastGoal", team)
 			setState("Goal", Config.Match.GoalCelebration)
 		elseif now() >= clockEndsAt then

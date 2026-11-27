@@ -2,16 +2,24 @@
 -- MatchHud: a plain match HUD (docs/MATCH_PLAN.md stage 1). Display only: everything comes
 -- from the attributes MatchServer keeps on ReplicatedStorage.Match. Styling comes later.
 --   * Top center: score, period and clock, plus your team.
---   * Center banner: waiting message, faceoff countdown, GOAL!, intermission, final score.
+--   * Center banner: waiting message, faceoff countdown, GOAL! (with scorer and assists),
+--     intermission, final score.
+--   * Stats board (docs/MATCH_PLAN.md §9): each skater's goals, assists and points this match,
+--     from ReplicatedStorage.Match.Stats. Shown while held during a match: Tab on keyboard,
+--     the View/Back button (ButtonSelect) on a gamepad; on touch screens a "Stats" button
+--     toggles it. Roblox's own Tab player list is off during a match, back while waiting.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Config)
 
 local player = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
+local statsFolder = match:WaitForChild("Stats")
 local skaterFolder = workspace:WaitForChild("Skaters")
 
 local HOME = Config.Match.TeamColors.Home
@@ -21,6 +29,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "MatchHud"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
+gui.DisplayOrder = 10 -- above the dev DebugOverlay text
 
 local function label(name: string, parent: Instance, size: UDim2, pos: UDim2, textSize: number): TextLabel
 	local l = Instance.new("TextLabel")
@@ -69,6 +78,151 @@ local teamText = label("YourTeam", gui, UDim2.fromOffset(360, 20), UDim2.new(0.5
 
 local banner = label("Banner", gui, UDim2.new(1, 0, 0, 60), UDim2.new(0, 0, 0.3, 0), 44)
 local subBanner = label("SubBanner", gui, UDim2.new(1, 0, 0, 30), UDim2.new(0, 0, 0.3, 58), 22)
+local assistBanner = label("AssistBanner", gui, UDim2.new(1, 0, 0, 24), UDim2.new(0, 0, 0.3, 88), 18)
+
+---------------------------------------------------------------------------------------------
+-- Stats board: two team panels side by side, rebuilt a few times a second while open.
+
+local PANEL_W, ROW_H = 260, 26
+local statsBoard = Instance.new("Frame")
+statsBoard.Name = "StatsBoard"
+statsBoard.AnchorPoint = Vector2.new(0.5, 0)
+statsBoard.Position = UDim2.new(0.5, 0, 0, 80)
+statsBoard.Size = UDim2.fromOffset(2 * PANEL_W + 12, 0)
+statsBoard.AutomaticSize = Enum.AutomaticSize.Y
+statsBoard.BackgroundTransparency = 1
+statsBoard.Visible = false
+statsBoard.Parent = gui
+
+local function teamPanel(team: string, x: number): Frame
+	local panel = Instance.new("Frame")
+	panel.Name = team
+	panel.Position = UDim2.fromOffset(x, 0)
+	panel.Size = UDim2.fromOffset(PANEL_W, 0)
+	panel.AutomaticSize = Enum.AutomaticSize.Y
+	panel.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+	panel.BackgroundTransparency = 0.25
+	panel.BorderSizePixel = 0
+	panel.Parent = statsBoard
+	local list = Instance.new("UIListLayout")
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = panel
+	return panel
+end
+local panels: { [string]: Frame } = { Home = teamPanel("Home", 0), Away = teamPanel("Away", PANEL_W + 12) }
+
+-- One row: name on the left, then the G / A / P columns.
+local function row(parent: Instance, order: number, name: string, cols: { string }, color: Color3, bg: Color3?, size: number)
+	local f = Instance.new("Frame")
+	f.Name = "Row"
+	f.LayoutOrder = order
+	f.Size = UDim2.new(1, 0, 0, ROW_H)
+	f.BackgroundColor3 = bg or Color3.new()
+	f.BackgroundTransparency = if bg then 0 else 1
+	f.BorderSizePixel = 0
+	f.Parent = parent
+	local n = label("Name", f, UDim2.new(1, -130, 1, 0), UDim2.fromOffset(10, 0), size)
+	n.Text = name
+	n.TextXAlignment = Enum.TextXAlignment.Left
+	n.TextTruncate = Enum.TextTruncate.AtEnd
+	n.TextColor3 = color
+	for i, v in cols do
+		local c = label("C" .. i, f, UDim2.fromOffset(40, ROW_H), UDim2.new(1, -130 + (i - 1) * 40, 0, 0), size)
+		c.Text = v
+		c.TextColor3 = color
+	end
+end
+
+local function num(inst: Instance, name: string): number
+	local v = inst:GetAttribute(name)
+	return if typeof(v) == "number" then v else 0
+end
+
+local function rebuildBoard()
+	local myKey = "u" .. player.UserId
+	for team, panel in panels do
+		for _, child in panel:GetChildren() do
+			if child:IsA("Frame") then
+				child:Destroy()
+			end
+		end
+		local score = num(match, if team == "Home" then "HomeScore" else "AwayScore")
+		row(panel, 0, string.upper(team) .. "  " .. score, { "G", "A", "P" }, Color3.new(1, 1, 1), Config.Match.TeamColors[team], 18)
+		local entries = {}
+		for _, r in statsFolder:GetChildren() do
+			if r:GetAttribute("Team") == team then
+				table.insert(entries, r)
+			end
+		end
+		local function pts(r: Instance): number
+			return num(r, "Goals") + num(r, "Assists")
+		end
+		table.sort(entries, function(a, b)
+			if pts(a) ~= pts(b) then
+				return pts(a) > pts(b)
+			end
+			if num(a, "Goals") ~= num(b, "Goals") then
+				return num(a, "Goals") > num(b, "Goals")
+			end
+			return tostring(a:GetAttribute("Name")) < tostring(b:GetAttribute("Name"))
+		end)
+		for i, r in entries do
+			local left = r:GetAttribute("Left") == true
+			local textColor = if left
+				then Color3.fromRGB(130, 130, 130)
+				elseif r.Name == myKey then Color3.fromRGB(255, 220, 90)
+				else Color3.new(1, 1, 1)
+			local name = tostring(r:GetAttribute("Name") or r.Name) .. (if left then " (left)" else "")
+			row(panel, i, name, { tostring(num(r, "Goals")), tostring(num(r, "Assists")), tostring(pts(r)) }, textColor, nil, 16)
+		end
+	end
+end
+
+-- Touch screens: a button beside the score toggles the board.
+local statsButton = Instance.new("TextButton")
+statsButton.Name = "StatsButton"
+statsButton.AnchorPoint = Vector2.new(0.5, 0)
+statsButton.Position = UDim2.new(0.5, 230, 0, 12)
+statsButton.Size = UDim2.fromOffset(70, 40)
+statsButton.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+statsButton.BackgroundTransparency = 0.35
+statsButton.BorderSizePixel = 0
+statsButton.TextColor3 = Color3.new(1, 1, 1)
+statsButton.Font = Enum.Font.GothamBold
+statsButton.TextSize = 16
+statsButton.Text = "Stats"
+statsButton.Visible = false
+statsButton.Parent = gui
+
+local held = false -- Tab or ButtonSelect held
+local toggled = false -- touch button
+local BOARD_KEYS = { [Enum.KeyCode.Tab] = true, [Enum.KeyCode.ButtonSelect] = true }
+UserInputService.InputBegan:Connect(function(input)
+	if BOARD_KEYS[input.KeyCode] and not UserInputService:GetFocusedTextBox() then
+		held = true
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if BOARD_KEYS[input.KeyCode] then
+		held = false
+	end
+end)
+statsButton.Activated:Connect(function()
+	toggled = not toggled
+end)
+
+-- Roblox's player list (also on Tab) is off during a match. SetCoreGuiEnabled can fail while
+-- the CoreGui is still loading, so it's retried every frame until it works.
+local playerListOn: boolean? = nil
+local function setPlayerList(on: boolean)
+	if playerListOn ~= on then
+		local ok = pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, on)
+		if ok then
+			playerListOn = on
+		end
+	end
+end
+local lastRebuild = -math.huge
 
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -107,17 +261,36 @@ RunService.RenderStepped:Connect(function()
 	teamText.Text = if team then "You: " .. string.upper(team) else ""
 	teamText.TextColor3 = if team == "Away" then AWAY elseif team == "Home" then Color3.fromRGB(120, 170, 255) else Color3.new(1, 1, 1)
 
-	local big, small, color = "", "", Color3.new(1, 1, 1)
+	local inMatch = state ~= "Waiting"
+	setPlayerList(not inMatch)
+	statsButton.Visible = inMatch and UserInputService.TouchEnabled
+	if not inMatch then
+		toggled = false
+	end
+	local showBoard = inMatch and (held or toggled)
+	statsBoard.Visible = showBoard
+	if showBoard and os.clock() - lastRebuild > 0.25 then
+		lastRebuild = os.clock()
+		rebuildBoard()
+	end
+
+	local big, small, assists, color = "", "", "", Color3.new(1, 1, 1)
 	if state == "Waiting" then
 		small = "Waiting for players: a match starts with one skater on each team"
 	elseif state == "Faceoff" then
 		big = tostring(math.max(1, math.ceil(stateLeft - 1e-3)))
 		small = if left >= Config.Match.PeriodLength - 1e-3 then "Period " .. period else "Faceoff"
 	elseif state == "Goal" then
-		local scorer = attr("LastGoal") or ""
+		local team = attr("LastGoal") or ""
+		local scorer = attr("LastScorer") or ""
 		big = "GOAL!"
-		small = string.upper(scorer)
-		color = if scorer == "Away" then AWAY else Color3.fromRGB(120, 170, 255)
+		small = string.upper(team)
+			.. (if scorer ~= "" then ":  " .. scorer elseif attr("LastOwnGoal") then "  (own goal)" else "")
+		local a1, a2 = attr("LastAssist1") or "", attr("LastAssist2") or ""
+		if a1 ~= "" then
+			assists = "Assist: " .. a1 .. (if a2 ~= "" then ", " .. a2 else "")
+		end
+		color = if team == "Away" then AWAY else Color3.fromRGB(120, 170, 255)
 	elseif state == "Intermission" then
 		big = "End of period " .. period
 		small = string.format("Period %d starts in %d", period + 1, math.ceil(stateLeft - 1e-3))
@@ -127,7 +300,11 @@ RunService.RenderStepped:Connect(function()
 		small = string.format("Final  %d - %d", home, away)
 		color = if winner == "Away" then AWAY elseif winner == "Home" then Color3.fromRGB(120, 170, 255) else color
 	end
+	if showBoard then
+		big, small, assists = "", "", "" -- the open board covers the center: hide the banners
+	end
 	banner.Text = big
 	banner.TextColor3 = color
 	subBanner.Text = small
+	assistBanner.Text = assists
 end)

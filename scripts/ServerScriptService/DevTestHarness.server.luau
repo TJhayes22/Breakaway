@@ -4,9 +4,10 @@
 --     skate without a keyboard.
 --   * ServerStorage.TestReset(rootPos, heading, puckPos?, skaterName?) puts a skater (the first
 --     player's by default) and the puck in a known state.
---   * ServerStorage.TestSpawnBot(name, position, heading) adds a server-driven skater (Bot
---     attribute; BotBrain "Scripted": steer it with the model attributes CmdMove, CmdAim,
---     CmdBlade, CmdFlags). docs/MULTIPLAYER_PLAN.md stage 1.
+--   * ServerStorage.TestSpawnBot(name, position, heading, team?) adds a server-driven skater
+--     (Bot attribute; BotBrain "Scripted": steer it with the model attributes CmdMove, CmdAim,
+--     CmdBlade, CmdFlags). docs/MULTIPLAYER_PLAN.md stage 1. team ("Home"/"Away") puts it on
+--     that team instead of the smaller one (scorer/assist tests, MATCH_PLAN.md §9).
 --   * ServerStorage.TestRecord(seconds) records the puck and blade every server frame for
 --     that long (in this script's own thread, so it outlives the MCP call that started
 --     it). ServerStorage.TestRecordGet() returns the samples:
@@ -143,7 +144,7 @@ cycleSkin.Parent = ReplicatedStorage
 -- Bots: server-driven skaters, built exactly like players (SkaterFactory).
 local spawnBot = Instance.new("BindableFunction")
 spawnBot.Name = "TestSpawnBot"
-spawnBot.OnInvoke = function(name: string, position: Vector3, heading: number): Model
+spawnBot.OnInvoke = function(name: string, position: Vector3, heading: number, team: string?): Model
 	local old = workspace.Skaters:FindFirstChild(name)
 	if old then
 		old:Destroy()
@@ -151,6 +152,9 @@ spawnBot.OnInvoke = function(name: string, position: Vector3, heading: number): 
 	local model = SkaterFactory.build(name, CFrame.new(position) * CFrame.Angles(0, heading, 0))
 	model:SetAttribute("Bot", true)
 	model:SetAttribute("Brain", "Scripted")
+	if team == "Home" or team == "Away" then
+		model:SetAttribute("Team", team) -- MatchServer keeps a team that's already set
+	end
 	local root = model:FindFirstChild("Root") :: BasePart
 	root:SetAttribute("Heading", heading)
 	model.Parent = workspace.Skaters

@@ -172,3 +172,88 @@ The user asked for these on 2026-11-26. Each needs its own written plan before a
 - **Scoreboard with scorers and assists:** who scored each goal, and who assisted on it.
 - **Skater look** (later): bodies, gear, team colors. It ties in with the Phase 7 cosmetics.
 - **AI goalie look** (later): a real goalie model and pads, after the goalies play well (stage 2).
+
+## 9. Plan: scorers, assists and the scoreboard (stage 1b, proposed 2026-11-26)
+
+**What it does.** Every goal gets a scorer and up to two assists. The goal banner names them. Holding **Tab** shows a scoreboard with each skater's goals (G), assists (A) and points (P) this match. Only skaters earn credit. Goalies are AI bots, so their touches are ignored (the user's call, 2026-11-26).
+
+**How it works.**
+1. **Touches come from the simulation.**
+   - `StickPuckContact.step` already knows when a blade touched the puck. It will also return which skater's stick it was: each stick piece gets an `owner` field.
+   - `Simulation` passes that skater to the server step hook: `serverStepHook(puck, toucher)`.
+   - This only reads state. The puck's physics don't change, so it can't cause mispredictions.
+2. **The server keeps a touch list.**
+   - The list holds the skaters who touched the puck since the last faceoff, in order. A carry touches the puck on every step, so a skater is added only when they differ from the previous one.
+   - The list clears at every faceoff.
+   - Puck hits off a skater's body (the hitbox) don't count; only stick touches do.
+3. **Crediting a goal.** The attacking team is the team that scored.
+   - **Scorer:** the last attacking skater on the list.
+   - **Assists:** the attacking skaters just before the scorer on the list, up to two, each different from the scorer. The run back from the scorer stops at the first touch by a defender (Q43).
+   - **Own goal:** a defender put the puck in their own net. The scorer is the last attacking skater who touched it, if any (Q44). If nobody on the attacking team touched it, the goal shows as an own goal with no scorer.
+4. **Where the numbers live.**
+   - Folder `ReplicatedStorage.Match.Stats` holds one entry per skater, keyed by player UserId or bot name. Each entry has attributes `Name`, `Team`, `Goals` and `Assists`.
+   - The last goal's names go on `Match` attributes: `LastScorer`, `LastAssist1`, `LastAssist2`.
+   - All of this is written only by the server and clears when a new match starts.
+5. **HUD (`MatchHud`).**
+   - The goal banner shows "GOAL: Name" with the assists underneath.
+   - Holding Tab shows a two-column board, Home and Away, sorted by points.
+   - During a match, Roblox's own Tab player list is turned off. It comes back in Waiting.
+
+**Why this way.** The server already decides goals inside its simulation step, so the touch that came just before the goal comes from the same step. Nothing new has to be sent between machines.
+
+**Limits.**
+- A defender's accidental stick tip breaks the assist chain. We can add a minimum touch time later if this feels unfair.
+- If a skater leaves mid-match, their row stays on the board, greyed out, until the match ends.
+
+**Checks**, with scripted bots (the harness gets a "same team" option for its spawned bots):
+1. A solo goal: scorer credited, no assists.
+2. A goal after two passes: the last passer gets assist 1 and the first passer gets assist 2.
+3. A defender touching the puck between the pass and the shot: no assists.
+4. An own goal off a defender: the last attacking toucher scores; with no attacking touch, it shows as an own goal.
+5. A long carry ending in a goal: one scorer and no duplicate entries.
+6. A new match clears the stats; a client writing to `Stats` changes nothing on the server.
+
+**Questions:**
+- **Q43:** Should *any* defender stick touch break the assist chain? Recommended: yes, for now.
+- **Q44:** On an own goal, should the last attacking skater who touched the puck get the goal? Recommended: yes, like real hockey.
+- **Q45:** Should Tab replace Roblox's player list during a match? Recommended: yes.
+- **Q46 (goal line look):** the goal check needs the whole puck past the posts' back edge. The painted red line is wider than the posts, so for a few hundredths of a stud a puck that counts can still be touching the paint. Recommended: paint the line 0.2 wide to match the posts. That's a look-only change; the goal rule doesn't change.
+
+**Answers (2026-11-26):** Q43 yes. Q44 yes: a defender's later touch never takes the goal away from the last attacking skater; it only ends the assist search before them. Q45 yes; the user asked what opens the board on gamepad and mobile (answer below). Q46 yes, centered on the posts.
+
+## 10. Stage 1b results (built and measured 2026-11-26)
+
+**Built** (Studio and /scripts identical):
+- `StickPuckContact.step` returns the piece that last pushed on the puck. It ignores grazes where the puck was already moving away. The physics are unchanged.
+- `Simulation` keeps a map from piece to skater and calls `serverStepHook(puck, toucher)`.
+- `MatchServer` adds the touch log, scorer and assist crediting, `Match.Stats` rows and the `LastScorer` / `LastAssist1` / `LastAssist2` / `LastOwnGoal` attributes. Skaters with a `Goalie` attribute are skipped, ready for stage 2.
+- `MatchHud` changes:
+  - The goal banner shows "HOME: name" with "Assist: a, b" under it.
+  - The stats board is held open with **Tab** on keyboard or **View/Back (ButtonSelect)** on gamepad. On touch screens a **Stats** button beside the score toggles it.
+  - While the board is open, the center banners hide.
+  - Roblox's player list is off during a match and back while waiting.
+  - The HUD draws above the dev debug text.
+- `DevTestHarness`: `TestSpawnBot` takes an optional team.
+- `RinkBuilder` and the place: goal lines are 0.2 wide (`2 × BarRadius`) and centered on the posts (x = ±77). **This change is in the place file; save the place.**
+
+**Results.** The setup: three Home bots and one Away bot. Faceoff spots were moved out of reach of the dot so no stick touched the drop. The puck was slid into each bot's stick in turn (each touch measured on the puck's velocity), then shot into a net. The shot was placed by script, not taken with a stick.
+
+| Case | Expected | Result |
+|---|---|---|
+| No touches, into Away's net | own goal, no scorer | pass |
+| TA1 | TA1, no assists | pass |
+| TA3 → TA2 → TA1 | TA1, assists TA2 then TA3 | pass |
+| TA2 → TD1 → TA1 | TA1, no assists | pass |
+| TA2 → TA1 → TD1, into TD1's own net | TA1, assist TA2 (Q44) | pass |
+| TD1 only, into own net | own goal, no scorer | pass |
+| TA1 → TA2 → TA1 → TA1 | TA1, assist TA2 only | pass |
+| TA2 → TD1, into the West net | Away goal, TD1, no assists | pass |
+
+- **HUD:** the banner read "HOME: TA1 / Assist: TA2". The board listed both teams sorted by points, with your row highlighted. Releasing Tab closed it. The player list was off during the match.
+- **Server authority:** a client changing its own `Goals`, `LastScorer`, or adding a fake row changed nothing on the server.
+- **Leaving and resetting:** a bot removed mid-match stayed on the board marked "(left)". A new match reset every row to 0, and the bot that had left was no longer listed.
+
+**Not tested:**
+- Gamepad View/Back and the touch button. MCP can't send gamepad or touch input. Roblox can also use View/Back for UI navigation, so check it when we evaluate controllers (Phase 8).
+- A goal scored with a real stick shot. The touch-then-goal path is the same.
+- The final layout fix (DisplayOrder, banners hidden under the board), which was made after the screenshot.

@@ -116,6 +116,8 @@ local function handlePuckReset(rec: SkaterRecord, input: SkaterInput, practice: 
 end
 
 local stickPieces: { StickPuckContact.Piece } = {}
+-- Whose stick each piece is, so a touch can be credited to a skater (docs/MATCH_PLAN.md §9).
+local pieceOwner: { [StickPuckContact.Piece]: Model } = {}
 
 -- Match rules the simulation itself must agree on (docs/MATCH_PLAN.md stage 1). MatchServer
 -- sets them as attributes on the puck, a predicted instance, so every machine steps them the
@@ -137,11 +139,13 @@ local function frozenInput(input: SkaterInput): SkaterInput
 	}
 end
 
--- Server only: called at the end of every simulation step (MatchServer's goal check).
-local serverStepHook: ((puck: BasePart?) -> ())? = nil
+-- Server only: called at the end of every simulation step (MatchServer's goal check and
+-- touch log). toucher = the skater whose stick last pushed on the puck this step, or nil.
+local serverStepHook: ((puck: BasePart?, toucher: Model?) -> ())? = nil
 
 local function step(dt: number)
 	table.clear(stickPieces)
+	table.clear(pieceOwner)
 	local faceoffFrames = if puck then (puck:GetAttribute("FaceoffFrames") :: number?) or 0 else 0
 	local frozen = faceoffFrames > 0
 	local practice = puck == nil or puck:GetAttribute("Practice") ~= false
@@ -172,9 +176,11 @@ local function step(dt: number)
 		if rec.pieces then
 			for _, piece in rec.pieces do
 				table.insert(stickPieces, piece)
+				pieceOwner[piece] = rec.model
 			end
 		end
 	end
+	local touchedBy: StickPuckContact.Piece? = nil
 	if puck then
 		if frozen then
 			-- Faceoff countdown: the puck waits just above the dot and drops when it ends.
@@ -182,20 +188,21 @@ local function step(dt: number)
 			puck:SetAttribute("FaceoffFrames", faceoffFrames - 1)
 		else
 			PuckSim.step(puck, dt)
-			StickPuckContact.step(puck, stickPieces, dt)
+			touchedBy = StickPuckContact.step(puck, stickPieces, dt)
 			-- Last, so nothing leaves the step inside the ice or a wall, and the result is what
 			-- the engine integrates this step.
 			PuckRink.step(puck, dt)
 		end
 	end
 	if serverStepHook then
-		serverStepHook(puck)
+		serverStepHook(puck, if touchedBy then pieceOwner[touchedBy] else nil)
 	end
 end
 
 -- Server only. The hook runs inside the simulation, so it must only read state (MatchServer
--- uses it to check for goals) and leave any changes to code outside the simulation.
-function Simulation.SetServerStepHook(fn: ((puck: BasePart?) -> ())?)
+-- uses it to check for goals and log stick touches) and leave any changes to code outside the
+-- simulation.
+function Simulation.SetServerStepHook(fn: ((puck: BasePart?, toucher: Model?) -> ())?)
 	assert(isServer, "SetServerStepHook is server only")
 	serverStepHook = fn
 end

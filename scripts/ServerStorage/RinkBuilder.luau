@@ -279,7 +279,9 @@ function RinkBuilder.build(Config: any): string
 		local bx = c.X + sgn * R.BlueLineFromCenter
 		marking("BlueLine" .. tag, marks, Vector3.new(1, 0.02, 2 * halfWidthAt(R, bx)), CFrame.new(bx, y, c.Z), BLUE)
 		local gx = c.X + sgn * (HX - Config.Goal.LineFromEnd)
-		marking("GoalLine" .. tag, marks, Vector3.new(0.3, 0.02, 2 * (halfWidthAt(R, gx) - 0.05)), CFrame.new(gx, y, c.Z), RED)
+		-- As wide as the posts and centered on them (Q46): a puck that counts as a goal
+		-- (PuckGoal.goalAt: wholly past the posts' back edge) is also wholly past the paint.
+		marking("GoalLine" .. tag, marks, Vector3.new(2 * Config.Goal.BarRadius, 0.02, 2 * (halfWidthAt(R, gx) - 0.05)), CFrame.new(gx, y, c.Z), RED)
 	end
 
 	local goalReport = buildGoals(Config, rink :: Instance)

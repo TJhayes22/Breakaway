@@ -148,15 +148,18 @@ local function timeOfImpact(As: number, Ad: number, Bs: number, Bd: number, s0: 
 end
 
 -- Runs after every stick has been driven for this step and after the puck's drag.
-function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
+-- Returns the piece that last pushed on the puck this step, or nil (MatchServer uses its
+-- owner for scorer and assist credit; docs/MATCH_PLAN.md §9).
+function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number): Piece?
 	if not C.Enabled or #pieces == 0 then
-		return
+		return nil
 	end
 	local p0 = puck.Position
 	local v0 = puck.AssemblyLinearVelocity
 	local px, pz = p0.X, p0.Z
 	local vx, vy, vz = v0.X, v0.Y, v0.Z
 	local touched = false
+	local lastPiece: Piece? = nil -- the last piece that pushed on the puck (not just grazed it)
 	-- Last contact this step where the puck was pressed on a blade's flat face (for grip):
 	-- the piece, time into the step, contact point, face direction and puck height.
 	local gPiece: Piece? = nil
@@ -224,6 +227,7 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 		if vn >= 0 then
 			return -- already separating
 		end
+		lastPiece = piece
 		if onFlat and piece.grip then
 			gPiece, gT, gCx, gCz, gUx, gUz, gPy = piece, t, cx, cz, ux, uz, py
 		end
@@ -257,7 +261,7 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 		end
 	end
 	if #near == 0 then
-		return
+		return nil
 	end
 
 	local n = C.SubSteps
@@ -336,7 +340,7 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 	end
 
 	if not touched then
-		return
+		return nil
 	end
 	-- Grip: the puck was pressed on a blade face this step. Slow its sliding along the face
 	-- (relative to the blade at the contact point) at FaceGrip per second. Only the along-face
@@ -359,6 +363,7 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number)
 		-- the end position we computed.
 		puck.CFrame = CFrame.new(px - vx * dt, p0.Y, pz - vz * dt) * puck.CFrame.Rotation
 	end
+	return lastPiece
 end
 
 return StickPuckContact
