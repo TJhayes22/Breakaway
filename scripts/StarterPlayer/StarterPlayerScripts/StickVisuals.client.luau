@@ -18,7 +18,6 @@
 -- later be replaced by a mesh of the same size. Colors and materials come from the
 -- skater's skin (StickCosmetics, "StickSkin" attribute on the skater model).
 
-local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -67,9 +66,9 @@ type Look = {
 	shaftPhys: BasePart,
 	handlePhys: BasePart,
 	bladePhys: BasePart,
-	-- Other players' sticks only: eases the drawn stick over after a correction (stage 3 of
-	-- docs/MULTIPLAYER_PLAN.md). nil for your own stick, which is never smoothed.
-	smoother: CorrectionSmoothing.Smoother?,
+	-- Eases the drawn stick over after a correction (stage 3 of docs/MULTIPLAYER_PLAN.md), on
+	-- every stick, yours included (docs/MATCH_PLAN.md §24).
+	smoother: CorrectionSmoothing.Smoother,
 	phys: { BasePart },
 }
 
@@ -177,7 +176,6 @@ local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: Ba
 	for _, p in phys do
 		p.LocalTransparencyModifier = 1 -- hidden on this screen only; still collides as before
 	end
-	local isMine = skater:GetAttribute("UserId") == Players.LocalPlayer.UserId
 	return {
 		model = model,
 		pieces = pieces,
@@ -186,7 +184,9 @@ local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: Ba
 		shaftPhys = shaft,
 		handlePhys = handle,
 		bladePhys = blade,
-		smoother = if isMine then nil else CorrectionSmoothing.new(Config.Smoothing.MaxStickOffset),
+		-- Every stick is smoothed, yours too: on a live server your own stick gets small
+		-- corrections when your mouse moves (docs/MATCH_PLAN.md §24).
+		smoother = CorrectionSmoothing.new(Config.Smoothing.MaxStickOffset),
 		phys = phys,
 	}
 end
@@ -269,17 +269,14 @@ RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, func
 			table.insert(parts, sp.part)
 			table.insert(cframes, shaftCF * CFrame.new(0, 0, z))
 		end
-		-- Another player's stick: move the whole drawn stick rigidly by the blade's smoothing
-		-- offset (zero except just after a correction).
-		local smoother = look.smoother
-		if smoother then
-			local bladeCF = look.bladePhys.CFrame
-			local drawn = smoother:update(bladeCF, look.bladePhys.AssemblyLinearVelocity, look.bladePhys.AssemblyAngularVelocity, dt)
-			if drawn ~= bladeCF then
-				local w = drawn * bladeCF:Inverse()
-				for i = first, #cframes do
-					cframes[i] = w * cframes[i]
-				end
+		-- Move the whole drawn stick rigidly by the blade's smoothing offset (zero except just
+		-- after a correction).
+		local bladeCF = look.bladePhys.CFrame
+		local drawn = look.smoother:update(bladeCF, look.bladePhys.AssemblyLinearVelocity, look.bladePhys.AssemblyAngularVelocity, dt)
+		if drawn ~= bladeCF then
+			local w = drawn * bladeCF:Inverse()
+			for i = first, #cframes do
+				cframes[i] = w * cframes[i]
 			end
 		end
 	end

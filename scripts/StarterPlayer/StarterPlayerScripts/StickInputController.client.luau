@@ -30,6 +30,37 @@ local bladeSteps = 0
 aimBinding:Fire(aim)
 bladeBinding:Fire(0)
 
+-- How the aim reaches the simulation (live lag investigation, docs/MATCH_PLAN.md §24): the
+-- mouse moves `aim` every rendered frame, but the aim is fired from inside the simulation
+-- step, right before Simulation reads it (priority 1000; Simulation runs at the default
+-- 2000), so each aim value belongs to exactly one step. Skipped while resimulating: the
+-- engine replays recorded inputs then. (Firing from the render loop between steps was the
+-- old way; the live A/B felt better this way.)
+local sentAim = aim
+
+RunService:BindToSimulation(function()
+	if RunService:IsResimulating() then
+		return
+	end
+	if aim ~= sentAim then
+		sentAim = aim
+		aimBinding:Fire(aim)
+	end
+end, Enum.StepFrequency.Hz60, 1000)
+
+-- F8: our own input delivery on/off, for comparing on a live server (kept until the first
+-- 3v3 test). F7 is taken by Roblox's core scripts, F9 opens its console.
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.F8 then
+		-- Switch between our own input delivery and Roblox's (Simulation.InputNet; the server
+		-- flips the skater's OwnInput attribute, so both sides switch on the same frame).
+		local mode = ReplicatedStorage:FindFirstChild("InputNetMode")
+		if mode and mode:IsA("RemoteEvent") then
+			mode:FireServer()
+		end
+	end
+end)
+
 RunService.RenderStepped:Connect(function()
 	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	UserInputService.MouseIconEnabled = false
@@ -39,12 +70,19 @@ RunService.RenderStepped:Connect(function()
 	local delta = if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 		then Vector2.zero
 		else UserInputService:GetMouseDelta()
+	-- Studio test hook: workspace attribute DevAimDelta (Vector2, pixels per frame) stands in
+	-- for mouse movement, since scripted mouse input can't move a locked mouse.
+	if RunService:IsStudio() then
+		local fake = workspace:GetAttribute("DevAimDelta")
+		if typeof(fake) == "Vector2" then
+			delta += fake
+		end
+	end
 	if delta.X ~= 0 or delta.Y ~= 0 then
 		aim = Vector2.new(
 			math.clamp(aim.X + delta.X * sensX, -1, 1),
 			math.clamp(aim.Y - delta.Y * sensY, 0, 1) -- mouse forward = reach out
 		)
-		aimBinding:Fire(aim)
 	end
 end)
 

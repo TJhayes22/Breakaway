@@ -14,8 +14,13 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
+local CorrectionSmoothing = require(script.Parent:WaitForChild("CorrectionSmoothing"))
 
 local player = Players.LocalPlayer
+-- Your own corrections (docs/MATCH_PLAN.md §24): on a live server the body's position and
+-- heading get small corrections when your inputs change. The view eases them out over
+-- Config.Smoothing.Time instead of snapping.
+local ownSmoother = CorrectionSmoothing.new(Config.Smoothing.MaxOwnOffset)
 local camera = workspace.CurrentCamera
 local skaterFolder = workspace:WaitForChild("Skaters")
 
@@ -62,14 +67,22 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 		if not root then
 			return
 		end
+		ownSmoother:reset()
 	end
 	local r = root :: BasePart
 	camera.CameraType = Enum.CameraType.Scriptable
 	local heading = (r:GetAttribute("Heading") :: number?) or 0
+	-- Your body as drawn: eased over after a correction.
+	local pose = CFrame.new(r.Position) * CFrame.Angles(0, heading, 0)
+	local turnVel = (r:GetAttribute("TurnVel") :: number?) or 0
+	local drawn = ownSmoother:update(pose, r.AssemblyLinearVelocity, Vector3.new(0, turnVel, 0), dt)
+	local base = drawn.Position
+	local _, yawOffset = (pose.Rotation:Inverse() * drawn.Rotation):ToEulerAnglesYXZ()
+	heading += yawOffset
 	-- Carve crouch: ease the eye down while carving, back up after.
 	local target = if r:GetAttribute("Carving") then CC.CarveCrouch else 0
 	crouch += (target - crouch) * (1 - math.exp(-dt / CC.CrouchTime))
-	local eye = r.Position + Vector3.new(0, Config.Skater.EyeHeight - crouch, 0)
+	local eye = base + Vector3.new(0, Config.Skater.EyeHeight - crouch, 0)
 
 	-- Knockdown: drop toward the ice while lying, back up during the get-up.
 	local CK = Config.Checking

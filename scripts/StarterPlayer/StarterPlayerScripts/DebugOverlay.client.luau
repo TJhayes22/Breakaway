@@ -6,6 +6,9 @@
 --
 -- F2 toggles the blade-yaw readout (also settable via the player attribute "StickDebug").
 -- G toggles the AI goalies' puck colliders (pads, five-hole, body) as see-through blocks.
+-- F1 shows or hides the overlay. It starts shown in Studio and hidden in live servers, where a
+-- one-line hint takes its place. The two "net" lines come from NetStats (playtest numbers,
+-- docs/MATCH_PLAN.md §20.2).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -14,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
 local StickSim = require(ReplicatedStorage.Simulation.StickSim)
+local NetStats = require(script.Parent:WaitForChild("NetStats"))
 
 local player = Players.LocalPlayer
 local stickAim = player:WaitForChild("Inputs"):WaitForChild("Controls"):WaitForChild("StickAim") :: InputAction
@@ -25,7 +29,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "DebugOverlay"
 gui.ResetOnSpawn = false
 local label = Instance.new("TextLabel")
-label.Size = UDim2.fromOffset(380, 126)
+label.Size = UDim2.fromOffset(380, 206)
 label.Position = UDim2.fromOffset(10, 10)
 label.BackgroundTransparency = 0.4
 label.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -35,6 +39,20 @@ label.TextSize = 14
 label.TextXAlignment = Enum.TextXAlignment.Left
 label.TextYAlignment = Enum.TextYAlignment.Top
 label.Parent = gui
+label.Visible = RunService:IsStudio()
+
+local hint = Instance.new("TextLabel")
+hint.Size = UDim2.fromOffset(230, 20)
+hint.Position = UDim2.fromOffset(10, 10)
+hint.BackgroundTransparency = 0.6
+hint.BackgroundColor3 = Color3.new(0, 0, 0)
+hint.TextColor3 = Color3.new(1, 1, 1)
+hint.Font = Enum.Font.Code
+hint.TextSize = 14
+hint.Text = " F1  controls + net stats"
+hint.TextXAlignment = Enum.TextXAlignment.Left
+hint.Visible = not label.Visible
+hint.Parent = gui
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local function myRoot(): BasePart?
@@ -105,8 +123,8 @@ RunService.RenderStepped:Connect(function()
 		string.format(" blade steps %s", tostring((root and root:GetAttribute("BladeSteps")) or "-")),
 		" WASD skate | Shift sprint | Ctrl carve | C stop | Space jump | R puck",
 		" mouse stick | scroll blade | RMB look | LMB track puck | F2 stick debug | F3 stick skin",
-		" F4 add/remove bot opponent (Studio) | G goalie boxes | R puck outside matches",
-	}, "\n")
+		" F4 add/remove bot opponent (Studio) | G goalie boxes | R puck outside matches | F1 hide",
+	}, "\n") .. "\n" .. table.concat(NetStats.lines(), "\n")
 
 	if player:GetAttribute("StickDebug") == true then
 		local state = stickAim:GetState()
@@ -131,7 +149,7 @@ RunService.RenderStepped:Connect(function()
 			string.format(" flip %+.2f  side %.2f  pullback %.2f", b.flip, b.sideWeight, b.pullBack),
 			string.format(" tilt step %+d  roll %+.1f  shaft lie %.1f  blade vs shaft %+.1f  face lean %+.1f", steps, math.deg(t.roll), math.deg(t.lie), math.deg(t.swing), math.deg(t.alpha)),
 		}
-		label.Size = UDim2.fromOffset(560, 198)
+		label.Size = UDim2.fromOffset(560, 278)
 		label.Text ..= "\n" .. table.concat(lines, "\n")
 		local now = os.clock()
 		if now - lastPrint > 0.5 then
@@ -139,12 +157,15 @@ RunService.RenderStepped:Connect(function()
 			print("[StickDebug]" .. table.concat(lines, " |"))
 		end
 	else
-		label.Size = UDim2.fromOffset(380, 126)
+		label.Size = UDim2.fromOffset(380, 206)
 	end
 end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.G then
+	if not processed and input.KeyCode == Enum.KeyCode.F1 then
+		label.Visible = not label.Visible
+		hint.Visible = not label.Visible
+	elseif not processed and input.KeyCode == Enum.KeyCode.G then
 		showGoalieBoxes = not showGoalieBoxes
 		for _, model in skaterFolder:GetChildren() do
 			applyGoalieBoxes(model)

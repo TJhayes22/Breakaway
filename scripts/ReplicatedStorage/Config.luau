@@ -243,7 +243,7 @@ Config.Goal = {
 -- Home defends the west goal (-X) and attacks east; Away the reverse. Teams don't switch ends.
 Config.Match = {
 	Periods = 3,
-	PeriodLength = 180, -- seconds of running clock per period
+	PeriodLength = 120, -- seconds of running clock per period. 120 for the first 3v3 test (Q70); the design is 180
 	IntermissionTime = 10, -- break after periods 1 and 2
 	FaceoffCountdown = 3, -- frozen before the puck drops (Q38)
 	GoalCelebration = 3, -- after a goal, before the next faceoff
@@ -386,6 +386,10 @@ Config.Smoothing = {
 	Threshold = 0.03, -- corrections smaller than this (studs) are drawn as is
 	MaxPuckOffset = 3, -- bigger corrections (resets, faceoffs) are drawn as is
 	MaxStickOffset = 10, -- a full sweep across the body can correct by ~8 studs; still eased
+	RotThreshold = math.rad(0.5), -- rotation corrections smaller than this are drawn as is
+	-- Your own view and stick (docs/MATCH_PLAN.md §24): on a live server, small corrections come
+	-- with changing inputs. Bigger ones (faceoff teleports, resets) are drawn as is.
+	MaxOwnOffset = 3,
 }
 
 Config.Camera = {
@@ -418,6 +422,10 @@ Config.Input = {
 	-- A rebinding menu will edit those bindings later.
 	StickSensitivityX = 0.0018, -- aim units per pixel. Was 0.0028 ("really high", 2026-11-09), 0.0035 before that
 	StickSensitivityY = 0.0018,
+	-- Our own input delivery (Simulation.InputNet, docs/MATCH_PLAN.md §24, Q72-Q73).
+	OwnDelivery = true, -- new players start with it on (F8 switches per player, for testing)
+	Delay = 0, -- frames between an input and the step that uses it, on client and server alike
+	SendFrames = 10, -- frames in each message (the newest + 9 repeats for lost messages)
 }
 
 -- Goal replay (docs/MATCH_PLAN.md §14, Q54–Q57). Each client records what its own screen drew

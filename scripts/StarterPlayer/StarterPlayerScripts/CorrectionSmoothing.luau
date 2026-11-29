@@ -67,8 +67,14 @@ function CorrectionSmoothing.new(maxOffset: number): Smoother
 			local jump = target.Position - expectedPos
 			if jump.Magnitude > C.Threshold then
 				posOffset -= jump
-				-- Keep the drawn rotation where it was going too.
-				rotOffset = target.Rotation:Inverse() * expectedRot * rotOffset
+			end
+			-- Rotation separately: a turn can be corrected without the position moving (your own
+			-- heading, docs/MATCH_PLAN.md §24).
+			local rotJump = target.Rotation:Inverse() * expectedRot
+			local _, angle = rotJump:ToAxisAngle()
+			if math.abs(angle) > C.RotThreshold then
+				-- Keep the drawn rotation where it was going.
+				rotOffset = rotJump * rotOffset
 			end
 			if posOffset.Magnitude > maxOffset then
 				posOffset, rotOffset = Vector3.zero, CFrame.identity -- too big to hide: draw it as is

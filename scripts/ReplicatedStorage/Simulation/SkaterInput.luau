@@ -89,13 +89,18 @@ local function setIfChanged(root: BasePart, name: string, value: any)
 	end
 end
 
--- Write inputs as attributes. Only call inside the simulation (BindToSimulation).
-function SkaterInput.write(root: BasePart, input: Input)
-	local flags = (if input.sprint then SPRINT else 0)
+-- The button inputs packed into one number (the same bits clean() reads).
+function SkaterInput.flags(input: Input): number
+	return (if input.sprint then SPRINT else 0)
 		+ (if input.carve then CARVE else 0)
 		+ (if input.jump then JUMP else 0)
 		+ (if input.hardStop then HARD_STOP else 0)
 		+ (if input.resetPuck then RESET else 0)
+end
+
+-- Write inputs as attributes. Only call inside the simulation (BindToSimulation).
+function SkaterInput.write(root: BasePart, input: Input)
+	local flags = SkaterInput.flags(input)
 	setIfChanged(root, SkaterInput.MOVE, input.move)
 	setIfChanged(root, SkaterInput.AIM, input.aim)
 	setIfChanged(root, SkaterInput.BLADE, input.bladeSteps)

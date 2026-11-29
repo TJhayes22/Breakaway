@@ -20,6 +20,7 @@ local PuckSim = require(script.PuckSim)
 local StickPuckContact = require(script.StickPuckContact)
 local PuckRink = require(script.PuckRink)
 local SkaterInput = require(script.SkaterInput)
+local InputNet = require(script.InputNet)
 local BotBrain = require(script.BotBrain)
 local GoalieSim = require(script.GoalieSim)
 local Checking = require(script.Checking)
@@ -47,6 +48,7 @@ export type SkaterRecord = {
 	actions: { [string]: InputAction }?, -- this machine's InputActions; nil = inputs come from Root attributes (SkaterInput)
 	bot: boolean, -- server-driven skater (BotBrain writes its inputs on the server)
 	goalie: boolean, -- AI goalie: moved by GoalieSim on every machine, no inputs (MATCH_PLAN.md §11)
+	userId: number?, -- the player's UserId (players only; InputNet's buffer key)
 	pieces: { StickPuckContact.Piece }?, -- this step's stick motion, filled in by StickSim
 }
 
@@ -161,7 +163,19 @@ local function stepSkater(rec: SkaterRecord, dt: number, frozen: boolean, practi
 		-- skater): use them and publish them, so every other machine can simulate this
 		-- skater. The local client writes the same values the server will, so its
 		-- prediction of these attributes matches.
-		input = readInput(rec.actions)
+		-- With our own delivery on (InputNet, root attribute OwnInput), the server takes the
+		-- player's inputs from what the client sent for this frame, and the client from its
+		-- own record of this frame, instead of the InputActions Roblox delivers.
+		if InputNet.enabled(rec.root) then
+			local frame = InputNet.frame()
+			if isServer then
+				input = InputNet.serverInput(rec.userId :: number, frame)
+			else
+				input = InputNet.clientInput(frame, readInput(rec.actions))
+			end
+		else
+			input = readInput(rec.actions)
+		end
 		SkaterInput.write(rec.root, input)
 	else
 		-- Another player or a bot: the latest inputs the server has published. Until
@@ -309,6 +323,7 @@ local function registerSkater(model: Model)
 		actions = actions,
 		bot = isBot,
 		goalie = model:GetAttribute("Goalie") == true,
+		userId = if player then player.UserId else nil,
 	}
 	rebuildOrder()
 
@@ -339,6 +354,7 @@ function Simulation.Initialize()
 		puck = p
 	end)
 
+	task.spawn(InputNet.start) -- remotes (the client waits for the server's)
 	RunService:BindToSimulation(step, Enum.StepFrequency.Hz60)
 end
 

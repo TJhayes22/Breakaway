@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Config)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 
 local skaterFolder = workspace:FindFirstChild("Skaters") or Instance.new("Folder")
@@ -35,6 +36,11 @@ local function buildSkater(player: Player): Model
 	local model = SkaterFactory.build("Skater_" .. player.Name, spawn)
 	model:SetAttribute("SpawnSlot", slot)
 	model:SetAttribute("UserId", player.UserId)
+	-- Our own input delivery (Simulation.InputNet, docs/MATCH_PLAN.md §24); F8 switches it.
+	local root = model:FindFirstChild("Root")
+	if root then
+		root:SetAttribute("OwnInput", Config.Input.OwnDelivery)
+	end
 	-- The stick skin is the factory default for now; later it comes from the saved loadout.
 	return model
 end
