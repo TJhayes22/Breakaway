@@ -3,17 +3,20 @@
 --
 -- The physics body (Root, its hitboxes, the stick) is untouched. This script hides the Root
 -- box on this screen (LocalTransparencyModifier) and draws a look-only body on top: a
--- floating player (helmet, head, jersey, pants) cloned from ReplicatedStorage.SkaterParts,
--- plus a soft shadow on the ice and a name tag. The look parts are anchored, can't collide,
--- be hit or be queried, are never welded to the body and are never replicated, so they can't
--- change collisions, prediction or anything on the server. Every frame they're moved onto
--- the Root's drawn pose (eased after corrections, like the sticks).
+-- floating, toy-like player (helmet, a simple head and face, a rounded jersey body) cloned
+-- from ReplicatedStorage.SkaterParts, plus a soft shadow on the ice and a name tag. The look
+-- parts are anchored, can't collide, be hit or be queried, are never welded to the body and
+-- are never replicated, so they can't change collisions, prediction or anything on the
+-- server. Every frame they're moved onto the Root's drawn pose (eased after corrections,
+-- like the sticks).
 --
 -- Template: ReplicatedStorage.SkaterParts.Skater, a Model whose invisible PrimaryPart
--- "Origin" stands where the Root's center is (front = -Z). Each MeshPart keeps its offset
--- from Origin, and its "Paint" attribute says how it's colored here (Team = the skater's
--- team color, read from its Root, which MatchServer paints). A "Slot" attribute names the
--- cosmetic slot it belongs to (later cosmetics swap a slot's pieces).
+-- "Origin" stands where the Root's center is (front = -Z). Each piece (a generated MeshPart,
+-- or a Part rounded by a SpecialMesh) keeps its offset from Origin. Its "Paint" attribute
+-- says how it's colored here (Team = the skater's team color, read from its Root, which
+-- MatchServer paints; White, Dark, Skin, Glass; Texture = keeps its own). Its "Slot"
+-- attribute names the cosmetic slot it belongs to (Helmet, Head, Face, Jersey); later
+-- cosmetics swap a slot's pieces or colors.
 --
 -- Your own body is built too but hidden on your screen (the camera is inside it); the goal
 -- replay records it and shows it. Goalies keep their box for now (their pieces come later,
@@ -79,6 +82,8 @@ local function paint(p: BasePart, teamParts: { BasePart })
 		p.Color = L.White
 	elseif kind == "Dark" then
 		p.Color = L.Dark
+	elseif kind == "Skin" then
+		p.Color = L.Skin
 	elseif kind == "Glass" then
 		p.Color = L.GlassColor
 		p.Material = Enum.Material.Glass
@@ -113,7 +118,7 @@ local function build(skater: Model, root: BasePart): Look
 			paint(p, teamParts)
 			local offset = origin:ToObjectSpace(src.CFrame)
 			top = math.max(top, offset.Position.Y + src.Size.Y / 2)
-			if src:GetAttribute("Slot") == "Face" then
+			if src:GetAttribute("Slot") == "Head" then
 				head = p
 			end
 			p.Parent = model

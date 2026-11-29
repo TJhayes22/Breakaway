@@ -146,3 +146,30 @@ Driven by numbers the simulation already has. All of it moves only the drawn bod
 - the 8-skater cost measurement (check 3);
 - the smoothing measurement at ~120 ms (check 5: other bodies use the same smoother as sticks, but aren't measured);
 - knocked-down bodies follow the Root's tumble by construction, but haven't been watched.
+
+## 10. Restyle: simple toy-like body (2026-11-29)
+**Your feedback on §9:** too realistic, especially the face. You want a simple style like the references (Puck, Ragdoll Soccer): a floating Mii-like character where everything can be swapped for cosmetics later. **Keep the generated helmet.** Crouch and carve poses get adjusted with the motion stage.
+
+**Built** (our own design; the references only set the level of simplicity):
+- Simple rounded shapes (Parts rounded by a `SpecialMesh` sphere) instead of the generated head and torso. **You picked option B, shoulders,** over option A, a single egg.
+
+| Piece | Shape (W × H × D studs) | Paint | Slot |
+|---|---|---|---|
+| Shoulders | oval 2.15 × 1.25 × 1.35 | Team | Jersey |
+| Body | oval 1.75 × 2.1 × 1.3 | Team | Jersey |
+| Stripe | thin oval band | White | Jersey |
+| Head | oval 0.95 × 1.05 × 0.9 | Skin (`Config.Look.Skin`) | Head |
+| EyeLeft / EyeRight | small dark ovals | Dark | Face |
+| Mouth | small dark oval | Dark | Face |
+| HelmetShell / HelmetVisor | generated, kept | Team / Glass | Helmet |
+
+- Removed from the template: the generated Head, Jersey, Collar and Pants.
+- **`SkaterLooks`:** "Skin" paint; the name tag sits on the `Head` slot.
+- **`ReplayController`:** replay copies keep `SpecialMesh` children (without them the rounded pieces would replay as blocks).
+- **Still to split:** the helmet's chin strap is part of the shell, so it can't be colored separately yet.
+
+**Tests** (Studio, you + bot, ~120 ms):
+- The bot shows the new look in team red, with its name tag and shadow. Your own body is hidden on your screen (10 parts).
+- Fit: no piece's bounds outside the Root box over 2 s (0.00 studs).
+- A scripted goal's replay played both bodies with their rounded shapes.
+- No console errors.

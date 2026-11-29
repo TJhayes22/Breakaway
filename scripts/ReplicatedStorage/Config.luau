@@ -403,6 +403,7 @@ Config.Look = {
 	-- Piece colors by their "Paint" attribute (Team = the skater's team color, from its Root).
 	White = Color3.fromRGB(240, 240, 240),
 	Dark = Color3.fromRGB(30, 30, 35),
+	Skin = Color3.fromRGB(224, 172, 130), -- default skin tone (a cosmetic slot later)
 	GlassColor = Color3.fromRGB(200, 215, 225),
 	GlassTransparency = 0.5,
 	MaxSmoothOffset = 3, -- body corrections bigger than this (studs) are drawn as is (teleports)

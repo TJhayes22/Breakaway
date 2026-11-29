@@ -138,7 +138,8 @@ local function lookCopy(part: BasePart): BasePart
 	local c = part:Clone()
 	part.Archivable = archivable
 	for _, child in c:GetChildren() do
-		if not (child:IsA("Decal") or child:IsA("Texture") or child:IsA("SurfaceAppearance") or child:IsA("SurfaceGui")) then
+		-- Keep what shapes and paints the look (SpecialMesh rounds the skater bodies' pieces).
+		if not (child:IsA("Decal") or child:IsA("Texture") or child:IsA("SurfaceAppearance") or child:IsA("SurfaceGui") or child:IsA("DataModelMesh")) then
 			child:Destroy()
 		end
 	end
