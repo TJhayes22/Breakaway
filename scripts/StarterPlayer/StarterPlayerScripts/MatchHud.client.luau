@@ -4,6 +4,7 @@
 --   * Top center: score, period and clock, plus your team.
 --   * Center banner: waiting message, faceoff countdown, GOAL! (with scorer and assists),
 --     intermission, final score.
+--   * Bottom: "REPLAY" tag with the scorer during the goal replay (docs/MATCH_PLAN.md §14).
 --   * Stats board (docs/MATCH_PLAN.md §9): each skater's goals, assists and points this match,
 --     from ReplicatedStorage.Match.Stats. Shown while held during a match: Tab on keyboard,
 --     the View/Back button (ButtonSelect) on a gamepad; on touch screens a "Stats" button
@@ -79,6 +80,8 @@ local teamText = label("YourTeam", gui, UDim2.fromOffset(360, 20), UDim2.new(0.5
 local banner = label("Banner", gui, UDim2.new(1, 0, 0, 60), UDim2.new(0, 0, 0.3, 0), 44)
 local subBanner = label("SubBanner", gui, UDim2.new(1, 0, 0, 30), UDim2.new(0, 0, 0.3, 58), 22)
 local assistBanner = label("AssistBanner", gui, UDim2.new(1, 0, 0, 24), UDim2.new(0, 0, 0.3, 88), 18)
+local replayTag = label("ReplayTag", gui, UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 0.84, 0), 22)
+local replayAssists = label("ReplayAssists", gui, UDim2.new(1, 0, 0, 22), UDim2.new(0, 0, 0.84, 30), 16)
 
 ---------------------------------------------------------------------------------------------
 -- Stats board: two team panels side by side, rebuilt a few times a second while open.
@@ -275,6 +278,7 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	local big, small, assists, color = "", "", "", Color3.new(1, 1, 1)
+	local tag, tagAssists = "", ""
 	if state == "Waiting" then
 		small = "Waiting for players: a match starts with one skater on each team"
 	elseif state == "Faceoff" then
@@ -291,6 +295,17 @@ RunService.RenderStepped:Connect(function()
 			assists = "Assist: " .. a1 .. (if a2 ~= "" then ", " .. a2 else "")
 		end
 		color = if team == "Away" then AWAY else Color3.fromRGB(120, 170, 255)
+	elseif state == "Replay" then
+		-- The center stays clear for the replay; the goal goes on a tag at the bottom.
+		local team = attr("LastGoal") or ""
+		local scorer = attr("LastScorer") or ""
+		tag = "REPLAY   " .. string.upper(team) .. " GOAL"
+			.. (if scorer ~= "" then ":  " .. scorer elseif attr("LastOwnGoal") then "  (own goal)" else "")
+		local a1, a2 = attr("LastAssist1") or "", attr("LastAssist2") or ""
+		if a1 ~= "" then
+			tagAssists = "Assist: " .. a1 .. (if a2 ~= "" then ", " .. a2 else "")
+		end
+		color = if team == "Away" then AWAY else Color3.fromRGB(120, 170, 255)
 	elseif state == "Intermission" then
 		big = "End of period " .. period
 		small = string.format("Period %d starts in %d", period + 1, math.ceil(stateLeft - 1e-3))
@@ -304,6 +319,9 @@ RunService.RenderStepped:Connect(function()
 		big, small, assists = "", "", "" -- the open board covers the center: hide the banners
 	end
 	banner.Text = big
+	replayTag.Text = if showBoard then "" else tag
+	replayTag.TextColor3 = color
+	replayAssists.Text = if showBoard then "" else tagAssists
 	banner.TextColor3 = color
 	subBanner.Text = small
 	assistBanner.Text = assists

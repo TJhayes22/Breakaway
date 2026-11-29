@@ -364,4 +364,31 @@ Config.Input = {
 	StickSensitivityY = 0.0018,
 }
 
+-- Goal replay (docs/MATCH_PLAN.md §14, Q54–Q57). Each client records what its own screen drew
+-- and plays it back (StarterPlayerScripts.ReplayController); the server only adds the Replay
+-- match state, Duration long, between the goal celebration and the faceoff.
+Config.Replay = {
+	Enabled = true,
+	BufferSeconds = 7, -- play each client keeps (must cover Length + AfterGoal + network delay)
+	Length = 5, -- seconds of play before the goal (Q55)
+	AfterGoal = 0.5, -- seconds after the puck crosses the line, so it's seen in the net
+	SlowSeconds = 1, -- the last this-many seconds before the goal, and AfterGoal, play at SlowSpeed (Q55)
+	SlowSpeed = 0.5,
+	EndHold = 0.5, -- the last frame stays on screen this long before the faceoff
+	-- TV camera (Q54): high along the -Z side boards, sliding along the rink with the puck.
+	CameraBack = 14, -- studs outside the side boards' inside face
+	CameraHeight = 22, -- above the ice
+	CameraEndMargin = 24, -- stops sliding this far short of each end board
+	CameraFollowTime = 0.8, -- easing of the slide (s to ~95%)
+	LookFollowTime = 0.25, -- easing of where it looks (s to ~95%)
+	FrameWidth = 55, -- studs of ice across the view at the puck (sets the zoom)
+	MinFov = 20, -- vertical FOV limits (degrees)
+	MaxFov = 60,
+}
+do
+	local RP = Config.Replay
+	-- Playback length: normal speed up to the slow part, then the slow part and AfterGoal.
+	RP.Duration = (RP.Length - RP.SlowSeconds) + (RP.SlowSeconds + RP.AfterGoal) / RP.SlowSpeed + RP.EndHold
+end
+
 return Config

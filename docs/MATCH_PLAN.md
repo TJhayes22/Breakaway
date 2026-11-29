@@ -458,3 +458,88 @@ These replace §4 checks 5–7.
 **Playtest (2026-11-28):** "goalies feel pretty good, challenging enough." Scoring is easier from close in than from distance; the user may tweak that later. Movement is "really natural." Stage 2 accepted.
 - Added for the playtest: the **G** key (DebugOverlay, client only) shows the goalie's pads (orange) and body (cyan) colliders.
 - The crease markings live in the place file, so the place must be saved.
+
+## 14. Plan: goal replay (proposed 2026-11-28)
+
+The user asked for this after the stage 1 playtest (§8). Agreed order: goalies, then the replay, then the shootout (stage 3), then checking (stage 4).
+
+**What it does:** after every goal, each player watches the last few seconds before the goal from a TV-style camera, then the next faceoff starts as now.
+
+### 14.1 How it works
+
+**Each client records its own screen (new client script `ReplayController`).**
+- Every frame, after all the look scripts have drawn (`RenderPriority.Last + 1`), it stores the pose of what this screen shows:
+  - each skater body (`Root`), goalies included;
+  - each stick look (its pieces, plus the shaft's length, which changes every frame);
+  - the puck look.
+- It keeps the last `Config.Replay.BufferSeconds` (6 s) in a ring buffer. With 8 skaters that's roughly 30,000 poses, a few MB at most.
+- **Why the client and not the server:**
+  - Nothing new crosses the network. A server recording would mean sending ~6 s × 60 frames of every part to every client at each goal.
+  - Each player sees the play the way it looked on their screen, smoothing included. A server recording would show the server's view, which lags each client's.
+
+**The server only adds time for it.**
+- New match state `Replay` between `Goal` and the faceoff: `Goal` (live view + banner, `Config.Match.GoalCelebration`) → `Replay` (`Config.Replay.Length`) → `Faceoff`.
+- The clock is already stopped during `Goal`, so the replay costs no game time.
+- No other server changes. Scores, credit and goal detection are untouched.
+
+**Playback (client only).**
+- When the client sees `State = "Goal"`, it keeps recording `Config.Replay.AfterGoal` (0.75 s) so the puck is seen hitting the net, then freezes the buffer.
+- When `State = "Replay"`: it builds look-only copies of the bodies, sticks and puck in a client-only folder, and hides the real ones on this screen (`LocalTransparencyModifier`). Your own body is shown in the replay; in first person it is hidden.
+- A replay camera bound just after `BreakawayCamera` takes over the camera only while the replay runs.
+- The real simulation keeps running underneath, untouched. Moving during the replay does nothing that matters, because the faceoff puts everyone on their spots.
+- When `Replay` ends (or the state changes for any reason), the copies are removed, the real looks come back, and the first-person camera resumes.
+- HUD: a "REPLAY" tag, with the scorer and assists on screen.
+
+**Downtime per goal:** today 3 s, then the 3 s faceoff countdown. With a 2 s celebration and a ~6 s replay it becomes ~8 s, then the countdown.
+
+### 14.2 Limitations
+
+- **The camera leaves first person.** CLAUDE.md says gameplay is strictly first person. The replay is a non-playable cutscene between plays, so I read it as allowed, but this is the user's call (Q54).
+- **Each player's replay is slightly different,** because each is what that screen drew. Other skaters differ by ~0.1 studs between screens (Phase 4 numbers). Not visible in a cutscene.
+- **A player who joined less than 6 s before the goal** gets a shorter replay.
+- **Shootout goals get no replay** in this stage, unless the user wants them (stage 3 decides).
+
+### 14.3 Checks
+
+1. **Recording cost:** under 0.3 ms per frame on the client, and the buffer stays the same size over a whole match.
+2. **The goal is in the replay:** in 10 test goals (wrist shots, lifted shots, a rebound, an own goal), the replayed puck crosses the goal line inside the replay.
+3. **No effect on play:** 0 corrections caused by the replay; afterwards every real look is visible again and the camera is back in first person, on the scorer's screen and on another player's.
+4. **Timing at 55 ms lag:** the replay starts and ends inside the `Replay` state on every client, and the faceoff countdown starts after it.
+
+### 14.4 Stages
+
+One stage: `ReplayController` (new), `Config.Replay` (new), the `Replay` state in `MatchServer`, and the "REPLAY" tag in `MatchHud`.
+
+### 14.5 Questions
+
+- **Q54, camera:** A) TV camera high along the side boards, following the puck (recommended); B) behind the net, looking out; C) chase camera behind the scorer; D) TV camera, then the last second again from behind the net.
+- **Q55, length and speed:** A) the last 5 s, with the final second at half speed (recommended); B) 5 s, all at full speed; C) 3 s at full speed.
+- **Q56, skipping:** A) no skip in the first version (recommended: same timing for everyone); B) any player can skip their own and look at the live rink; C) skip when everyone presses the skip key.
+- **Q57, celebration before the replay:** A) shorten it from 3 s to 2 s (recommended); B) keep 3 s; C) none, the replay starts right away.
+
+**Answered 2026-11-28:** Q54 A (TV camera along the side boards, following the puck; the user accepts leaving first person for the replay). Q55 A (last 5 s, final second at half speed). Q56 A (no skip). Q57 B (keep the 3 s celebration, so ~9 s per goal before the countdown).
+
+## 15. Goal replay results (built and measured 2026-11-28, playtested the same day)
+
+**Built** (Studio and /scripts identical):
+- `StarterPlayerScripts.ReplayController` (new, client only): records, prepares the clip, plays it back, TV camera.
+- `Config.Replay` (new): lengths, slow-motion, camera placement and zoom. `Duration` (7.5 s) is computed from them.
+- `MatchServer`: new state `Replay` after `Goal` (3 s), then the faceoff.
+- `MatchHud`: during the replay the center stays clear; a "REPLAY  HOME GOAL: name" tag (plus assists) sits at the bottom.
+
+**Checks** (network simulator on: 55/55 ms, ±10 jitter, 0.5% loss; Studio unfocused, so ~15 fps):
+
+| Check | Result |
+|---|---|
+| 1. Recording cost | 0.010 ms/frame with 4 skaters (37 parts); ~0.02 ms estimated for 8. The buffer is cleared after every replay and between plays. **Pass** |
+| 2. The goal is in the replay | The replayed puck enters the net 6.0 s in (4 s full speed + 1 s at half speed), in each of 4 test goals. It stayed near the screen center in all 113 frames of the measured replay (never off screen). **Pass** (all test goals were server-placed shots, not stick shots) |
+| 3. No effect on play | No console errors. Afterwards: the replay copies removed, real looks visible again, your own body still hidden in first person, FOV back to 95, own skater still Predicted. The replay writes nothing to the simulation by design. **Pass** (corrections not counted separately) |
+| 4. Timing under lag | Server: Goal 3.0 s → Replay 7.5 s → Faceoff. Client: replay on screen 7.4 s, inside the Replay state. **Pass** |
+
+**Notes for the playtest:**
+- **Zoom:** `FrameWidth` 55 studs gives a vertical FOV of ~24–29°. The whole play fits, but the puck is small on screen. A smaller `FrameWidth` zooms in.
+- The camera stops sliding 24 studs short of each end board, so it looks into the corner at goals instead of standing beside the net.
+- In the screenshot test the first ~3 s showed the puck still at center ice, because the test teleported the puck. In real play the clip is continuous.
+- Downtime per goal is now 3 s celebration + 7.5 s replay + 3 s countdown.
+
+**Playtest (2026-11-28):** "really great job, love the camera angle/follow and slomo is perfect!" Accepted as built. The user noted the camera may need adjusting for other rink maps. The camera is placed from `Config.Rink`, so a rink of another size moves it automatically. Only scenery near the -Z glass, closer than `CameraBack` (14 studs), could block it.

@@ -4,7 +4,7 @@
 -- The server alone decides the score, the clock and the state. Everything clients show comes
 -- from attributes on ReplicatedStorage.Match (a plain replicated object; a client changing
 -- its own copy changes nothing here):
---   State        "Waiting" | "Faceoff" | "Live" | "Goal" | "Intermission" | "End"
+--   State        "Waiting" | "Faceoff" | "Live" | "Goal" | "Replay" | "Intermission" | "End"
 --   Period       1..Config.Match.Periods (0 while waiting)
 --   HomeScore, AwayScore
 --   ClockLeft    seconds left in the period while the clock is stopped
@@ -530,6 +530,15 @@ RunService.Heartbeat:Connect(function()
 			endPeriod()
 		end
 	elseif state == "Goal" then
+		if now() >= stateEndsAt then
+			-- Goal replay (docs/MATCH_PLAN.md §14): clients play it back on their own.
+			if Config.Replay.Enabled then
+				setState("Replay", Config.Replay.Duration)
+			else
+				faceoff()
+			end
+		end
+	elseif state == "Replay" then
 		if now() >= stateEndsAt then
 			faceoff()
 		end
