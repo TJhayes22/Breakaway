@@ -22,6 +22,7 @@ local PuckRink = require(script.PuckRink)
 local SkaterInput = require(script.SkaterInput)
 local BotBrain = require(script.BotBrain)
 local GoalieSim = require(script.GoalieSim)
+local Checking = require(script.Checking)
 
 export type SkaterInput = {
 	move: Vector2, -- X: A/D turn, Y: W/S
@@ -118,6 +119,7 @@ local function handlePuckReset(rec: SkaterRecord, input: SkaterInput, practice: 
 end
 
 local stickPieces: { StickPuckContact.Piece } = {}
+local hitCandidates: { SkaterRecord } = {} -- skaters that can be checked this step
 -- Whose stick each piece is, so a touch can be credited to a skater (docs/MATCH_PLAN.md §9).
 local pieceOwner: { [StickPuckContact.Piece]: Model } = {}
 
@@ -170,6 +172,11 @@ local function stepSkater(rec: SkaterRecord, dt: number, frozen: boolean, practi
 	if frozen then
 		input = frozenInput(input)
 	end
+	-- Knocked down (Simulation.Checking): no skating control, and no puck reset.
+	if Checking.stepDown(rec, dt) then
+		StickSim.step(rec, input, dt)
+		return
+	end
 	SkaterSim.step(rec, input, dt)
 	StickSim.step(rec, input, dt)
 	handlePuckReset(rec, input, practice)
@@ -183,6 +190,17 @@ local function step(dt: number)
 	local practice = puck == nil or puck:GetAttribute("Practice") ~= false
 	local shooter = if puck then puck:GetAttribute("Shooter") else nil
 	local shootout = typeof(shooter) == "string" and shooter ~= ""
+	-- Body checks (docs/MATCH_PLAN.md §18), before anyone moves. Not during a faceoff
+	-- countdown, and not for goalies or parked shootout skaters.
+	if Config.Checking.Enabled and not frozen then
+		table.clear(hitCandidates)
+		for _, rec in order do
+			if not rec.goalie and not (shootout and rec.model.Name ~= shooter) then
+				table.insert(hitCandidates, rec)
+			end
+		end
+		Checking.detect(hitCandidates, dt)
+	end
 	for _, rec in order do
 		local parked = false
 		if rec.goalie then
@@ -194,7 +212,8 @@ local function step(dt: number)
 			parked = shootout and rec.model.Name ~= shooter
 			stepSkater(rec, dt, frozen or parked, practice)
 		end
-		if rec.pieces and not parked then
+		-- A parked or knocked-down skater's stick can't touch the puck.
+		if rec.pieces and not parked and not Checking.isDown(rec.root) then
 			for _, piece in rec.pieces do
 				table.insert(stickPieces, piece)
 				pieceOwner[piece] = rec.model

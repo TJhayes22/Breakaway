@@ -266,6 +266,37 @@ Config.Match = {
 	JoinSpot = Vector2.new(-30, 0),
 }
 
+-- Body checks (docs/MATCH_PLAN.md §18, Q62-Q67). Simulation.Checking runs on every machine.
+-- Below HitSpeed a hit is just the physics bump; at HitSpeed and up the hit player is knocked
+-- down (both players on a head-on).
+Config.Checking = {
+	Enabled = true,
+	HitSpeed = 15, -- closing speed (studs/s) for a knockdown (Q63)
+	FullSpeed = 28, -- closing speed for the longest knockdown (a full sprint)
+	BodyRadius = 1.2, -- each body counts as a circle this wide (box is 2.2 x 1.4)
+	-- Head-on: both go down when the slower one moves toward the other at least this share
+	-- of the faster one's speed toward it (Q62).
+	HeadOnShare = 0.5,
+	DownTimeMin = 1.5, -- seconds down, getting up included, at HitSpeed (Q66)
+	DownTimeMax = 3, -- ... at FullSpeed and above
+	GetUpTime = 0.5, -- the last part of it: the body stands back up
+	HitPush = 0.3, -- extra speed given to the hit player along the hit, share of the closing speed
+	DownDrag = 10, -- studs/s^2: the slide across the ice slows by this
+	-- The fall: the Upright constraint aims the body at lying flat along the hit, then rolls it.
+	FallResponsiveness = 12, -- how fast it falls (Upright's responsiveness while down)
+	RollTurns = 1, -- full rolls along the ice for a FullSpeed hit (less for softer hits)
+	RollTime = 0.8, -- s over which the roll happens, easing out
+	DownMaxRise = 2, -- studs/s: cap on upward speed while lying (no bouncing off the ice)
+	GetUpResponsiveness = 10, -- Upright's responsiveness while getting up (slow = no launch)
+	GetUpMaxRise = 12, -- studs/s: cap on the rise back to standing height
+	-- Camera while down (client look, Q67)
+	DownEyeHeight = 1.2, -- eye height above the ice while lying
+	CameraDropTime = 0.25, -- s to ~95% of the drop
+	DownRoll = math.rad(12), -- gentle roll while down
+	ShakeAmount = 0.15, -- studs of shake right after the hit
+	ShakeTime = 0.35, -- s for the shake to fade
+}
+
 -- Penalty shootout for a tie after the last period (docs/MATCH_PLAN.md §2.6, §16; Q37,
 -- Q58-Q61). Run by MatchServer with the rules in ServerScriptService.Shootout.
 Config.Shootout = {

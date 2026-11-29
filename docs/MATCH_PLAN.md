@@ -637,3 +637,102 @@ No console errors.
 - Goalie pad/body touches are spotted by the puck's sudden change of path near the goalie. A shot off the post right next to the goalie also counts as a goalie touch (no rebound allowed). The result is the same as in a real shootout.
 
 **Playtest (2026-11-28):** "worked great". The user asked for a little more time per attempt to be more forgiving, so `Config.Shootout.AttemptTime` went from 8 s to 10 s. Everything else is accepted as built.
+
+## 18. Stage 4 build plan: checking (proposed 2026-11-28)
+
+Decided in Q40: a hard hit makes the hit player **stumble** for a moment; no knockdowns. This section is how to build it.
+
+### 18.1 How a hit is detected (inside the shared simulation)
+
+- **Bodies already collide.** Each skater's `Root` box hits the others through Roblox physics, so the bump itself (momentum exchange) exists today. Checking adds the stumble on top.
+- **New module `Simulation/Checking`**, run every simulation step before the skaters move, on every machine. A hit is predicted and rolled back like everything else, with no new network messages.
+- **Per pair of field skaters** (not goalies, not parked shootout skaters):
+  - Treat each body as a circle about its own width across.
+  - Compute the **closing speed**: how fast they're moving toward each other along the line between them.
+  - A hit happens when they will touch within this step and the closing speed is at least the threshold (Q63).
+- **No memory between steps:** right after impact the physics bounce makes the closing speed ~0. A skater who's already stumbling can't be stumbled again until it ends, so one hit counts once. Custom state in Lua tables wouldn't survive a rollback; this way the only state is one root attribute.
+- **Who stumbles (Q62):** the hitter is the one moving faster toward the other; the one hit is the other.
+
+### 18.2 The stumble
+
+- **Root attribute `StumbleFrames`,** counted down in `SkaterSim` like `FaceoffFrames`. Its length grows with how hard the hit was: 0.5 s at the threshold, up to 1.2 s at full sprint speed.
+- **While stumbling:**
+  - thrust drops to ~20%;
+  - no sprint and no jump;
+  - turning is halved;
+  - edge grip is lower, so the hit carries the player sideways (the "wider turns" from §2.5).
+  - What happens to the stick is Q64.
+- **Feedback** (client look only): a short camera wobble for the stumbling player. Sound comes in Phase 8.
+- **All numbers** go in a new `Config.Checking` section.
+
+### 18.3 Limitations
+
+- **Bodies are boxes, so hit angles are approximate.** A glancing brush along the side won't count. A square hit at speed will.
+- **Prediction:** a hit on another player's skater is predicted from their last known input. If they turned at the last moment, the stumble can appear and then be corrected away, like any remote-input correction today.
+- **No penalties** for hits (no penalties at all in this version, per CLAUDE.md).
+
+### 18.4 Checks
+
+1. **Threshold:** scripted collisions (a bot driven into a standing skater, and head-on) at 8, 12, 15, 20 and 28 studs/s closing speed. Stumbles only at and above the threshold, with the expected length.
+2. **Who:** the hitter doesn't stumble on a rear or side hit. Head-on follows Q62.
+3. **One hit, one stumble:** pressing against someone after a hit doesn't stumble them again.
+4. **Prediction:** with the network simulator on, your own stumble when a bot hits you costs no corrections beyond the usual one per remote input change.
+5. **No side effects:** goalies, parked shootout skaters and faceoff freezes aren't affected.
+
+### 18.5 Questions
+
+- **Q62, who stumbles:** A) only the player who was hit (moving less toward the other), but both when two players charge each other head-on (recommended); B) only the player who was hit, always; C) both, always.
+- **Q63, how hard a hit must be:** A) closing speed 15 studs/s: a sprint (28) into a standing player, or cruising (23) into someone gliding at 8 (recommended); B) 20: only big hits; C) 10: most bumps count.
+- **Q64, the stick during a stumble:** A) still works; the stumble is in the legs only (recommended for a first version); B) goes limp: stick input is ignored, so you'll likely lose the puck; C) like B, plus the puck is knocked loose from the blade.
+- **Q65, goalies:** A) can't be checked and don't check anyone; their bodies are already too heavy to push (recommended); B) skaters who run into the goalie stumble themselves.
+
+**Answered 2026-11-28:**
+- **Q62:** A (the hit player; both on a head-on).
+- **Q63:** A (15 studs/s).
+- **Q65:** A (goalies can't be checked).
+- **Q64, the user's own answer, which changes Q40:** "should be stunned for a few seconds, ragdolling/rolling on the ice if hit hard, smaller hits should just bump players a little like how it already is, should have a speed threshold for this."
+
+So there's **no stumble tier.** Below 15 studs/s a hit is the plain physics bump of today. At 15 and above, the hit player is **knocked down**.
+
+### 18.6 Revised: the knockdown (replaces §18.2)
+
+- **Root attribute `DownFrames`,** counted down in the simulation. While it's above 0:
+  - **The body really falls.** The `Upright` constraint that keeps the box standing is switched off, and the hit adds a push along the hit direction plus a tip-over spin, so Roblox physics tumbles and slides the body across the ice. Other skaters and the puck collide with the body where it actually lies.
+  - **No control:** skating, turning, sprint and jump inputs are ignored. Ice drag (`Config.Checking.DownDrag`) slows the slide.
+  - **The stick can't touch the puck,** so a hit player loses it.
+  - **Getting up:** for the last `GetUpTime` (~0.5 s) `Upright` comes back on and eases the body back to standing, facing the way it ended up. Then control returns.
+- **One knockdown at a time:** a player who is down can't be knocked down again until they're up, though they can still be pushed around physically.
+- **Until the skater model exists** (the "skater look" request in §8), what falls is the body box. A rig with limbs can later be drawn over it as a ragdoll look.
+- **Prediction:** a tumbling body is plain Roblox physics. Server Authority predicts and rolls it back like the puck, but a tumble is harder to predict than skating, so expect some corrections on knocked-down players. I'll measure them.
+- **Q66, stun time:** scaled from 1.5 s at the threshold to 3 s for a full-sprint hit, getting up included.
+- **Q67, camera while down:** it drops toward the ice with a short shake and a gentle roll, stays readable, and rises back up during the get-up.
+
+## 19. Stage 4 results: checking and knockdowns (built and measured 2026-11-28, playtested the same day)
+
+**Built** (Studio and /scripts identical):
+- `Simulation/Checking` (new): hit detection and the knockdown.
+- `Simulation` (init): runs the hit check each step before skaters move (not during a faceoff countdown; not for goalies or parked shootout skaters). Knocked-down skaters skip `SkaterSim`, and their sticks are out of puck contact.
+- `Config.Checking` (new).
+- `SkaterFactory.place` ends any knockdown, so faceoffs and shootout placements stand everyone up.
+- `CameraController`: the knockdown camera (Q67).
+
+**A change from §18.6, found in testing:** a physics-only tip-over doesn't work. The skaters' ice is frictionless, so the feet never catch: with the `Upright` constraint off, the box rocked back up (at most ~11° of tilt). Instead, while down, `Upright` stays on and aims the body at lying flat along the hit, then rolls it along the ice. A harder hit means more roll: up to 1 full roll at a full-sprint hit. This is deterministic, so prediction keeps working.
+
+Two more fixes:
+- **The landing bounced** the body up ~3 studs. Upward speed while lying is now capped at 2 studs/s.
+- **The get-up launched it to ~30 studs:** standing back up at full speed swung the lower half into the ice. The get-up now turns slowly (`GetUpResponsiveness` 10) and raises the body steadily to standing height.
+
+**Checks** (two bots on the same team so no match starts; network simulator on):
+
+| Check | Result |
+|---|---|
+| 1. Threshold | Rear hits at 12: plain bump, nobody down. At 16 / 20 / 28: the hit player down for 1.58 / 2.07 / 2.98 s (design: 1.5–3 s, scaled). A bot set to exactly 15 slows below it before contact, so it doesn't count. **Pass** |
+| 2. Who | The hitter never went down on rear hits; head-on 14+14: both down; head-on 22 vs 6: only the slower one. **Pass** |
+| The fall | The body lies flat (up vector ≤ 0.03; −0.35 with the roll on hard hits), slides 11 / 15 / 29 studs for 16 / 20 / 28, and stands back up at its normal height (2.80). The highest point during a knockdown is 3.10, so no launch. **Pass** |
+| 3. One hit, one knockdown | `DownFrames` only starts when not already down. Repeated runs were clean. **Pass** (pressing into a downed player not scripted separately) |
+| 4. Prediction (you hit by a bot sprinting at ~26) | Your client saw the knockdown; the camera dropped from eye height 5.1 to 1.2 within ~0.5 s, held, and rose back during the get-up. 4 frames in the first 0.6 s jumped more than 0.3 studs (crude measure at ~15 fps). This is likely the expected correction when a remote player's hit arrives late. **Partly measured** |
+| 5. Side effects | Goalies and parked shootout skaters are excluded in code. Faceoff placement resets knockdowns. No console errors. **Pass** (not run live in a match) |
+
+**Not done:** a screenshot of a knockdown (capture came back blank), and a measured correction count. Both for the playtest.
+
+**Playtest (2026-11-28):** "awesome, feels great." Accepted as built. Next in Phase 5 is stage 5, the first 3v3 test with real players.

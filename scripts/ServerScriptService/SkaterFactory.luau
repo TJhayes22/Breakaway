@@ -195,6 +195,10 @@ function SkaterFactory.place(model: Model, position: Vector3, heading: number)
 	local upright = root:FindFirstChild("Upright") :: AlignOrientation
 	root:SetAttribute("Heading", heading)
 	root:SetAttribute("TurnVel", 0)
+	-- Placed skaters are standing: end any knockdown (Simulation.Checking).
+	root:SetAttribute("DownFrames", 0)
+	upright.Enabled = true
+	upright.Responsiveness = Config.Skater.UprightResponsiveness
 	upright.CFrame = yaw
 	root.CFrame = CFrame.new(position) * yaw
 	root.AssemblyLinearVelocity = Vector3.zero

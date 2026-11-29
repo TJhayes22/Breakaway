@@ -4,6 +4,9 @@
 -- Faces the skater's heading with a downward pitch. Milestone 2 (docs/SKATER_CAMERA_PLAN.md):
 -- carve crouch, hold right mouse to look around, hold left click to track the puck, and
 -- a sprint FOV kick (Config.Camera.SprintFov) and optional stride bob/sway (StrideBob, off).
+-- Knocked down (docs/MATCH_PLAN.md §18, Q67): the eye drops toward the ice with a short shake
+-- and a gentle roll, and rises back up as the skater gets up. The view keeps the heading the
+-- skater had when hit, so it stays readable while the body tumbles.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -40,6 +43,9 @@ local track = 0 -- 0..1: how far the view has turned onto the puck
 local bobAmount = 0 -- 0..1: stride bob/sway strength, eased
 local stridePhase = 0 -- radians; one full turn = a left and a right stride
 local fovKick = 0 -- degrees added while sprinting, eased
+local down = 0 -- 0..1: how far the view has dropped for a knockdown, eased
+local shake = 0 -- seconds of knockdown shake left
+local wasDown = false
 
 -- Move current toward target, ~95% of the way after `time` seconds.
 local function ease(current: number, target: number, time: number, dt: number): number
@@ -64,6 +70,26 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 	local target = if r:GetAttribute("Carving") then CC.CarveCrouch else 0
 	crouch += (target - crouch) * (1 - math.exp(-dt / CC.CrouchTime))
 	local eye = r.Position + Vector3.new(0, Config.Skater.EyeHeight - crouch, 0)
+
+	-- Knockdown: drop toward the ice while lying, back up during the get-up.
+	local CK = Config.Checking
+	local downFrames = (r:GetAttribute("DownFrames") :: number?) or 0
+	local lying = downFrames > math.round(CK.GetUpTime * 60)
+	if downFrames > 0 and not wasDown then
+		shake = CK.ShakeTime
+	end
+	wasDown = downFrames > 0
+	down = ease(down, if lying then 1 else 0, if lying then CK.CameraDropTime else CK.GetUpTime, dt)
+	if down > 1e-3 then
+		local iceEye = Config.Rink.IceY + CK.DownEyeHeight
+		eye = Vector3.new(eye.X, eye.Y + (iceEye - eye.Y) * down, eye.Z)
+	end
+	if shake > 0 then
+		shake = math.max(0, shake - dt)
+		local a = CK.ShakeAmount * shake / CK.ShakeTime
+		local t = os.clock() * 40
+		eye += Vector3.new(math.noise(t, 1) * a, math.noise(t, 2) * a, math.noise(t, 3) * a)
+	end
 
 	-- Free-look (hold right mouse): the mouse turns the view. StickInputController leaves the
 	-- stick where it was meanwhile. On release the view eases back to the heading.
@@ -104,6 +130,7 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 		bob = -CC.BobHeight * bobAmount * math.abs(math.sin(stridePhase))
 		roll = CC.SwayRoll * bobAmount * math.sin(stridePhase)
 	end
+	roll += Config.Checking.DownRoll * down
 	if CC.SprintFov then
 		fovKick = ease(fovKick, if r:GetAttribute("Sprinting") then CC.SprintFovKick else 0, 0.3, dt)
 		fov += fovKick
