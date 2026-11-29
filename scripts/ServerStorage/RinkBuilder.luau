@@ -18,7 +18,10 @@
 --   IceSurface  the visible ice: one rounded sheet reaching 1 stud under the boards
 --   Boards      straight runs + CornerSegments flat pieces per corner, inner face on the wall
 --   Glass       the same on top of the boards
---   Markings    center line, center dot, blue lines, goal lines
+--   Markings    center line, center dot, blue lines, goal lines, creases
+--
+-- Creases only (after changing Config.Goalie.CreaseRadius), without rebuilding the rest:
+--   print(require(game.ServerStorage.RinkBuilder:Clone()).buildCreases(cfg))
 --   Goals       GoalEast / GoalWest: posts, crossbar, sloped net, base tubes
 
 local RinkBuilder = {}
@@ -29,6 +32,8 @@ local ICE_COLOR = Color3.fromRGB(235, 245, 255)
 local RED = Color3.fromRGB(200, 30, 30)
 local BLUE = Color3.fromRGB(30, 70, 200)
 local NET_COLOR = Color3.fromRGB(240, 240, 240)
+local CREASE_COLOR = Color3.fromRGB(150, 200, 245)
+local CREASE_STRIP = 0.25 -- width of the strips the crease half circle is painted with
 local ICE_MARGIN = 1 -- the visible ice reaches this far under the boards
 
 local function newPart(className: string, name: string, parent: Instance): BasePart
@@ -114,6 +119,45 @@ local function halfWidthAt(R: any, x: number): number
 	end
 	local dx = ax - (HX - CR)
 	return (HZ - CR) + math.sqrt(math.max(CR * CR - dx * dx, 0))
+end
+
+-- The goalie crease (docs/MATCH_PLAN.md §11, Q49): a light blue half circle of radius
+-- Config.Goalie.CreaseRadius in front of each goal line, look only. Painted as thin strips
+-- running out from the goal line's outer edge, just under the line paint. Replaces any
+-- existing crease parts in `marks`.
+local function buildCreases(Config: any, marks: Instance): number
+	for _, child in marks:GetChildren() do
+		if child.Name:sub(1, 6) == "Crease" then
+			child:Destroy()
+		end
+	end
+	local R = Config.Rink
+	local c = R.Center
+	local radius = Config.Goalie.CreaseRadius
+	local lineEdge = Config.Goal.BarRadius -- start at the goal line paint's outer edge
+	local y = R.IceY + 0.01 - 0.001
+	local n = 0
+	for _, sgn in { 1, -1 } do
+		local tag = if sgn > 0 then "E" else "W"
+		local gx = c.X + sgn * (R.HalfLength - Config.Goal.LineFromEnd)
+		local strips = math.floor(2 * radius / CREASE_STRIP + 0.5)
+		for i = 0, strips - 1 do
+			local z = -radius + (i + 0.5) * CREASE_STRIP
+			local reach = math.sqrt(math.max(0, radius * radius - z * z))
+			if reach > lineEdge + 0.02 then
+				local len = reach - lineEdge
+				local x = gx - sgn * (lineEdge + len / 2) -- out of the net is -sgn
+				marking("Crease" .. tag, marks, Vector3.new(len, 0.018, CREASE_STRIP), CFrame.new(x, y, c.Z + z), CREASE_COLOR)
+				n += 1
+			end
+		end
+	end
+	return n
+end
+
+function RinkBuilder.buildCreases(Config: any): string
+	local marks = workspace:WaitForChild("Rink"):WaitForChild("Markings")
+	return string.format("%d crease strips", buildCreases(Config, marks))
 end
 
 local function buildGoals(Config: any, rink: Instance): { string }
@@ -283,6 +327,8 @@ function RinkBuilder.build(Config: any): string
 		-- (PuckGoal.goalAt: wholly past the posts' back edge) is also wholly past the paint.
 		marking("GoalLine" .. tag, marks, Vector3.new(2 * Config.Goal.BarRadius, 0.02, 2 * (halfWidthAt(R, gx) - 0.05)), CFrame.new(gx, y, c.Z), RED)
 	end
+
+	buildCreases(Config, marks)
 
 	local goalReport = buildGoals(Config, rink :: Instance)
 	return string.format(

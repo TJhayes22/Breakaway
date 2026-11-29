@@ -15,6 +15,9 @@
 --   * ServerStorage.TestPuck(position, velocity) places the puck with a velocity.
 --   * ServerStorage.TestMatchConfig(key, value) changes a Config.Match value on the server
 --     (e.g. a short PeriodLength for flow tests); returns the old value.
+--   * ServerStorage.TestConfig(section, key, value) the same for any Config section (e.g.
+--     "Goalie", "InPractice", true). Server only: never change values the simulation reads
+--     this way while measuring prediction, since clients keep their own copy.
 --   * F4 (DebugOverlay, remote DevToggleBotOpponent) adds or removes a standing bot that
 --     MatchServer puts on the other team, so one person can start a match (Q42).
 -- Does nothing outside Studio.
@@ -173,6 +176,16 @@ matchConfig.OnInvoke = function(key: string, value: any)
 	return old
 end
 matchConfig.Parent = ServerStorage
+
+local anyConfig = Instance.new("BindableFunction")
+anyConfig.Name = "TestConfig"
+anyConfig.OnInvoke = function(section: string, key: string, value: any)
+	local t = (Config :: any)[section]
+	local old = t[key]
+	t[key] = value
+	return old
+end
+anyConfig.Parent = ServerStorage
 
 -- F4: a bot opponent for testing alone. It stands still (BotBrain "Scripted" with no
 -- commands); MatchServer gives it a team like anyone else, so a match starts.

@@ -32,6 +32,13 @@
 -- the smaller team first, and its body takes the team color. A match needs at least one
 -- skater on each team; if a team empties, the match is called off and we go back to Waiting.
 --
+-- AI goalies (docs/MATCH_PLAN.md §11): one per team, built here at match start (or always,
+-- with Config.Goalie.InPractice) as models "Goalie_Home" / "Goalie_Away" with attributes
+-- Bot, Goalie, Team and Difficulty, and removed in Waiting. They're placed in their crease at
+-- every faceoff, don't count toward team size, and earn no stats. The simulation moves them
+-- (Simulation.GoalieSim, on every machine). A puck sitting in a crease for
+-- Config.Goalie.CreaseStallTime goes back to a center faceoff (Q52).
+--
 -- Only the goal check runs inside the simulation (a read-only hook, Simulation.SetServerStepHook).
 -- The rest runs on Heartbeat: teleports, attributes and timers.
 
@@ -43,6 +50,7 @@ local Config = require(ReplicatedStorage.Config)
 local Simulation = require(ReplicatedStorage.Simulation)
 local PuckGoal = require(ReplicatedStorage.Simulation.PuckGoal)
 local PuckSim = require(ReplicatedStorage.Simulation.PuckSim)
+local GoalieSim = require(ReplicatedStorage.Simulation.GoalieSim)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 
 local skaterFolder = workspace:WaitForChild("Skaters")
@@ -86,10 +94,15 @@ puck:SetAttribute("FaceoffFrames", 0)
 ---------------------------------------------------------------------------------------------
 -- Teams
 
+local function isGoalie(m: Instance): boolean
+	return m:GetAttribute("Goalie") == true
+end
+
+-- Field skaters (players and test bots), not goalies.
 local function skaters(): { Model }
 	local list = {}
 	for _, m in skaterFolder:GetChildren() do
-		if m:IsA("Model") and m:FindFirstChild("Root") then
+		if m:IsA("Model") and m:FindFirstChild("Root") and not isGoalie(m) then
 			table.insert(list, m)
 		end
 	end
@@ -264,7 +277,12 @@ local function assignTeam(model: Model)
 		end
 		model:SetAttribute("Team", team)
 	end
-	root.Color = Config.Match.TeamColors[team :: string]
+	local color = Config.Match.TeamColors[team :: string]
+	if isGoalie(model) then
+		root.Color = color:Lerp(Color3.new(), 1 - Config.Goalie.BodyShade)
+		return
+	end
+	root.Color = color
 	if state ~= "Waiting" then
 		joinedMidMatch(model, team :: string)
 		if isCredited(model) then
@@ -290,6 +308,80 @@ local function teamsReady(): boolean
 end
 
 ---------------------------------------------------------------------------------------------
+-- Goalies
+
+local GOALIE_TEAMS = { "Home", "Away" }
+
+-- A goalie's start spot: in its crease, facing straight out.
+local function goalieSpot(team: string): (Vector3, number)
+	local center, out = GoalieSim.netFor(team)
+	local pos = center + out * Config.Goalie.MinDepth
+	return Vector3.new(pos.X, SkaterFactory.StandY, pos.Z), math.atan2(-out.X, -out.Z)
+end
+
+local function resetGoaliePlan(m: Model)
+	local root = m:FindFirstChild("Root") :: BasePart
+	root:SetAttribute("ShotTicks", -1)
+	root:SetAttribute("ShotCross", 0)
+end
+
+-- Back to the start spot (faceoffs). Only for goalies already in the workspace: moving a
+-- model outside it leaves its welded hitbox behind.
+local function placeGoalie(m: Model)
+	local pos, heading = goalieSpot(m:GetAttribute("Team") :: string)
+	SkaterFactory.place(m, pos, heading)
+	resetGoaliePlan(m)
+end
+
+local function syncGoalies()
+	local want = Config.Goalie.Enabled and (state ~= "Waiting" or Config.Goalie.InPractice)
+	for _, team in GOALIE_TEAMS do
+		local name = "Goalie_" .. team
+		local existing = skaterFolder:FindFirstChild(name)
+		if want and not existing then
+			-- Built right at its spot (see placeGoalie).
+			local pos, heading = goalieSpot(team)
+			local m = SkaterFactory.build(name, CFrame.new(pos) * CFrame.Angles(0, heading, 0), true)
+			-- Identity before parenting: the simulation reads Goalie when it registers the model.
+			m:SetAttribute("Bot", true)
+			m:SetAttribute("Brain", "Goalie")
+			m:SetAttribute("Goalie", true)
+			m:SetAttribute("Team", team)
+			m:SetAttribute("Difficulty", Config.Goalie.Difficulty)
+			local root = m:FindFirstChild("Root") :: BasePart
+			root:SetAttribute("Heading", heading)
+			resetGoaliePlan(m)
+			m.Parent = skaterFolder
+		elseif not want and existing then
+			existing:Destroy()
+		end
+	end
+end
+
+local function goalies(): { Model }
+	local list = {}
+	for _, m in skaterFolder:GetChildren() do
+		if m:IsA("Model") and isGoalie(m) then
+			table.insert(list, m)
+		end
+	end
+	return list
+end
+
+-- Is this point in either crease (the half circle in front of a goal line)?
+local function inCrease(pos: Vector3): boolean
+	for _, team in GOALIE_TEAMS do
+		local center, out = GoalieSim.netFor(team)
+		local d = pos - center
+		local o = d:Dot(out)
+		if o > 0 and o * o + d.Z * d.Z < Config.Goalie.CreaseRadius ^ 2 then
+			return true
+		end
+	end
+	return false
+end
+
+---------------------------------------------------------------------------------------------
 -- Match flow
 
 local function setState(newState: string, duration: number?)
@@ -308,6 +400,8 @@ end
 -- Center-ice faceoff: everyone to their spots, stamina full, the puck on the dot, and the
 -- simulation's countdown (puck attribute FaceoffFrames) started. The drop itself happens
 -- inside the simulation when the countdown runs out, on every machine at the same step.
+local creaseTicks = 0 -- simulation steps the puck has sat in a crease (live play only)
+
 local function faceoff()
 	stopClock()
 	local used: { [string]: number } = { Home = 0, Away = 0 }
@@ -323,8 +417,12 @@ local function faceoff()
 			root:SetAttribute("StaminaIdle", Config.Skater.StaminaRegenDelay)
 		end
 	end
+	for _, g in goalies() do
+		placeGoalie(g)
+	end
 	PuckSim.place(puck, Config.Puck.StartPosition)
 	table.clear(touches)
+	creaseTicks = 0
 	puck:SetAttribute("FaceoffFrames", math.round(Config.Match.FaceoffCountdown * 60))
 	setState("Faceoff", Config.Match.FaceoffCountdown)
 end
@@ -372,9 +470,19 @@ end
 -- (west) is Home's net. The touch is logged before the goal check, so a stick that knocks the
 -- puck in on the same step gets the credit.
 local pendingGoal: string? = nil
+local pendingStall = false
 Simulation.SetServerStepHook(function(p: BasePart?, toucher: Model?)
 	if state == "Live" and toucher and not pendingGoal then
 		logTouch(toucher)
+	end
+	-- Crease stall (Q52), counted in simulation steps.
+	if state == "Live" and p and inCrease(p.Position) then
+		creaseTicks += 1
+		if creaseTicks >= math.round(Config.Goalie.CreaseStallTime * 60) then
+			pendingStall = true
+		end
+	else
+		creaseTicks = 0
 	end
 	if state == "Live" and p and not pendingGoal then
 		local goal = PuckGoal.goalAt(p.Position)
@@ -385,6 +493,7 @@ Simulation.SetServerStepHook(function(p: BasePart?, toucher: Model?)
 end)
 
 RunService.Heartbeat:Connect(function()
+	syncGoalies()
 	if state ~= "Waiting" and not teamsReady() then
 		-- A team emptied: call the match off.
 		pendingGoal = nil
@@ -400,6 +509,7 @@ RunService.Heartbeat:Connect(function()
 		-- Live once the simulation has dropped the puck.
 		if ((puck:GetAttribute("FaceoffFrames") :: number?) or 0) <= 0 then
 			pendingGoal = nil
+			pendingStall = false
 			clockEndsAt = now() + clockLeft
 			setState("Live")
 		end
@@ -412,6 +522,10 @@ RunService.Heartbeat:Connect(function()
 			recordGoal(team)
 			match:SetAttribute("LastGoal", team)
 			setState("Goal", Config.Match.GoalCelebration)
+		elseif pendingStall then
+			-- The puck sat in a crease (Q52): back to a center faceoff, clock stopped.
+			pendingStall = false
+			faceoff()
 		elseif now() >= clockEndsAt then
 			endPeriod()
 		end

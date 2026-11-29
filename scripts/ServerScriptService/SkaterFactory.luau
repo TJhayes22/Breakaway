@@ -105,7 +105,10 @@ end
 
 -- A skater: Root (body), Hitbox (puck collider) and Stick. Not parented; the caller sets its
 -- identity attributes (UserId for a player, Bot for a server-driven skater) and parents it.
-function SkaterFactory.build(name: string, spawnCFrame: CFrame): Model
+-- goalie = true builds an AI goalie's body (docs/MATCH_PLAN.md §11-13): a puck collider
+-- shaped like a goalie (two pads reaching into the ice with a five-hole between them, a
+-- narrower body above; see Config.Goalie), and a body so heavy that skaters can't push it.
+function SkaterFactory.build(name: string, spawnCFrame: CFrame, goalie: boolean?): Model
 	local K = Config.Skater
 	local model = Instance.new("Model")
 	model.Name = name
@@ -119,7 +122,7 @@ function SkaterFactory.build(name: string, spawnCFrame: CFrame): Model
 	root.CFrame = spawnCFrame
 	root.Color = Color3.fromRGB(40, 90, 200)
 	root.Material = Enum.Material.SmoothPlastic
-	root.CustomPhysicalProperties = frictionless(K.BodyDensity)
+	root.CustomPhysicalProperties = frictionless(if goalie then Config.Goalie.BodyDensity else K.BodyDensity)
 	root.CollisionGroup = "Skaters"
 	root:SetAttribute("Heading", 0)
 	root.RootPriority = 1 -- stays the assembly root (velocities are written through it)
@@ -130,20 +133,39 @@ function SkaterFactory.build(name: string, spawnCFrame: CFrame): Model
 	-- HitboxClearance above the ice so pucks on the ice slide under skaters while raised
 	-- pucks still hit the body. Collides with the puck only (group SkaterHitbox); the Root
 	-- above handles ice, boards and other skaters and no longer touches the puck.
-	local hitbox = Instance.new("Part")
-	hitbox.Name = "Hitbox"
-	hitbox.Size = Vector3.new(K.BodySize.X, K.BodySize.Y - K.HitboxClearance, K.BodySize.Z)
-	hitbox.CFrame = root.CFrame * CFrame.new(0, K.HitboxClearance / 2, 0)
-	hitbox.Massless = true
-	hitbox.Transparency = 1
-	hitbox.CanTouch = false
-	hitbox.CustomPhysicalProperties = frictionless(K.BodyDensity)
-	hitbox.CollisionGroup = "SkaterHitbox"
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = hitbox
-	weld.Parent = hitbox
-	hitbox.Parent = model
+	-- One invisible puck-only part welded to the root, spanning local x from x0 to x1 and
+	-- local y from y0 to y1 (root space: X = the skater's right, Y = up).
+	local function hitboxPart(name: string, x0: number, x1: number, y0: number, y1: number)
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Size = Vector3.new(x1 - x0, y1 - y0, K.BodySize.Z)
+		part.CFrame = root.CFrame * CFrame.new((x0 + x1) / 2, (y0 + y1) / 2, 0)
+		part.Massless = true
+		part.Transparency = 1
+		part.CanTouch = false
+		part.CustomPhysicalProperties = frictionless(K.BodyDensity)
+		part.CollisionGroup = "SkaterHitbox"
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = part
+		weld.Parent = part
+		part.Parent = model
+	end
+	local top = K.BodySize.Y / 2
+	if goalie then
+		-- Goalie shape (Q53 A). Heights from the ice, which is this far below the root's center.
+		local G = Config.Goalie
+		local ice = -(spawnCFrame.Position.Y - Config.Rink.IceY)
+		local floor = ice - 0.05 -- reach just into the ice: nothing slides under the pads
+		local span = K.BodySize.X * G.PadSpanScale / 2
+		local gap = G.FiveHoleWidth / 2
+		hitboxPart("PadLeft", -span, -gap, floor, ice + G.PadHeight)
+		hitboxPart("PadRight", gap, span, floor, ice + G.PadHeight)
+		local body = K.BodySize.X * G.BodyWidthScale / 2
+		hitboxPart("Hitbox", -body, body, ice + G.FiveHoleHeight, top)
+	else
+		hitboxPart("Hitbox", -K.BodySize.X / 2, K.BodySize.X / 2, -top + K.HitboxClearance, top)
+	end
 
 	local att = Instance.new("Attachment")
 	att.Name = "Center"

@@ -21,6 +21,7 @@ local StickPuckContact = require(script.StickPuckContact)
 local PuckRink = require(script.PuckRink)
 local SkaterInput = require(script.SkaterInput)
 local BotBrain = require(script.BotBrain)
+local GoalieSim = require(script.GoalieSim)
 
 export type SkaterInput = {
 	move: Vector2, -- X: A/D turn, Y: W/S
@@ -44,6 +45,7 @@ export type SkaterRecord = {
 	aimAlign: AlignOrientation,
 	actions: { [string]: InputAction }?, -- this machine's InputActions; nil = inputs come from Root attributes (SkaterInput)
 	bot: boolean, -- server-driven skater (BotBrain writes its inputs on the server)
+	goalie: boolean, -- AI goalie: moved by GoalieSim on every machine, no inputs (MATCH_PLAN.md §11)
 	pieces: { StickPuckContact.Piece }?, -- this step's stick motion, filled in by StickSim
 }
 
@@ -143,6 +145,33 @@ end
 -- touch log). toucher = the skater whose stick last pushed on the puck this step, or nil.
 local serverStepHook: ((puck: BasePart?, toucher: Model?) -> ())? = nil
 
+-- A skater (player or test bot): read its inputs, skate, move its stick.
+local function stepSkater(rec: SkaterRecord, dt: number, frozen: boolean, practice: boolean)
+	if rec.bot and isServer then
+		BotBrain.step(rec.model, rec.root, dt)
+	end
+	local input
+	if rec.actions then
+		-- Inputs from this machine (the server for every player, a client for its own
+		-- skater): use them and publish them, so every other machine can simulate this
+		-- skater. The local client writes the same values the server will, so its
+		-- prediction of these attributes matches.
+		input = readInput(rec.actions)
+		SkaterInput.write(rec.root, input)
+	else
+		-- Another player or a bot: the latest inputs the server has published. Until
+		-- newer ones arrive, the last ones are kept (and corrected by rollback after).
+		input = SkaterInput.read(rec.root)
+	end
+	-- The published inputs stay the real ones; every machine applies the freeze itself.
+	if frozen then
+		input = frozenInput(input)
+	end
+	SkaterSim.step(rec, input, dt)
+	StickSim.step(rec, input, dt)
+	handlePuckReset(rec, input, practice)
+end
+
 local function step(dt: number)
 	table.clear(stickPieces)
 	table.clear(pieceOwner)
@@ -150,29 +179,14 @@ local function step(dt: number)
 	local frozen = faceoffFrames > 0
 	local practice = puck == nil or puck:GetAttribute("Practice") ~= false
 	for _, rec in order do
-		if rec.bot and isServer then
-			BotBrain.step(rec.model, rec.root, dt)
-		end
-		local input
-		if rec.actions then
-			-- Inputs from this machine (the server for every player, a client for its own
-			-- skater): use them and publish them, so every other machine can simulate this
-			-- skater. The local client writes the same values the server will, so its
-			-- prediction of these attributes matches.
-			input = readInput(rec.actions)
-			SkaterInput.write(rec.root, input)
+		if rec.goalie then
+			-- AI goalie: every machine runs the same goalie step from the simulated puck, so
+			-- it's predicted exactly; its stick holds one fixed pose.
+			GoalieSim.step(rec, puck, dt)
+			StickSim.step(rec, GoalieSim.StickInput, dt)
 		else
-			-- Another player or a bot: the latest inputs the server has published. Until
-			-- newer ones arrive, the last ones are kept (and corrected by rollback after).
-			input = SkaterInput.read(rec.root)
+			stepSkater(rec, dt, frozen, practice)
 		end
-		-- The published inputs stay the real ones; every machine applies the freeze itself.
-		if frozen then
-			input = frozenInput(input)
-		end
-		SkaterSim.step(rec, input, dt)
-		StickSim.step(rec, input, dt)
-		handlePuckReset(rec, input, practice)
 		if rec.pieces then
 			for _, piece in rec.pieces do
 				table.insert(stickPieces, piece)
@@ -268,6 +282,7 @@ local function registerSkater(model: Model)
 		aimAlign = blade:WaitForChild("Aim") :: AlignOrientation,
 		actions = actions,
 		bot = isBot,
+		goalie = model:GetAttribute("Goalie") == true,
 	}
 	rebuildOrder()
 

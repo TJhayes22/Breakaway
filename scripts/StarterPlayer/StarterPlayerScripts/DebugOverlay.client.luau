@@ -5,6 +5,7 @@
 -- (Ctrl+Shift+F6) or the MCP measurement snippet for those.
 --
 -- F2 toggles the blade-yaw readout (also settable via the player attribute "StickDebug").
+-- G toggles the AI goalies' puck colliders (pads, five-hole, body) as see-through blocks.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -55,6 +56,42 @@ local function status(inst: Instance?): string
 	return if ok then tostring(s):gsub("^Enum%.%w+%.", "") else "err"
 end
 
+-- Goalie collider view (G). Local only: Transparency set on the client doesn't replicate,
+-- and the parts' size/collision are untouched. Pads orange, body cyan; the goalie's own
+-- body is faded so the body collider inside it shows. The gap between the pads is the five-hole.
+local GOALIE_BOX_COLORS = {
+	PadLeft = Color3.fromRGB(255, 140, 0),
+	PadRight = Color3.fromRGB(255, 140, 0),
+	Hitbox = Color3.fromRGB(0, 200, 255),
+}
+local showGoalieBoxes = false
+
+local function applyGoalieBoxes(model: Instance)
+	if model:GetAttribute("Goalie") ~= true then
+		return
+	end
+	for name, color in GOALIE_BOX_COLORS do
+		local part = model:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			part.Transparency = if showGoalieBoxes then 0.4 else 1
+			part.Color = color
+		end
+	end
+	local root = model:FindFirstChild("Root")
+	if root and root:IsA("BasePart") then
+		root.LocalTransparencyModifier = if showGoalieBoxes then 0.8 else 0
+	end
+end
+
+-- Goalies are rebuilt when a match starts, so style new ones too.
+skaterFolder.ChildAdded:Connect(function(model)
+	task.delay(0.5, function()
+		if showGoalieBoxes and model.Parent then
+			applyGoalieBoxes(model)
+		end
+	end)
+end)
+
 RunService.RenderStepped:Connect(function()
 	local root = myRoot()
 	local blade = root and root.Parent and root.Parent:FindFirstChild("Stick") and (root.Parent :: Instance).Stick:FindFirstChild("Blade") :: BasePart?
@@ -68,7 +105,7 @@ RunService.RenderStepped:Connect(function()
 		string.format(" blade steps %s", tostring((root and root:GetAttribute("BladeSteps")) or "-")),
 		" WASD skate | Shift sprint | Ctrl carve | C stop | Space jump | R puck",
 		" mouse stick | scroll blade | RMB look | LMB track puck | F2 stick debug | F3 stick skin",
-		" F4 add/remove bot opponent (Studio) | R puck works outside matches only",
+		" F4 add/remove bot opponent (Studio) | G goalie boxes | R puck outside matches",
 	}, "\n")
 
 	if player:GetAttribute("StickDebug") == true then
@@ -107,7 +144,12 @@ RunService.RenderStepped:Connect(function()
 end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.F2 then
+	if not processed and input.KeyCode == Enum.KeyCode.G then
+		showGoalieBoxes = not showGoalieBoxes
+		for _, model in skaterFolder:GetChildren() do
+			applyGoalieBoxes(model)
+		end
+	elseif not processed and input.KeyCode == Enum.KeyCode.F2 then
 		player:SetAttribute("StickDebug", player:GetAttribute("StickDebug") ~= true)
 	elseif not processed and input.KeyCode == Enum.KeyCode.F3 then
 		-- Studio only: DevTestHarness creates this remote (cycles the stick skin).

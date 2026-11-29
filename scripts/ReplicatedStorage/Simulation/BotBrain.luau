@@ -7,7 +7,8 @@
 -- Brains, chosen by the skater model's "Brain" attribute:
 --   "Scripted" (default): copies test commands set on the model by DevTestHarness / MCP:
 --     CmdMove (Vector2), CmdAim (Vector2), CmdBlade (number), CmdFlags (number, see SkaterInput).
---   (Phase 5) "Goalie": the AI goalie.
+--   "Goalie": nothing here. AI goalies have no inputs: Simulation.GoalieSim moves them on
+--     every machine (docs/MATCH_PLAN.md §11).
 
 local SkaterInput = require(script.Parent.SkaterInput)
 

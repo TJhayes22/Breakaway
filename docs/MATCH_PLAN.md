@@ -257,3 +257,204 @@ The user asked for these on 2026-11-26. Each needs its own written plan before a
 - Gamepad View/Back and the touch button. MCP can't send gamepad or touch input. Roblox can also use View/Back for UI navigation, so check it when we evaluate controllers (Phase 8).
 - A goal scored with a real stick shot. The touch-then-goal path is the same.
 - The final layout fix (DisplayOrder, banners hidden under the board), which was made after the screenshot.
+
+**Playtest (2026-11-26):** the user played stage 1b ("feels good"). Committed 6914c38.
+
+## 11. Stage 2 build plan: AI goalies (proposed 2026-11-26)
+
+This adds the build details to §2.4. Three findings from the code change parts of it:
+
+1. **Pucks on the ice pass under every skater.** The hitbox starts 0.3 above the ice (Q36). A goalie built the same way would let every low shot through. **A goalie's hitbox must reach the ice.**
+2. **A server-only brain causes constant corrections.**
+   - §2.4 runs the goalie brain on the server and sends its inputs out like a remote player's.
+   - Phase 4 measured one correction on every client for each input change of a remote skater.
+   - A goalie tracking the puck changes its input nearly every frame, so it would correct almost every frame.
+3. **The crease isn't defined yet**, and the rink has no crease marking.
+
+### 11.1 Proposal
+
+**A goalie that every machine simulates (Q47).**
+- The goalie's "brain" becomes part of the shared simulation (`Simulation/GoalieSim`). It runs on the server *and* on every client, from the same inputs:
+  - the simulated puck;
+  - the goalie's own state;
+  - Config.
+- So a client predicts the goalie exactly, the way it predicts the puck. The goalie only corrects when the puck itself was mispredicted, for example another player's shot that arrives a ping late, and then together with the puck.
+- No goalie inputs are sent at all. Its state (reaction timer, shot target) lives in attributes on its Root, which the simulation already predicts and rolls back.
+- No randomness, so every machine computes the same thing (Q51). Difficulty comes from reaction time, speed, acceleration and how far out it plays.
+
+**Body (Q48).**
+- The goalie is built by `SkaterFactory` like everyone else, with these differences:
+  - Its **hitbox is 1.5× wide (3.3) and reaches the ice** (no clearance), because the pads cover the ice.
+  - The **Root**, which bumps skaters, keeps the normal size.
+  - The body is a darker shade of the team color. The real goalie look comes later.
+- It holds a normal stick, **blade flat on the ice in front of its middle** (a fixed aim; no poke checks in v1).
+- Its stick touches already earn no credit (stage 1b).
+
+**Movement: a goalie mode in the simulation.**
+- Instead of skating (`SkaterSim`), it slides in any direction toward a target point, up to `MaxSpeed` and `Accel` (Config knobs).
+- It always turns to face the puck.
+- The target point is kept inside the crease.
+
+**Positioning, every step:**
+- **Angle play:** stand on the line from the puck to the center of the goal line. Come out further (up to `MaxDepth`) when the puck is far away and play deeper when it's close.
+- **Puck behind the goal line:** hug the post on the puck's side.
+- **Shot reaction:**
+  - A shot is a puck moving toward the mouth faster than `ShotSpeed`, on a path that crosses the goal line within the posts plus a margin.
+  - Once one is seen, after `ReactionTime` the goalie heads for the point where that path crosses its own depth line.
+  - With capped speed, a quick shot to the far side beats it, a shot it's already square to doesn't, and rebounds come from the real hitbox and stick physics.
+  - The shot plan ends when the puck stops heading at the net.
+
+**Difficulty presets:** `Config.Goalie.Difficulty` = "Easy" / "Normal" / "Hard", each a set of `ReactionTime`, `MaxSpeed`, `Accel` and `MaxDepth`. Q39's target is "Normal", saving ~60–75% from the slot at medium range.
+
+**Crease (Q49).**
+- A half circle of **radius 6** in front of each goal. Our 6-wide goal matches a real 6 ft goal, so this matches a real crease.
+- `RinkBuilder` paints it light blue, look only.
+- The goalie plays from 0.5 up to `MaxDepth` (Normal: 3) out from the goal line.
+
+**When goalies exist (Q50).**
+- `MatchServer` builds one goalie per team at match start (`Goalie_Home`, `Goalie_Away`). It places them in their crease at every faceoff and removes them back in Waiting.
+- They don't count toward team size or toward starting a match.
+- In Waiting (practice) there are none. The F4 bot already starts a match with goalies.
+
+**No covering the puck in v1 (Q52).**
+- A puck stopped at the goalie stays loose, and anyone can poke at it.
+- Freezing it would need a whistle and faceoff dots in the zones, which we don't have.
+
+### 11.2 Checks
+
+These replace §4 checks 5–7.
+5. **Positioning:**
+   - With the puck moved around the zone (slot, wings, behind the net), the goalie stays in its crease.
+   - Its lateral error from the puck-to-net line is measured once it settles.
+   - It hugs the near post when the puck is behind the line.
+6. **Save rate:**
+   - 50 scripted shots per difficulty, from the slot at ~15–25 studs, aimed across the whole mouth (a fixed spread, the same set for each difficulty).
+   - Reported per difficulty and per target zone.
+   - "Normal" is tuned to ~60–75%.
+7. **Prediction:**
+   - Your own shots on the goalie: 0 goalie corrections.
+   - A bot's shot: goalie corrections only together with puck corrections.
+   - Measured with the network simulator on.
+
+### 11.3 Questions
+
+- **Q47:** Should the goalie be simulated on every machine, instead of a server-only brain? Recommended: yes (no constant corrections).
+- **Q48:** Should the goalie's hitbox reach the ice, 1.5× wide, holding a normal stick flat in front? Recommended: yes.
+- **Q49:** A crease half circle of radius 6, painted, with the goalie playing up to 3 studs out on Normal? Recommended: yes.
+- **Q50:** Goalies only during matches, not in practice? Recommended: yes for now; the Phase 6 practice rink can add one.
+- **Q51:** No randomness in v1, so difficulty comes from reaction, speed and depth only? Recommended: yes.
+- **Q52:** No covering or freezing the puck in v1? Recommended: yes.
+
+**Answers (2026-11-26):** all six approved, with these notes:
+- Q47: reaction time counted in sim ticks, and all goalie state in the rollback snapshot. Mobile was out of scope: keyboard and mouse only.
+- Q48: skaters must not be able to push the goalie.
+- Q50: keep practice goalies easy to switch on.
+- Q52: a puck sitting in a crease for a few seconds goes back to a center faceoff.
+- Testing: add a check that the goalie's state matches on server and client.
+
+## 12. Stage 2 results so far (built and measured 2026-11-26, UNCOMMITTED)
+
+**Built** (Studio and /scripts identical):
+- `Simulation/GoalieSim` (new), with state in Root attributes `Heading`, `ShotTicks` and `ShotCross`.
+  - Angle play, post hug, shot detection and the reaction counted in ticks.
+  - **While the reaction runs, it holds still.** Without this, angle play kept following the sliding puck with no delay. Found in testing.
+  - Then it moves to block, sliding with capped speed and acceleration, and faces the puck (±60°).
+- `Simulation` steps goalies with `GoalieSim` and a fixed stick input (aim 0.2, 0), on every machine.
+- `SkaterFactory.build(name, cf, goalie)`: a hitbox 1.5× wide that reaches 0.1 below the ice, and body density 100.
+- `MatchServer`:
+  - builds `Goalie_Home` and `Goalie_Away` at match start, right at their crease spot. Building elsewhere and moving the model before parenting left the welded hitbox 75 studs away; found and fixed.
+  - places them at every faceoff and removes them in Waiting;
+  - uses `Config.Goalie.InPractice` for practice goalies;
+  - keeps goalies out of team counts and stats, with a darker body color;
+  - runs the crease stall faceoff.
+- `Config.Goalie` holds every knob and the Easy / Normal / Hard presets.
+- `RinkBuilder.buildCreases`: light blue half circles of radius 6, already painted in the place. **Save the place.**
+- `DevTestHarness.TestConfig`.
+
+**Measured** (network simulator 55/55 ms ±10, 0.5% loss):
+- **Check 5, positioning: pass.**
+  - Slot and point: on the puck-to-net line within 0.000–0.19.
+  - Depth 2.1 at 17 studs, 3.0 from the point, 1.5 up close.
+  - Behind the net and on the goal line extended: hugs the near post.
+  - Sharp wing angles: stops at the post limit (1.2 off the line, by design).
+  - Always inside the crease.
+- **Check 7 / the user's state check: pass.**
+  - 50 server-placed shots, about 100 puck teleports.
+  - On the client, all 66 goalie corrections came in the same correction event as a puck correction. 0 goalie-only corrections.
+  - Measured before the hold fix, which is deterministic too. Re-measure after tuning.
+- **Q48, no pushing: pass.** A skater rammed the goalie at 23.6 studs/s; the goalie moved 0.00.
+- **Q52, crease stall: pass.** A puck left in the crease went back to a center faceoff after 3.02 s, with the clock stopped.
+- **Check 6, save rate: the target is not reachable with the current design.**
+  - The setup: 50 ground shots at 45 studs/s, from 15–25 studs at ±35°, aimed evenly across the mouth. The goalie was set: the puck rested 0.8 s before each shot.
+  - (An early batch of runs was invalid: `execute_luau` has its own Config copy, so its presets never reached the game. These numbers use `TestConfig`.)
+
+| Body | Movement | Saves |
+|---|---|---|
+| 1.5× | never reacts | 92% |
+| 1.5× | Normal (10 ticks, 14, 70) | ~98–100% |
+| 1.0× | never reacts | 84% |
+| 1.0× | Normal | 98% |
+| 1.0× | 14 ticks, 10, 40 | 96% |
+| 1.2× | 14 ticks, 10, 40 | 100% |
+| 1.5×, corner shots only (2.0–2.7 from the middle) | Normal / 14 ticks, 10, 40 | 97% / 97% |
+
+  - Sanity check: with no goalie, 12/12 of the same shots scored.
+  - **Why:** a goalie squared up to a resting puck blocks most of the mouth even standing still. Its full-height box also covers the top corners. Reaction and speed only push saves higher.
+
+**Open: Q53 (how the goalie becomes beatable).** Options:
+- **A. Shape (recommended).** Pads 1.5× wide from the ice up to ~1.5 studs; above that, the body is 1.0× wide (2.2). Low shots are mostly saved, and **lifted shots to the upper corners** score. That rewards the lift skill (blade tilt) the way real hockey rewards going top shelf.
+- **B. Imperfect tracking (recommended with A).** Angle play follows a moving puck at a capped `TrackSpeed` below `MaxSpeed`. Quick lateral passes and a moving shooter catch it out of position; a set shot from a still puck mostly doesn't.
+- **C. Narrower overall.** Measured: alone it barely helps (96–98%).
+- **D. Keep it strong against set shots** (close to real high-danger save rates of ~85%) and rely on passes and rebounds. Tune by playtest.
+- **New check 6 for A+B:** a shot mix of low corners, lifted corners and shots right after a lateral puck move. Normal at ~60–75% across the mix.
+
+## 13. Q53 answered and built: goalie shape + tracking (2026-11-26, playtested 2026-11-28)
+
+**Answer:** a mix of A and B. Low shots must still be able to score, through the five-hole and into the corners.
+
+**Built** (Studio and /scripts identical):
+- **Shape (A).** The goalie's puck collider has three welded parts (`SkaterFactory`):
+  - `PadLeft` and `PadRight`, from 0.05 under the ice up to `PadHeight` 1.5, spanning `PadSpanScale` 1.3 skater widths. Between them is a five-hole of `FiveHoleWidth` 0.6; the puck is 0.5.
+  - `Hitbox`, the body: from `FiveHoleHeight` 0.9 up, `BodyWidthScale` 1.0 wide, so the top corners are open.
+- **Tracking (B).** Each preset has a `TrackSpeed`, the speed cap while following the puck. Stopping for a shot and blocking it use `MaxSpeed`.
+- **Blocking:** a low shot (under 0.9 where it crosses the goalie) is taken on the nearer pad, and a higher one on the body. Closing the five-hole takes a slide too. Before this the goalie centered itself on every shot, so the body or the stick blocked everything.
+- **The goalie's stick moved to aim (0.45, 0):** blade low in front of the right pad. At 0.2 it sat across the five-hole.
+
+**Final presets:**
+
+| Preset | ReactionTicks | MaxSpeed | Accel | MaxDepth | TrackSpeed |
+|---|---|---|---|---|---|
+| Easy | 16 | 7 | 28 | 2.5 | 2.5 |
+| Normal | 13 | 8 | 35 | 3 | 3 |
+| Hard | 10 | 10 | 50 | 3.2 | 4 |
+
+**Check 6, the new shot mix.**
+- The mix: 60 shots at 45 studs/s, sides alternating within each shot type:
+  - 20 low corners, aimed 2.0–2.7 from the middle;
+  - 10 five-hole;
+  - 15 lifted corners, 2.0–3.5 high;
+  - 15 pass-then-shoot from 8–13 studs: a sideways pass at 25 for 0.3 s, then a low shot toward the side it's moving to.
+- Saves, with **stick side** = the goalie's right:
+
+| | Total | Low corners | Five-hole | Lifted | Pass-then-shoot |
+|---|---|---|---|---|---|
+| Easy | **63%** | 19/20 | 4/10 | 8/15 | 7/15 |
+| Normal | **75%** | 20/20 | 7/10 | 11/15 | 7/15 |
+| Hard | **85%** | 20/20 | 8/10 | 13/15 | 10/15 |
+
+- **Hard low corners at 60 studs/s vs Normal:** 12/20 saved, so 8 went in. Low corners are beatable with a hard shot; at 45 the goalie gets a pad there in time.
+- Stick side low is strong: the blade sits 2.3 out in front of the right pad and knocks those shots wide. Almost every pass-then-shoot to the stick side is saved, and almost every one to the glove side scores.
+- Test lessons:
+  - An early mix always sent low and pass shots to the stick side, which inflated saves.
+  - Pad resizes for the test need the weld turned off; a welded part keeps its old offset.
+
+**Prediction / the user's state check**, network simulator on (55/55 ms ±10, 0.5% loss), final Config:
+- **Your own skater pushing the puck at the goalie (client input, a 17.8 studs/s shot, saved): 0 goalie corrections, 0 puck corrections.**
+- 24 server-placed shots: 25 goalie corrections.
+  - 23 came in the same event as a puck correction.
+  - 1 at goalie spawn.
+  - 1 was rotation only, 0.37 s after a server puck teleport. That's a knock-on of the test's teleports.
+
+**Playtest (2026-11-28):** "goalies feel pretty good, challenging enough." Scoring is easier from close in than from distance; the user may tweak that later. Movement is "really natural." Stage 2 accepted.
+- Added for the playtest: the **G** key (DebugOverlay, client only) shows the goalie's pads (orange) and body (cyan) colliders.
+- The crease markings live in the place file, so the place must be saved.

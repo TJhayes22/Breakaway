@@ -266,6 +266,61 @@ Config.Match = {
 	JoinSpot = Vector2.new(-30, 0),
 }
 
+-- AI goalies (docs/MATCH_PLAN.md §11). Simulation.GoalieSim runs inside the shared simulation
+-- on EVERY machine, so a client predicts its goalies exactly (Q47): everything here must be
+-- the same on server and clients, and there is no randomness (Q51).
+Config.Goalie = {
+	Enabled = true,
+	-- Also put goalies in the nets outside matches (practice). Off for now (Q50); MatchServer
+	-- reads it every frame, so flipping it on is all the practice rink needs.
+	InPractice = false,
+	Difficulty = "Normal", -- preset for new goalies (MatchServer sets each one's Difficulty attribute)
+	-- Presets (Q39: "decent but beatable"). Tuned 2026-11-26 on a 60-shot mix (low corners,
+	-- five-hole, lifted corners, pass-then-shoot; docs/MATCH_PLAN.md §13): saves Easy 63%,
+	-- Normal 75%, Hard 85%. Hard low shots to the corners beat Normal ~40% of the time.
+	--   ReactionTicks: simulation steps (60 Hz) from seeing a shot to moving to block it
+	--   MaxSpeed, Accel: sliding speed cap (studs/s) and acceleration (studs/s^2)
+	--   MaxDepth: how far out from the goal line it plays when the puck is far away
+	--   TrackSpeed: speed cap (studs/s) while it follows the puck around (angle play), below
+	--     MaxSpeed, so passes and a moving shooter can catch it out of position (Q53 B)
+	Presets = {
+		Easy = { ReactionTicks = 16, MaxSpeed = 7, Accel = 28, MaxDepth = 2.5, TrackSpeed = 2.5 },
+		Normal = { ReactionTicks = 13, MaxSpeed = 8, Accel = 35, MaxDepth = 3, TrackSpeed = 3 },
+		Hard = { ReactionTicks = 10, MaxSpeed = 10, Accel = 50, MaxDepth = 3.2, TrackSpeed = 4 },
+	},
+	MinDepth = 1.5, -- closest it plays to the goal line (keeps the turned body off the crossbar)
+	NearDistance = 8, -- puck this close to the middle of the goal line: play at MinDepth
+	FarDistance = 30, -- puck this far or further: play at MaxDepth
+	PostGap = 0.1, -- hugging a post: the hitbox's edge reaches this far past the post's inside
+	FacingMaxAngle = math.rad(60), -- turns to face the puck, at most this far from straight out
+	TurnRate = math.rad(540), -- rad/s
+	-- A shot: the puck coming at the net faster than ShotMinSpeed (studs/s) on a path that
+	-- crosses the goal line within the posts plus ShotMargin.
+	ShotMinSpeed = 12,
+	ShotMargin = 1,
+	RetargetDistance = 1, -- a deflection moving the crossing point this far restarts the reaction
+	StoppingGain = 12, -- 1/s: eases into its spot instead of overshooting
+	-- Puck collider (Q48, Q53 shape A), in skater widths (Config.Skater.BodySize.X):
+	--   * two pads from the ice up to PadHeight, PadSpanScale wide across both, with a
+	--     five-hole gap FiveHoleWidth wide between them up to FiveHoleHeight;
+	--   * above that the body, BodyWidthScale wide, so the upper corners are open.
+	-- Low shots can still go five-hole or into the low corners; lifted ones find the top.
+	PadSpanScale = 1.3, -- was 1.5 (Q39); at 1.5 low corners never scored
+	PadHeight = 1.5,
+	FiveHoleWidth = 0.6, -- the puck is 0.5 across; at 0.7 it went in 8 times out of 10
+	FiveHoleHeight = 0.9,
+	BodyWidthScale = 1.0,
+	-- The body is far heavier than a skater (0.7) and sets its own speed every step, so
+	-- skaters can't push it.
+	BodyDensity = 100,
+	BodyShade = 0.65, -- body color = team color x this (darker); the real goalie look comes later
+	-- Fixed stick: blade low in front of the right pad, pulled in. It leaves the five-hole open
+	-- (at 0.2 the blade sat right across it).
+	StickAim = Vector2.new(0.45, 0),
+	CreaseRadius = 6, -- half circle in front of each goal line (painted by RinkBuilder)
+	CreaseStallTime = 3, -- seconds the puck may sit in a crease before a center faceoff (Q52)
+}
+
 -- Visual smoothing of corrections (client only; docs/MULTIPLAYER_PLAN.md stage 3, Q33). Applies
 -- to the drawn puck and OTHER players' drawn sticks, never your own stick. Collisions always
 -- use the real parts.
