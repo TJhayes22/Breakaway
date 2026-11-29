@@ -242,10 +242,14 @@ local function step(dt: number)
 			puck:SetAttribute("FaceoffFrames", faceoffFrames - 1)
 		else
 			PuckSim.step(puck, dt)
+			-- Where the puck really is before the sticks move it: StickPuckContact rewrites the
+			-- puck's start position to land where the blade pushed it, so the goal check has
+			-- to sweep from here (else a blade pinning the puck on the net pushed it through).
+			local before = puck.Position
 			touchedBy = StickPuckContact.step(puck, stickPieces, dt)
 			-- Last, so nothing leaves the step inside the ice or a wall, and the result is what
 			-- the engine integrates this step.
-			PuckRink.step(puck, dt)
+			PuckRink.step(puck, dt, before)
 		end
 	end
 	if serverStepHook then

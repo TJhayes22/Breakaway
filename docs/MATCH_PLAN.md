@@ -954,3 +954,26 @@ One client (me, via MCP) + 5 scripted bots + both goalies, network simulator at 
 - **Studio network simulator restored** to 55 ms ±10 each way, 0.5% loss.
 - **Tested** (55 ms ±10): skating and stick on OWN: 0 rollbacks, missed 0%, inputs arrive 2 frames early. A real F8 key press switched to roblox, with one small stick fix at the switch. No InputStamp action exists any more, and there were no console errors.
 - **Still to do:** `PeriodLength` stays 120 for the 3v3 test, then goes back to 180.
+
+## 25. First live 1v1 playtest: fixes (2026-11-29)
+
+**Playtest** (published, you + one tester, 1v1): smooth, 0% late inputs in both input modes, "a lot of fun". Five issues were found. Your answers: knockdowns from **20**, backward sprint **17**, **strand netting**.
+
+| Issue | Cause | Fix |
+|---|---|---|
+| The net looked buggy (bad polygons) | 6 see-through panels (55%) overlapping at their edges. Roblox draws overlapping transparent parts badly: flicker, wrong order. | The panels are now invisible walls (skaters and sticks still bump into them). The look is a grid of thin white strands, ~0.35 studs apart: 94 per goal, no collision, no raycasts. `RinkBuilder.buildGoals(cfg)` rebuilds only the goals. |
+| The puck could be pinched through the back and sides of the net | Stick contact rewrites the puck's start position to land where the blade pushed it, and the goal sweep started from that made-up point. When a blade pressed the puck into the net, the start and end could both be past the thin net (0.1 thick, puck radius 0.25). The puck was then pushed out the nearest way: the far side. | `Simulation` saves the puck's real position before stick contact. `PuckRink.step(puck, dt, before)` sweeps the goals from there. Steps where no stick touched the puck are unchanged. |
+| Knockdowns too easy | `Config.Checking.HitSpeed` 15 | **20** (`FullSpeed` stays 28) |
+| Going backwards sometimes didn't start right away | Edge grip turns bled-off sideways speed into forward speed. At forward speed exactly 0 it always went *forward*. After a turn, S braked to 0, the slide pushed forward again, and backwards only started once the slide died out (up to ~1 s). | At a standstill the carried speed goes the way you're pushing (S = backwards). |
+| No backward sprint | Sprint needed W | Shift + S sprints backwards: `Config.Skater.BackwardSprintMaxSpeed` **17**, the same thrust boost (×1.4) and stamina cost. Over top speed after it ends, it eases down at `OverSpeedDecel` (4 studs/s²), as forwards does. The sprint FOV kick shows going backwards too. |
+
+S while moving forward still **brakes first** (~0.7 s from 17 studs/s) before you go backwards. That's by design, not this bug.
+
+**Tests** (Studio and /scripts identical; network simulator 55 ms ±10, 0.5% loss):
+- **Net look:** screenshots from the slot and from player height. A clean grid, no flicker.
+- **Pinch:** a puck resting against the outside of the side net, with a stick result shoved 0.3 or 0.6 studs past it. Old code: came out **inside** the net. New: stays outside and stops against the net (speed into it 0). The same through the back: old inside, new stays behind. A push that ends outside the net is the same in both.
+- **Backwards after a turn:** W+D for 1.5 s (sliding sideways at 6.6 studs/s), then S: from 18.1 forward to backwards in 0.80 s, just the brake time. A straight baseline from 17.2 took 0.72 s.
+- **Backward sprint:** reached 16.8 studs/s and used the full stamina bar in 4 s. Then it eased down at 4 studs/s² while still holding S.
+- **Knockdown threshold** (the check run directly): 15 / 19.5 into a still player = no knockdown. 20.5 and 23 = the hit player goes down. Head-on 10.5 + 10.5 = both down; 9 + 9 = neither.
+- No console errors.
+- **Not tested live:** a real stick pinching the puck on the net (the test drives the same code path with the stick's result), and how 20 feels in a game.

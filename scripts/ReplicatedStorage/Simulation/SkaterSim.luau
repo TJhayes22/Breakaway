@@ -8,7 +8,8 @@
 -- your heading over time, and turn radius naturally grows with speed.
 --
 -- Milestone 2 stage 1 (docs/SKATER_CAMERA_PLAN.md) adds:
---   * Sprint (Shift with W): more thrust and a higher top speed, drains stamina.
+--   * Sprint (Shift with W, or with S backwards): more thrust and a higher top speed, drains
+--     stamina.
 --   * Stamina: one bar (attribute "Stamina", 0..1) that refills after a short pause.
 --   * Hard stop (C): strong braking of all horizontal speed, no ramp.
 --   * Carve (Ctrl): faster turning and more edge grip; the camera crouches (attribute "Carving").
@@ -73,7 +74,9 @@ function SkaterSim.step(rec: any, input: any, dt: number)
 	-- Stamina: sprinting drains it; it refills StaminaRegenDelay after the last use.
 	local stamina = (root:GetAttribute("Stamina") :: number?) or 1
 	local idle = (root:GetAttribute("StaminaIdle") :: number?) or C.StaminaRegenDelay
-	local sprinting = input.sprint and grounded and throttle > 0 and vf >= 0 and stamina > 0 and not input.hardStop
+	-- Sprint skating forwards (W) or backwards (S), but not while S is braking a forward glide.
+	local skatingAhead = (throttle > 0 and vf >= 0) or (throttle < 0 and vf <= 0)
+	local sprinting = input.sprint and grounded and skatingAhead and stamina > 0 and not input.hardStop
 	if sprinting then
 		stamina = math.max(0, stamina - dt / C.SprintDuration)
 		idle = 0
@@ -139,7 +142,14 @@ function SkaterSim.step(rec: any, input: any, dt: number)
 		if vf > 0 then
 			vf = math.max(0, vf + C.BrakeDecel * brakeStrength * throttle * dt) -- S while moving forward: slow down
 		else
-			vf -= C.BackwardAccel * math.max(0, 1 + vf / C.BackwardMaxSpeed) * -throttle * dt
+			local backTop = if sprinting then C.BackwardSprintMaxSpeed else C.BackwardMaxSpeed
+			local backAccel = if sprinting then C.BackwardAccel * C.SprintAccelScale else C.BackwardAccel
+			if -vf > backTop then
+				-- Faster than allowed (a backward sprint just ended): ease back down.
+				vf = math.min(-backTop, vf + C.OverSpeedDecel * dt)
+			else
+				vf -= backAccel * math.max(0, 1 + vf / backTop) * -throttle * dt
+			end
 		end
 	else
 		local speed = math.max(0, math.abs(vf) - C.GlideDecel * dt)
@@ -153,7 +163,12 @@ function SkaterSim.step(rec: any, input: any, dt: number)
 	local speedIn = math.sqrt(vf * vf + vr * vr)
 	local newVr = vr * math.exp(-(if carving then C.CarveEdgeGrip else C.EdgeGrip) * dt)
 	local carried = (math.abs(vr) - math.abs(newVr)) * C.CarveEfficiency
-	vf += if vf >= 0 then carried else -carried
+	-- It goes the way the skater is moving; from a standstill, the way they're pushing. (It
+	-- used to go forward whenever forward speed was 0, so after a turn S braked to 0, got
+	-- pushed forward again, and backwards only started once the slide had died out, up to
+	-- ~1 s later; 2026-11-29 playtest.)
+	local backwards = vf < 0 or (vf == 0 and throttle < 0)
+	vf += if backwards then -carried else carried
 	local speedOut = math.sqrt(vf * vf + newVr * newVr)
 	if speedOut > speedIn and speedOut > 0 then
 		local k = speedIn / speedOut

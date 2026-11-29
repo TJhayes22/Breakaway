@@ -30,7 +30,8 @@ Config.Skater = {
 
 	-- Milestone 2 stage 1 (docs/SKATER_CAMERA_PLAN.md, Q20-Q23).
 	SprintMaxSpeed = 28, -- top speed while sprinting (Shift + W). Was 32, then 30 (lowered with MaxSpeed, 2026-11-25)
-	SprintAccelScale = 1.4, -- thrust multiplier while sprinting
+	BackwardSprintMaxSpeed = 17, -- top speed sprinting backwards (Shift + S; 2026-11-29 playtest)
+	SprintAccelScale = 1.4, -- thrust multiplier while sprinting (forwards and backwards)
 	OverSpeedDecel = 4, -- above the current top speed (sprint just ended): ease down this fast (studs/s^2)
 	SprintDuration = 4, -- seconds of sprint from a full stamina bar
 	StaminaRegenDelay = 1, -- refill starts this long after stamina was last used
@@ -271,7 +272,7 @@ Config.Match = {
 -- down (both players on a head-on).
 Config.Checking = {
 	Enabled = true,
-	HitSpeed = 15, -- closing speed (studs/s) for a knockdown (Q63)
+	HitSpeed = 20, -- closing speed (studs/s) for a knockdown (Q63). Was 15: "too low" (2026-11-29 playtest)
 	FullSpeed = 28, -- closing speed for the longest knockdown (a full sprint)
 	BodyRadius = 1.2, -- each body counts as a circle this wide (box is 2.2 x 1.4)
 	-- Head-on: both go down when the slower one moves toward the other at least this share

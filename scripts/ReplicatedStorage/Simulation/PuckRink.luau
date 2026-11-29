@@ -78,7 +78,9 @@ PuckRink.wallDistance = wallDistance
 PuckRink.wallNormal = wallNormal
 PuckRink.RestY = REST_Y
 
-function PuckRink.step(puck: BasePart, dt: number)
+-- sweepFrom: where the puck really was at the start of the step, before stick contact
+-- rewrote its position (Simulation passes it); the goals are swept from there.
+function PuckRink.step(puck: BasePart, dt: number, sweepFrom: Vector3?)
 	if not R.Enabled then
 		return
 	end
@@ -182,7 +184,10 @@ function PuckRink.step(puck: BasePart, dt: number)
 
 	-- ===== Goals (posts, crossbar, net) =====
 	-- The goals sit well away from the boards, so a puck can't touch both in one step.
-	local gPos, gVel, gHit = PuckGoal.sweep(p, Vector3.new(x, yEnd, z), Vector3.new(vx, vyEnd, vz), dt)
+	-- Swept from where the puck really was: when a stick pushed it this step, p is only the
+	-- start that lands on the stick's result, and a blade pressing the puck on the net could
+	-- put both p and the end past the thin net (it came out the other side; 2026-11-29 playtest).
+	local gPos, gVel, gHit = PuckGoal.sweep(sweepFrom or p, Vector3.new(x, yEnd, z), Vector3.new(vx, vyEnd, vz), dt)
 	if gHit then
 		x, z, vx, vz = gPos.X, gPos.Z, gVel.X, gVel.Z
 		yEnd, vyEnd, hold = iceRule(gPos.Y, gVel.Y)
