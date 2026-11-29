@@ -2,8 +2,9 @@
 -- ReplayController (client only): the goal replay (docs/MATCH_PLAN.md §14).
 --
 -- Every frame, after all the look scripts have drawn, it records the pose of what this screen
--- shows: each skater body (Root), each stick look piece (StickLooks) and the puck look
--- (PuckLook). It keeps the last Config.Replay.BufferSeconds in a ring buffer.
+-- shows: each skater body look (SkaterLooks; a goalie's Root box), each stick look piece
+-- (StickLooks) and the puck look (PuckLook). It keeps the last Config.Replay.BufferSeconds in
+-- a ring buffer.
 --
 -- When the match state turns "Goal" it records Config.Replay.AfterGoal seconds more, then
 -- freezes the buffer and makes look-only copies of those parts. While the state is "Replay"
@@ -58,10 +59,19 @@ end
 
 -- Finds parts that appeared since the last scan (new skaters, rebuilt stick looks).
 local function rescan()
+	-- Skater bodies: the drawn bodies (SkaterLooks). Goalies still show their box.
 	for _, model in skaterFolder:GetChildren() do
 		local root = model:FindFirstChild("Root")
-		if root and root:IsA("BasePart") then
+		if root and root:IsA("BasePart") and model:GetAttribute("Goalie") == true then
 			track(root, false)
+		end
+	end
+	local bodies = workspace:FindFirstChild("SkaterLooks")
+	if bodies then
+		for _, d in bodies:GetDescendants() do
+			if d:IsA("BasePart") then
+				track(d, false)
+			end
 		end
 	end
 	local looks = workspace:FindFirstChild("StickLooks")
@@ -199,10 +209,12 @@ local function hideReal()
 	for _, d in skaterFolder:GetDescendants() do
 		hide(d)
 	end
-	local looks = workspace:FindFirstChild("StickLooks")
-	if looks then
-		for _, d in looks:GetDescendants() do
-			hide(d)
+	for _, name in { "StickLooks", "SkaterLooks" } do
+		local looks = workspace:FindFirstChild(name)
+		if looks then
+			for _, d in looks:GetDescendants() do
+				hide(d)
+			end
 		end
 	end
 	local puckLook = workspace:FindFirstChild("PuckLook")

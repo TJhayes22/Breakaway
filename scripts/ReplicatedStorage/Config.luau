@@ -396,6 +396,25 @@ Config.Smoothing = {
 	MaxOwnOffset = 3,
 }
 
+-- How skaters look (docs/SKATER_LOOK_PLAN.md). Look only: StarterPlayerScripts.SkaterLooks
+-- draws a body on every screen from ReplicatedStorage.SkaterParts and hides the physics box.
+Config.Look = {
+	Enabled = true,
+	-- Piece colors by their "Paint" attribute (Team = the skater's team color, from its Root).
+	White = Color3.fromRGB(240, 240, 240),
+	Dark = Color3.fromRGB(30, 30, 35),
+	GlassColor = Color3.fromRGB(200, 215, 225),
+	GlassTransparency = 0.5,
+	MaxSmoothOffset = 3, -- body corrections bigger than this (studs) are drawn as is (teleports)
+	-- A soft round shadow on the ice under each player, so the space under the floating body
+	-- (where lifted pucks still hit the hitbox) reads as part of the player (Q79).
+	ShadowRadius = 1.3,
+	ShadowTransparency = 0.75,
+	-- Name tags over other skaters.
+	NameTagMaxDistance = 90,
+	NameTagHeight = 1.0, -- studs above the helmet's top
+}
+
 Config.Camera = {
 	FieldOfView = 95, -- Roblox FOV is vertical. Was 90; will become a player setting
 	PitchDown = math.rad(25), -- default downward tilt so the blade and puck are visible. Was 18, then 22 ("a little more down", 2026-11-25)

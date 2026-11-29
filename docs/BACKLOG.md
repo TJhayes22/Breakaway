@@ -12,3 +12,7 @@ Ideas and small features agreed for later, not scheduled yet. Each one still nee
 - Settings sliders for FOV and sensitivity, with the lobby/settings UI (SKATER_CAMERA_PLAN.md).
 - Key rebinding menu (PUCK_GAMEPLAY_RESEARCH.md).
 - Rink styling: textures, logos, board colors (RINK_PUCK_PLAN.md).
+
+## Looks
+- **First-person gloves** (added 2026-11-29). Your gloves on the stick in first person, maybe with lettering for style. For now first person shows only the stick (SKATER_LOOK_PLAN.md Q77).
+- **Arms on other players** (added 2026-11-29). For now bodies have no arms and sticks float in front of them.
