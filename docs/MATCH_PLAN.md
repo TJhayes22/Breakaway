@@ -543,3 +543,97 @@ One stage: `ReplayController` (new), `Config.Replay` (new), the `Replay` state i
 - Downtime per goal is now 3 s celebration + 7.5 s replay + 3 s countdown.
 
 **Playtest (2026-11-28):** "really great job, love the camera angle/follow and slomo is perfect!" Accepted as built. The user noted the camera may need adjusting for other rink maps. The camera is placed from `Config.Rink`, so a rink of another size moves it automatically. Only scenery near the -Z glass, closer than `CameraBack` (14 studs), could block it.
+
+## 16. Stage 3 build plan: penalty shootout (proposed 2026-11-28)
+
+The rules were decided in §2.6 (Q37): a tie after 3 periods goes to a shootout, 3 rounds then sudden death, one shooter against the other team's AI goalie, 8 s per attempt, no rebound goals. This section is how to build it.
+
+### 16.1 Flow (server, `MatchServer`)
+
+New match state `Shootout`, entered from `endPeriod` when period 3 ends tied. Each attempt runs through three phases, published as attributes on `Match`:
+1. **Setup, 2 s.** The shooter is placed 3 studs behind the center dot, facing the net they shoot at (Home shoots at the east net, Away at the west, as in regulation). The puck is held on the dot with the existing countdown (`FaceoffFrames`), so it drops at the same simulation step on every machine. HUD: "Shootout: round 2 · HOME · BaconKing2272", then the countdown.
+2. **Attempt, up to 8 s.** It ends on:
+   - **Goal:** the existing goal check.
+   - **Save:** the goalie touched the puck (rule in Q59).
+   - **Miss:** the puck crossed the goal line extended without going in (wide or behind the net).
+   - **Time:** 8 s ran out.
+3. **Result, 1.5 s.** "GOAL!", "SAVE" or "MISS" on the HUD, and a mark in the shootout tally (● goal, ○ no goal per attempt, per team).
+
+**Turns:** Home, Away, Home, ... Each team rotates through its roster in join order; in a 1v1 the same player shoots every time.
+
+**When it ends:**
+- After 3 rounds, or earlier when one team can't catch up (e.g. 2–0 after 2 rounds).
+- Otherwise sudden death: full rounds until one team scores and the other doesn't.
+- Then `End` with the winner. How the result is counted is Q60.
+
+**If a shooter leaves:** the next player on that team shoots. If a team empties, the match is called off, as now.
+
+### 16.2 Parking everyone else (simulation)
+
+- **New puck attribute `Shooter`** (the shooting skater's model name; empty outside an attempt), next to `FaceoffFrames` and `Practice`. That keeps the rule inside the shared simulation, so every machine applies it on the same step and a client predicts it exactly.
+- **While `Shooter` is set, every other skater is frozen:** the same `frozenInput` the faceoff uses, so they can't skate.
+- **Their sticks are left out of puck contact:** a parked stick can't touch the puck even if the puck reaches them.
+- **Where they're parked:** in a row along the +Z side boards around center ice. That's the side opposite the TV camera, so it doesn't block the view. They stand on the ice, but frozen and out of the play. (§2.6 said "off the ice"; we have no floor outside the boards, and this does the same job with far less building.)
+- **The goalie at the other net keeps running** as now. It's harmless.
+
+### 16.3 Goalie touch detection (server)
+
+- **The goalie's stick:** already reported by the simulation, as for credit.
+- **The pads and body:** these are Roblox physics collisions, so the server watches for them: the puck's velocity changes sharply in one step (more than ~4 studs/s) while it is within the goalie's reach.
+- Only the server needs this, because it decides the result. Clients just show it.
+
+### 16.4 What players see
+
+- **The shooter:** normal first-person play.
+- **Everyone else:** see Q58.
+- **HUD:** the tally (one row per team, ● / ○ per attempt), the round, the shooter's name, the attempt timer and the result.
+
+### 16.5 Checks (check 8, made concrete)
+
+1. **Flow:** a tied match goes to the shootout, turns alternate Home/Away, and rosters rotate (tested with 2 per team using bots).
+2. **Ending:** 3-round finishes (3–1, 2–0 after 2 rounds) and sudden death (1–1 after 3 rounds, then one scores and the other misses) produce the right winner.
+3. **Attempt endings:** a scripted goal, save (pad, body, stick), miss (wide, behind the net) and timeout each end the attempt correctly. A rebound shot after a save doesn't count.
+4. **Parking:** parked skaters can't move or touch the puck. Parking costs no extra corrections beyond the one placement teleport (network simulator on).
+5. **The winner is recorded,** and the end screen shows the result with "(SO)".
+
+### 16.6 Questions
+
+- **Q58, what non-shooters see during an attempt:** A) the TV camera from the replay, following the live puck (recommended: everyone sees the attempt well); B) their own first-person view from the bench row.
+- **Q59, goalie touches:** A) once the goalie touches the puck the shooter can't play it again; the attempt ends when it stops, hits the boards or 1.5 s pass, and it only counts if that same deflection goes in (recommended, like real shootouts); B) any goalie touch ends the attempt at once as a save.
+- **Q60, how the shootout counts:** A) NHL-style: the winning team gets one goal added to the final score ("3–2 (SO)"), and shootout goals don't count in player stats (recommended); B) final score stays tied, shown as "2–2, HOME wins (SO)"; shootout goals don't count in player stats.
+- **Q61, replays during the shootout:** A) only the winning goal gets a replay (recommended); B) no replays; C) every shootout goal.
+
+**Answered 2026-11-28:**
+- **Q58:** first person; non-shooters "line up on the ice left and right sides with their team". Built as: each team in a row along its own side boards at center ice (Home along −Z, Away along +Z), facing the ice. The +Z-only row in §16.2 is replaced by this.
+- **Q59:** A (no rebounds).
+- **Q60:** A (NHL style).
+- **Q61:** A (only the winning goal gets a replay).
+
+## 17. Stage 3 results: penalty shootout (built and measured 2026-11-28, playtested the same day)
+
+**Built** (Studio and /scripts identical):
+- `ServerScriptService.Shootout` (new module): turn order, win rule, shooter and row spots, attempt endings (goal, save with no rebounds, miss, far net).
+- `MatchServer`: a tie after the last period → `Shootout` state (Setup → Attempt → Result per attempt). The winning goal gets the normal Goal → Replay, then End. The final score includes the winner's extra goal (Q60). Mid-shootout joiners go to their team's row.
+- `Simulation`: puck attribute `Shooter` parks every other field skater (frozen, stick out of puck contact) on every machine.
+- `Config.Shootout` (new): all timings and distances.
+- `MatchHud`: tally under the scoreboard (● goal, ○ no goal), "Round N  TEAM: name" plus the attempt timer, countdown, GOAL! / SAVE / MISS / TIME, clock shows "SO", end screen "Final 0 - 1 (SO)".
+- `ReplayController`: records during attempts too, and starts fresh at each attempt, so the winning goal's replay shows only that attempt.
+
+**Checks** (1v1 against a bot, network simulator on 55/55 ms ±10, 0.5% loss; periods shortened to one 4 s period to force a 0–0 tie):
+
+| Check | Result |
+|---|---|
+| Win rule (logic) | 15 cases incl. early finishes (2–0 after 2 rounds, 0–2 with 1 shot left) and sudden death. **Pass** |
+| 1. Flow | Shootout started on the 0–0 tie. Turns alternated Home/Away. Rounds 1–4 shown. **Pass** (roster rotation with 2+ per team not run live; the code takes the team's attempt count modulo roster size) |
+| 2. Ending | 1–1 after 3 rounds → sudden death → Home save, Away goal → Away wins: Goal (3 s) → Replay (7.5 s) → End "AWAY WINS, Final 0 - 1 (SO)" → Waiting. **Pass** |
+| 3. Attempt endings | Scripted: save (shot into the goalie's pads) → SAVE 1.5 s after the shot; wide → MISS (0.6 s); nothing → TIME at 8 s; in → GOAL. **Pass** (rebound-after-save and a stick save not run: they need the shooter's or goalie's real stick) |
+| 4. Parking | Your parked skater moved at most 0.005 studs over 130 frames of the bot's attempts. Each skater was in its team's row (0, ±35.5). **Pass** (corrections not counted separately) |
+| 5. Result recorded | Winner Away, `ShootoutWin` true, score 0–1, the tally kept on the end screen and cleared at the next match. **Pass** |
+
+No console errors.
+
+**For the playtest:**
+- Parked players face straight across the ice, so the attempt happens to their left or right. RMB free-look turns the view.
+- Goalie pad/body touches are spotted by the puck's sudden change of path near the goalie. A shot off the post right next to the goalie also counts as a goalie touch (no rebound allowed). The result is the same as in a real shootout.
+
+**Playtest (2026-11-28):** "worked great". The user asked for a little more time per attempt to be more forgiving, so `Config.Shootout.AttemptTime` went from 8 s to 10 s. Everything else is accepted as built.

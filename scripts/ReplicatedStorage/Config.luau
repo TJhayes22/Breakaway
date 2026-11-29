@@ -266,6 +266,31 @@ Config.Match = {
 	JoinSpot = Vector2.new(-30, 0),
 }
 
+-- Penalty shootout for a tie after the last period (docs/MATCH_PLAN.md §2.6, §16; Q37,
+-- Q58-Q61). Run by MatchServer with the rules in ServerScriptService.Shootout.
+Config.Shootout = {
+	Enabled = true,
+	Rounds = 3, -- then sudden death
+	SetupTime = 2, -- countdown before each attempt (s); the puck drops when it ends
+	AttemptTime = 10, -- seconds per attempt (Q37 said 8; 10 after the 2026-11-28 playtest: "more forgiving")
+	ResultTime = 1.5, -- GOAL / SAVE / MISS / TIME on screen before the next attempt
+	ShooterBehind = 3, -- the shooter starts this far behind the center dot
+	-- Everyone else waits in a row along their own side boards, facing the ice (Q58):
+	-- Home along -Z, Away along +Z.
+	RowFromBoards = 3, -- studs in from the side boards' inside face
+	RowSpacing = 5, -- between skaters in a row
+	MissPastLine = 1.5, -- the puck this far past the goal line extended, not in the net: a miss
+	-- Goalie pad/body touches are physics collisions, so the server spots them as a sudden
+	-- change in the puck's horizontal velocity close to the goalie.
+	GoalieReach = 4, -- studs (horizontal) from the goalie's center
+	GoalieTouchSpeedChange = 4, -- studs/s in one simulation step
+	-- No rebounds (Q59): after a goalie touch the shooter can't play the puck again; the attempt
+	-- ends this long after the touch, or once the puck is slower than AfterTouchStopSpeed,
+	-- unless that same deflection goes in.
+	AfterTouchTime = 1.5,
+	AfterTouchStopSpeed = 2,
+}
+
 -- AI goalies (docs/MATCH_PLAN.md §11). Simulation.GoalieSim runs inside the shared simulation
 -- on EVERY machine, so a client predicts its goalies exactly (Q47): everything here must be
 -- the same on server and clients, and there is no randomness (Q51).

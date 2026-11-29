@@ -128,6 +128,9 @@ local pieceOwner: { [StickPuckContact.Piece]: Model } = {}
 --     skate or turn (they hold still; their sticks still move), the puck is held on the dot
 --     and sticks don't touch it. Counted down here, on every machine.
 --   Practice: true or missing outside a match. The R key works only then.
+--   Shooter: during a shootout attempt (docs/MATCH_PLAN.md §16), the model name of the one
+--     skater who plays. Every other field skater is parked: frozen like a faceoff, and its
+--     stick can't touch the puck. Empty or missing otherwise.
 local function frozenInput(input: SkaterInput): SkaterInput
 	return {
 		move = Vector2.zero,
@@ -178,16 +181,20 @@ local function step(dt: number)
 	local faceoffFrames = if puck then (puck:GetAttribute("FaceoffFrames") :: number?) or 0 else 0
 	local frozen = faceoffFrames > 0
 	local practice = puck == nil or puck:GetAttribute("Practice") ~= false
+	local shooter = if puck then puck:GetAttribute("Shooter") else nil
+	local shootout = typeof(shooter) == "string" and shooter ~= ""
 	for _, rec in order do
+		local parked = false
 		if rec.goalie then
 			-- AI goalie: every machine runs the same goalie step from the simulated puck, so
 			-- it's predicted exactly; its stick holds one fixed pose.
 			GoalieSim.step(rec, puck, dt)
 			StickSim.step(rec, GoalieSim.StickInput, dt)
 		else
-			stepSkater(rec, dt, frozen, practice)
+			parked = shootout and rec.model.Name ~= shooter
+			stepSkater(rec, dt, frozen or parked, practice)
 		end
-		if rec.pieces then
+		if rec.pieces and not parked then
 			for _, piece in rec.pieces do
 				table.insert(stickPieces, piece)
 				pieceOwner[piece] = rec.model

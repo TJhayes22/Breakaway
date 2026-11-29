@@ -4,7 +4,7 @@
 -- The server alone decides the score, the clock and the state. Everything clients show comes
 -- from attributes on ReplicatedStorage.Match (a plain replicated object; a client changing
 -- its own copy changes nothing here):
---   State        "Waiting" | "Faceoff" | "Live" | "Goal" | "Replay" | "Intermission" | "End"
+--   State        "Waiting" | "Faceoff" | "Live" | "Goal" | "Replay" | "Intermission" | "Shootout" | "End"
 --   Period       1..Config.Match.Periods (0 while waiting)
 --   HomeScore, AwayScore
 --   ClockLeft    seconds left in the period while the clock is stopped
@@ -14,6 +14,13 @@
 --   Winner       "Home" | "Away" | "Tie" | "" (set at the end)
 --   LastScorer, LastAssist1, LastAssist2   names for the last goal ("" = none)
 --   LastOwnGoal  true when the last goal had no attacking skater to credit
+--   ShootoutWin  true when the match was decided by the shootout (the final score includes
+--                the winner's extra goal, Q60)
+--   Shootout (docs/MATCH_PLAN.md §16), "" / 0 outside it:
+--     SOPhase   "Setup" (countdown) | "Attempt" | "Result"
+--     SOHome, SOAway   marks per attempt: "G" goal, "X" no goal (Shootout module)
+--     SOTeam, SOShooter, SORound   who is shooting (display name) and the team's attempt number
+--     SOResult  "Goal" | "Save" | "Miss" | "Time" (the last attempt's result)
 --
 -- Scorers and assists (docs/MATCH_PLAN.md §9): the simulation reports whose stick last pushed
 -- the puck each step; we keep the skaters who touched it since the faceoff, in order. On a
@@ -25,8 +32,10 @@
 -- "b<bot name>") with attributes Name, Team, Goals, Assists, Left. Cleared at match start.
 --
 -- Flow: Waiting -> Faceoff -> Live -> Goal -> Faceoff -> ... -> (clock 0) Intermission ->
--- Faceoff -> ... -> End -> Waiting. A tie after the last period would go to the penalty
--- shootout (stage 3); until that exists the match ends as a tie.
+-- Faceoff -> ... -> End -> Waiting. A tie after the last period goes to the penalty shootout
+-- (stage 3, docs/MATCH_PLAN.md §16): Shootout (Setup -> Attempt -> Result) per attempt; the
+-- winning goal gets the usual Goal -> Replay before End (Q61). Everyone but the shooter is
+-- parked by the puck's "Shooter" attribute, inside the simulation.
 --
 -- Teams: every skater model in workspace.Skaters (players and bots) gets a "Team" attribute,
 -- the smaller team first, and its body takes the team color. A match needs at least one
@@ -52,6 +61,7 @@ local PuckGoal = require(ReplicatedStorage.Simulation.PuckGoal)
 local PuckSim = require(ReplicatedStorage.Simulation.PuckSim)
 local GoalieSim = require(ReplicatedStorage.Simulation.GoalieSim)
 local SkaterFactory = require(script.Parent.SkaterFactory)
+local Shootout = require(script.Parent.Shootout)
 
 local skaterFolder = workspace:WaitForChild("Skaters")
 local puck = workspace:WaitForChild("Puck") :: BasePart
@@ -261,6 +271,9 @@ local function joinedMidMatch(model: Model, team: string)
 	SkaterFactory.place(model, pos, heading)
 end
 
+-- Set by the shootout section below: during a shootout, a joiner goes to its team's row.
+local shootoutPark: ((model: Model) -> boolean)? = nil
+
 local function assignTeam(model: Model)
 	local root = model:WaitForChild("Root", 10) :: BasePart?
 	if not root or not model.Parent then
@@ -284,7 +297,9 @@ local function assignTeam(model: Model)
 	end
 	root.Color = color
 	if state ~= "Waiting" then
-		joinedMidMatch(model, team :: string)
+		if not (shootoutPark and shootoutPark(model)) then
+			joinedMidMatch(model, team :: string)
+		end
 		if isCredited(model) then
 			statRow(model)
 		end
@@ -427,6 +442,164 @@ local function faceoff()
 	setState("Faceoff", Config.Match.FaceoffCountdown)
 end
 
+---------------------------------------------------------------------------------------------
+-- Penalty shootout (stage 3, docs/MATCH_PLAN.md §16; the rules are in the Shootout module)
+
+local SO = Config.Shootout
+local so = {
+	active = false, -- from the first attempt until the end screen
+	home = "", -- marks per attempt (Shootout module)
+	away = "",
+	team = "", -- shooting now
+	shooter = nil :: Model?,
+	phase = "", -- "Setup" | "Attempt" | "Result"
+	attempt = nil :: Shootout.Attempt?,
+	winner = nil :: string?,
+}
+local pendingShot: Shootout.Result? = nil -- set by the simulation hook during an attempt
+
+local function publishShootout()
+	match:SetAttribute("SOPhase", so.phase)
+	match:SetAttribute("SOHome", so.home)
+	match:SetAttribute("SOAway", so.away)
+	match:SetAttribute("SOTeam", so.team)
+	match:SetAttribute("SOShooter", if so.shooter then displayName(so.shooter) else "")
+	local taken = #(if so.team == "Home" then so.home else so.away)
+	match:SetAttribute("SORound", if so.phase == "Result" then taken else taken + 1)
+end
+
+-- Ends the shootout's parking and turn state. With `keepMarks` the tally stays on the end
+-- screen.
+local function clearShootout(keepMarks: boolean?)
+	so.active = false
+	so.team, so.phase = "", ""
+	so.shooter, so.attempt = nil, nil
+	pendingShot = nil
+	if not keepMarks then
+		so.home, so.away, so.winner = "", "", nil
+		match:SetAttribute("SOResult", "")
+	end
+	puck:SetAttribute("Shooter", "")
+	publishShootout()
+end
+
+local function roster(team: string): { Model }
+	local list = {}
+	for _, m in skaters() do
+		if m:GetAttribute("Team") == team then
+			table.insert(list, m)
+		end
+	end
+	return list
+end
+
+-- Everyone but the shooter to their team's row along its side boards (Q58).
+local function parkRows()
+	for _, team in GOALIE_TEAMS do
+		local waiting = {}
+		for _, m in roster(team) do
+			if m ~= so.shooter then
+				table.insert(waiting, m)
+			end
+		end
+		for i, m in waiting do
+			local pos, heading = Shootout.rowSpot(team, i, #waiting)
+			SkaterFactory.place(m, pos, heading)
+		end
+	end
+end
+
+shootoutPark = function(_model: Model): boolean
+	if so.active then
+		parkRows()
+		return true
+	end
+	return false
+end
+
+-- Next attempt: the shooter behind the dot, everyone else in their rows, the goalies in their
+-- creases, and the puck held on the dot for the countdown (FaceoffFrames, as a faceoff).
+local function startAttempt()
+	local team = Shootout.nextTeam(so.home, so.away)
+	local list = roster(team)
+	if #list == 0 then
+		return -- the team emptied: Heartbeat calls the match off
+	end
+	-- Each team rotates through its roster (in a 1v1 the same player shoots every time).
+	local taken = #(if team == "Home" then so.home else so.away)
+	local shooter = list[taken % #list + 1]
+	so.team, so.shooter, so.attempt, so.phase = team, shooter, nil, "Setup"
+	pendingShot = nil
+	puck:SetAttribute("Shooter", shooter.Name)
+	local pos, heading = Shootout.shooterSpot(team)
+	SkaterFactory.place(shooter, pos, heading)
+	local root = shooter:FindFirstChild("Root") :: BasePart
+	root:SetAttribute("Stamina", 1)
+	root:SetAttribute("StaminaIdle", Config.Skater.StaminaRegenDelay)
+	parkRows()
+	for _, g in goalies() do
+		placeGoalie(g)
+	end
+	PuckSim.place(puck, Config.Puck.StartPosition)
+	table.clear(touches)
+	puck:SetAttribute("FaceoffFrames", math.round(SO.SetupTime * 60))
+	publishShootout()
+	setState("Shootout", SO.SetupTime)
+end
+
+local function startShootout()
+	clearShootout()
+	so.active = true
+	startAttempt()
+end
+
+-- The attempt is over: mark it, then the result screen, or the winning goal's celebration.
+local function endAttempt(result: Shootout.Result)
+	pendingShot = nil
+	so.attempt = nil
+	local mark = if result == "Goal" then "G" else "X"
+	if so.team == "Home" then
+		so.home ..= mark
+	else
+		so.away ..= mark
+	end
+	match:SetAttribute("SOResult", result)
+	so.winner = Shootout.winner(so.home, so.away)
+	if so.winner then
+		score[so.winner :: string] += 1 -- NHL style (Q60): the final score includes the win
+		match:SetAttribute("ShootoutWin", true)
+	end
+	so.phase = "Result"
+	publishShootout()
+	if so.winner and result == "Goal" then
+		-- The winning goal: the usual celebration and replay (Q61), then the end screen.
+		-- Shootout goals don't count in player stats (Q60).
+		match:SetAttribute("LastGoal", so.team)
+		match:SetAttribute("LastScorer", if so.shooter then displayName(so.shooter) else "")
+		match:SetAttribute("LastAssist1", "")
+		match:SetAttribute("LastAssist2", "")
+		match:SetAttribute("LastOwnGoal", false)
+		setState("Goal", Config.Match.GoalCelebration)
+	else
+		setState("Shootout", SO.ResultTime)
+	end
+end
+
+local function finishShootout()
+	match:SetAttribute("Winner", so.winner or "Tie")
+	clearShootout(true) -- everyone free again; the tally stays on the end screen
+	setState("End", Config.Match.EndScreenTime)
+end
+
+-- After a goal's celebration and replay: the next faceoff, or the end of a shootout.
+local function afterGoal()
+	if so.active then
+		finishShootout()
+	else
+		faceoff()
+	end
+end
+
 local function startMatch()
 	score.Home, score.Away = 0, 0
 	period = 1
@@ -438,6 +611,8 @@ local function startMatch()
 	match:SetAttribute("LastAssist1", "")
 	match:SetAttribute("LastAssist2", "")
 	match:SetAttribute("LastOwnGoal", false)
+	match:SetAttribute("ShootoutWin", false)
+	clearShootout()
 	resetStats()
 	puck:SetAttribute("Practice", false)
 	faceoff()
@@ -449,6 +624,7 @@ local function backToWaiting()
 	clockEndsAt = 0
 	puck:SetAttribute("FaceoffFrames", 0)
 	puck:SetAttribute("Practice", true)
+	clearShootout()
 	setState("Waiting")
 end
 
@@ -459,7 +635,10 @@ local function endPeriod()
 		setState("Intermission", Config.Match.IntermissionTime)
 		return
 	end
-	-- Stage 3 adds the penalty shootout for a tie; until then a tie stands.
+	if score.Home == score.Away and Config.Shootout.Enabled then
+		startShootout()
+		return
+	end
 	local winner = if score.Home > score.Away then "Home" elseif score.Away > score.Home then "Away" else "Tie"
 	match:SetAttribute("Winner", winner)
 	setState("End", Config.Match.EndScreenTime)
@@ -489,6 +668,10 @@ Simulation.SetServerStepHook(function(p: BasePart?, toucher: Model?)
 		if goal then
 			pendingGoal = if goal == 1 then "Home" else "Away"
 		end
+	end
+	-- Shootout attempt (its own goal, save and miss rules).
+	if state == "Shootout" and so.phase == "Attempt" and so.attempt and p and not pendingShot then
+		pendingShot = Shootout.step(so.attempt :: Shootout.Attempt, p, toucher)
 	end
 end)
 
@@ -535,12 +718,41 @@ RunService.Heartbeat:Connect(function()
 			if Config.Replay.Enabled then
 				setState("Replay", Config.Replay.Duration)
 			else
-				faceoff()
+				afterGoal()
 			end
 		end
 	elseif state == "Replay" then
 		if now() >= stateEndsAt then
-			faceoff()
+			afterGoal()
+		end
+	elseif state == "Shootout" then
+		if so.phase ~= "Result" and not (so.shooter and so.shooter.Parent) then
+			startAttempt() -- the shooter left: the next one on that team takes this attempt
+		elseif so.phase == "Setup" then
+			-- The attempt starts when the simulation drops the puck.
+			if ((puck:GetAttribute("FaceoffFrames") :: number?) or 0) <= 0 then
+				so.phase = "Attempt"
+				local defending = if so.team == "Home" then "Away" else "Home"
+				local goalie = skaterFolder:FindFirstChild("Goalie_" .. defending) :: Model?
+				so.attempt = Shootout.newAttempt(so.team, so.shooter :: Model, goalie)
+				pendingShot = nil
+				publishShootout()
+				setState("Shootout", SO.AttemptTime)
+			end
+		elseif so.phase == "Attempt" then
+			if pendingShot then
+				endAttempt(pendingShot :: Shootout.Result)
+			elseif now() >= stateEndsAt then
+				endAttempt("Time")
+			end
+		elseif so.phase == "Result" then
+			if now() >= stateEndsAt then
+				if so.winner then
+					finishShootout()
+				else
+					startAttempt()
+				end
+			end
 		end
 	elseif state == "Intermission" then
 		if now() >= stateEndsAt then

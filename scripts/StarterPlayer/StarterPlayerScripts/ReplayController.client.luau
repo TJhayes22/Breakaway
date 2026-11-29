@@ -311,6 +311,16 @@ RunService:BindToRenderStep("ReplayController", Enum.RenderPriority.Last.Value +
 	if phase == "record" then
 		if state == "Faceoff" or state == "Live" then
 			record(t)
+		elseif state == "Shootout" then
+			-- Each attempt starts a fresh recording, so the winning goal's replay (Q61) shows
+			-- only that attempt.
+			if match:GetAttribute("SOPhase") == "Setup" then
+				if last >= first then
+					clearBuffer()
+				end
+			else
+				record(t)
+			end
 		elseif state == "Goal" then
 			record(t)
 			goalSeen = t

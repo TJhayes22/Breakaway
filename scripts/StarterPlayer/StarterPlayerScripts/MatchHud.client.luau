@@ -5,6 +5,8 @@
 --   * Center banner: waiting message, faceoff countdown, GOAL! (with scorer and assists),
 --     intermission, final score.
 --   * Bottom: "REPLAY" tag with the scorer during the goal replay (docs/MATCH_PLAN.md §14).
+--   * Shootout (docs/MATCH_PLAN.md §16): a tally under the scoreboard (● goal, ○ no goal per
+--     attempt), the round and shooter, the attempt timer, and GOAL! / SAVE / MISS / TIME.
 --   * Stats board (docs/MATCH_PLAN.md §9): each skater's goals, assists and points this match,
 --     from ReplicatedStorage.Match.Stats. Shown while held during a match: Tab on keyboard,
 --     the View/Back button (ButtonSelect) on a gamepad; on touch screens a "Stats" button
@@ -82,6 +84,22 @@ local subBanner = label("SubBanner", gui, UDim2.new(1, 0, 0, 30), UDim2.new(0, 0
 local assistBanner = label("AssistBanner", gui, UDim2.new(1, 0, 0, 24), UDim2.new(0, 0, 0.3, 88), 18)
 local replayTag = label("ReplayTag", gui, UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 0.84, 0), 22)
 local replayAssists = label("ReplayAssists", gui, UDim2.new(1, 0, 0, 22), UDim2.new(0, 0, 0.84, 30), 16)
+local soTally = label("ShootoutTally", gui, UDim2.fromOffset(440, 26), UDim2.new(0.5, -220, 0, 76), 20)
+local soInfo = label("ShootoutInfo", gui, UDim2.fromOffset(440, 20), UDim2.new(0.5, -220, 0, 102), 15)
+
+-- Shootout marks ("G" goal, "X" no goal per attempt) as dots.
+local function dots(marks: string): string
+	if marks == "" then
+		return "-"
+	end
+	local out = {}
+	for i = 1, #marks do
+		out[i] = if marks:sub(i, i) == "G" then "●" else "○"
+	end
+	return table.concat(out, " ")
+end
+
+local RESULT_TEXT = { Goal = "GOAL!", Save = "SAVE", Miss = "MISS", Time = "TIME" }
 
 ---------------------------------------------------------------------------------------------
 -- Stats board: two team panels side by side, rebuilt a few times a second while open.
@@ -258,7 +276,12 @@ RunService.RenderStepped:Connect(function()
 
 	homeText.Text = "HOME  " .. home
 	awayText.Text = away .. "  AWAY"
-	clockText.Text = if state == "Waiting" then "--" else string.format("P%d  %s", period, clock(left))
+	local soPhase = attr("SOPhase") or ""
+	local soHome, soAway = attr("SOHome") or "", attr("SOAway") or ""
+	local inShootout = soPhase ~= "" or soHome ~= "" or soAway ~= ""
+	clockText.Text = if state == "Waiting" then "--"
+		elseif inShootout then "SO"
+		else string.format("P%d  %s", period, clock(left))
 
 	local team = myTeam()
 	teamText.Text = if team then "You: " .. string.upper(team) else ""
@@ -279,6 +302,7 @@ RunService.RenderStepped:Connect(function()
 
 	local big, small, assists, color = "", "", "", Color3.new(1, 1, 1)
 	local tag, tagAssists = "", ""
+	local info = ""
 	if state == "Waiting" then
 		small = "Waiting for players: a match starts with one skater on each team"
 	elseif state == "Faceoff" then
@@ -309,10 +333,28 @@ RunService.RenderStepped:Connect(function()
 	elseif state == "Intermission" then
 		big = "End of period " .. period
 		small = string.format("Period %d starts in %d", period + 1, math.ceil(stateLeft - 1e-3))
+	elseif state == "Shootout" then
+		local soTeam = attr("SOTeam") or ""
+		local shooter = string.upper(soTeam) .. ":  " .. (attr("SOShooter") or "")
+		local teamColor = if soTeam == "Away" then AWAY else Color3.fromRGB(120, 170, 255)
+		info = string.format("Round %d   %s", attr("SORound") or 1, shooter)
+		if soPhase == "Setup" then
+			big = tostring(math.max(1, math.ceil(stateLeft - 1e-3)))
+			small = shooter
+			color = teamColor
+		elseif soPhase == "Attempt" then
+			-- The center stays clear for the shooter; the timer goes on the info line.
+			info ..= string.format("   %d", math.ceil(stateLeft - 1e-3))
+		elseif soPhase == "Result" then
+			local result = attr("SOResult") or ""
+			big = RESULT_TEXT[result] or ""
+			small = shooter
+			color = if result == "Goal" then teamColor else Color3.new(1, 1, 1)
+		end
 	elseif state == "End" then
 		local winner = attr("Winner") or ""
 		big = if winner == "Tie" then "TIE" else string.upper(winner) .. " WINS"
-		small = string.format("Final  %d - %d", home, away)
+		small = string.format("Final  %d - %d", home, away) .. (if attr("ShootoutWin") then " (SO)" else "")
 		color = if winner == "Away" then AWAY elseif winner == "Home" then Color3.fromRGB(120, 170, 255) else color
 	end
 	if showBoard then
@@ -322,6 +364,8 @@ RunService.RenderStepped:Connect(function()
 	replayTag.Text = if showBoard then "" else tag
 	replayTag.TextColor3 = color
 	replayAssists.Text = if showBoard then "" else tagAssists
+	soTally.Text = if inShootout and not showBoard then "HOME  " .. dots(soHome) .. "      " .. dots(soAway) .. "  AWAY" else ""
+	soInfo.Text = if showBoard then "" else info
 	banner.TextColor3 = color
 	subBanner.Text = small
 	assistBanner.Text = assists
