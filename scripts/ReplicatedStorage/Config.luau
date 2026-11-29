@@ -306,7 +306,10 @@ Config.Shootout = {
 	SetupTime = 2, -- countdown before each attempt (s); the puck drops when it ends
 	AttemptTime = 10, -- seconds per attempt (Q37 said 8; 10 after the 2026-11-28 playtest: "more forgiving")
 	ResultTime = 1.5, -- GOAL / SAVE / MISS / TIME on screen before the next attempt
-	ShooterBehind = 3, -- the shooter starts this far behind the center dot
+	-- The shooter starts this far behind the center dot. Was 3: the blade (4.9 out at the
+	-- starting aim) began past the puck, so it sat between skates and blade; at 8 the blade
+	-- starts ~3 studs behind it (2026-11-29 playtest).
+	ShooterBehind = 8,
 	-- Everyone else waits in a row along their own side boards, facing the ice (Q58):
 	-- Home along -Z, Away along +Z.
 	RowFromBoards = 3, -- studs in from the side boards' inside face

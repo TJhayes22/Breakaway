@@ -977,3 +977,5 @@ S while moving forward still **brakes first** (~0.7 s from 17 studs/s) before yo
 - **Knockdown threshold** (the check run directly): 15 / 19.5 into a still player = no knockdown. 20.5 and 23 = the hit player goes down. Head-on 10.5 + 10.5 = both down; 9 + 9 = neither.
 - No console errors.
 - **Not tested live:** a real stick pinching the puck on the net (the test drives the same code path with the stick's result), and how 20 feels in a game.
+
+**Shootout start (added the same day, before your retest):** the shooter started 3 studs behind the center dot. At the starting aim the blade is 4.9 studs out, so it began about 2 studs *past* the puck, with the puck sitting between skates and blade. `Config.Shootout.ShooterBehind` 3 → **8**: the blade now starts 3.1 studs behind the puck (measured for both teams), and even full reach (6.5) can't touch the puck until you move. No console errors.
