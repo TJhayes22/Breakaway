@@ -61,40 +61,68 @@ Config.Stick = {
 	-- the whole stick more to the left like the right forehand side").
 	ArcLeft = math.rad(58),
 	ArcRight = math.rad(58),
-	ReachMin = 2.3, -- blade distance from body center. Was 2.6; pulled back ~1 stud closer with MinBladeForward (2026-11-09 playtest)
-	ReachMax = 6.5,
-	-- The blade is never closer than this in FRONT of the body. A fixed gameplay rule,
-	-- deliberately NOT derived from the camera: FOV will be a player setting and must never
-	-- change how the stick plays. Was 3.3, which kept the whole blade on screen for vertical
-	-- FOV >= ~88; at 2.3 (2026-11-09 playtest: "come back ~1 stud") the fully pulled-back
-	-- blade sits at the bottom edge of the view, partly off screen, like Puck.
-	MinBladeForward = 2.3,
-	LiftStart = 0.8, -- aim.Y beyond this lifts the stick instead of extending reach
+	-- Reach: a fixed-length stick that reaches by moving the hands (STICK_DESIGN.md §13).
+	-- Studs; skater frame = X right, Y up from the body center, -Z forward, for a right
+	-- shot (mirrored for a left shot). aim.Y is the mouse's forward/back position, 0..1.
+	Reach = {
+		Min = 2.3, -- MIN_REACH: blade distance from body center, fully pulled in. Was 2.6 (2026-11-09 playtest)
+		Max = 6.5, -- MAX_REACH: blade distance at full reach, where the lift takes over
+		-- The blade is never closer than this in FRONT of the body. A fixed gameplay rule,
+		-- deliberately NOT derived from the camera: FOV will be a player setting and must
+		-- never change how the stick plays (2026-11-09 playtest: "come back ~1 stud").
+		MinBladeForward = 2.3,
+		LiftStart = 0.8, -- aim.Y where the reach ends and the lift begins (same mouse travel as before §13)
+		LiftBlend = 0.4, -- LIFT_BLEND_DISTANCE: the last this-many studs of reach slow down while the lift fades in (0 = hard corner)
+		StickLength = 5.2, -- heel to butt, fixed. Never stretches or telescopes
+		Shoulder = Vector3.new(-0.8, 1.6, -0.2), -- top hand's shoulder: the hands stay within ArmLength of it
+		-- Longest reach of the hands from the shoulder. A backstop only (§13.8): the rigid stick
+		-- with its top swinging to the heel side puts the hands up to ~5.2 from the top hand's
+		-- shoulder close in (backhand), and holding them to a shorter arm made the stick whip
+		-- around. At 3.2 it bound at full forehand reach (hands 3.24 out). Revisit with arms.
+		ArmLength = 5.3,
+		-- Close to the body (§13.8, like the Puck recording of 2026-12-20): the stick stays one
+		-- rigid piece and its top leans out toward the blade's heel side (left on the forehand,
+		-- right on the backhand of a right shot), so it doesn't stand up in front of the view.
+		CloseLean = 2.5, -- how far out to the heel side the top of the stick aims when fully pulled in
+		CloseBack = 0.8, -- how far back toward the body it aims when fully pulled in
+		CloseFull = 0.15, -- reach fraction (0 = Min .. 1 = Max) at or below which the lean is full
+		CloseStart = 0.6, -- reach fraction at or above which there is no lean
+		-- The shaft never leans out past the heel toward the toe (it would cross over the
+		-- blade); it stays at least this fraction of its length behind the heel.
+		NoCrossover = 0.1,
+	},
 	-- Lift swings the blade up around the hands like a baseball bat, toe first (M0 playtest;
 	-- was a straight 3-stud raise). The shaft follows (STICK_DESIGN.md §4.4).
-	LiftPitchMax = math.rad(55),
+	-- Was 55; 45 with LiftHandsOffset matches the raised stick in Puck (§13.9).
+	LiftPitchMax = math.rad(45),
+	-- Raising also carries the hands (top of the stick) up and back toward the top hand's
+	-- shoulder, like Puck (STICK_DESIGN.md §13.9): at full lift they sit this far from the
+	-- rest hands (skater frame for a right shot: X right, so negative = toward the top hand's
+	-- side; Y up; -Z forward. Mirrored for a left shot).
+	LiftHandsOffset = Vector3.new(-0.4, 1.0, -0.3),
 	-- Blade yaw (face direction) tunables live at the top of Simulation.StickSim (BLADE_YAW).
 
 	BladeSize = Vector3.new(1.1, 0.3, 0.12), -- (length, height, thickness)
 	-- Blade and shaft are separate physics parts (STICK_DESIGN.md option B2).
 	Density = 17, -- blade alone ~7x puck mass, so the puck can't knock it around (was 6 with the shaft welded on)
 	ShaftDensity = 6,
-	-- Telescoping shaft (STICK_DESIGN.md §10.4): the lower shaft starts at the heel, the
-	-- handle ends ButtOverhang past the hands; they overlap more as the blade comes in.
-	-- GripLength <= shortest heel-to-hands + ButtOverhang (handle never passes the heel);
-	-- ShaftLength + GripLength >= longest heel-to-hands + ButtOverhang (no gap).
+	-- Shaft pieces (STICK_DESIGN.md §13): both lie on one line from the heel, at fixed spots.
+	-- The lower shaft runs from the heel; the handle ends at the butt, Reach.StickLength from
+	-- the heel. Needs ShaftLength <= StickLength, GripLength <= StickLength and
+	-- ShaftLength + GripLength >= StickLength (no gap).
 	ShaftLength = 4.4,
 	ShaftThickness = 0.12,
 	GripLength = 3.5,
 	GripThickness = 0.15, -- a bit thicker than the shaft, like taped grip; hides the overlap
-	ButtOverhang = 0.4, -- handle's butt end past the hands
+	ButtOverhang = 0.4, -- the butt end past the top hand (the hands sit StickLength - this up the shaft)
 	-- 0..1: how far the toe turns toward the hands line when extended (STICK_DESIGN.md
 	-- §10.3). 1 = the shaft always reaches the hands; 0 = the original yaw model.
 	HandsLineBlend = 1,
-	LieAngle = math.rad(40), -- fallback shaft angle only, if the hands were ever ahead of the heel
-	-- Hands (STICK_DESIGN.md §4.1): base point relative to the body center (X right, Y up,
-	-- -Z forward) for a right shot, mirrored for a left shot. They drift sideways opposite
-	-- the blade by HandSwing x the blade's sideways offset (studs), capped at HandSwingMax.
+	LieAngle = math.rad(40), -- fallback shaft angle only, if the shaft's direction ever can't be found
+	-- Hands at rest (STICK_DESIGN.md §4.1): the point the stick aims at, relative to the body
+	-- center (X right, Y up, -Z forward) for a right shot, mirrored for a left shot. It drifts
+	-- sideways opposite the blade by HandSwing x the blade's sideways offset (studs), capped
+	-- at HandSwingMax. The hands themselves sit up the fixed-length stick toward it (§13).
 	HandAnchor = Vector3.new(-0.6, 0.5, -1.1),
 	HandSwing = 0.15,
 	HandSwingMax = 1.0,

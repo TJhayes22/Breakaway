@@ -39,8 +39,8 @@ local function buildStick(model: Model, rootCFrame: CFrame)
 	blade.Parent = stick
 
 	-- Shaft: two physics parts (lower shaft + handle), NOT welded (docs/STICK_DESIGN.md
-	-- option B2, §10.4). StickSim places them every step on the line from the blade's heel
-	-- toward the hands; they telescope (overlap more as the blade comes in). They hit pucks
+	-- option B2, §13). StickSim places them every step at fixed spots on the line from the
+	-- blade's heel toward the hands, so the stick has one length (Reach.StickLength). They hit pucks
 	-- and other sticks only: never skaters, and never ice/boards (a shaft that hit the ice
 	-- wedged the whole stick in the Milestone 0 spike).
 	local hands = StickSim.handAnchor(rootCFrame.Position, 0, Vector2.new(0, 0.5))

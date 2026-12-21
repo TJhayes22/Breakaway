@@ -7,11 +7,16 @@
 -- power comes from how fast the blade is actually moving at contact. Contact with the puck
 -- is computed by StickPuckContact from the motion published here (STICK_DESIGN.md §11).
 --
--- Aim mapping:
+-- Aim mapping (Config.Stick.Reach, STICK_DESIGN.md §13):
 --   aim.X in [-1, 1] -> angle around the skater (left arc .. right arc)
---   aim.Y in [0, LiftStart] -> reach (ReachMin .. ReachMax)
---   aim.Y above LiftStart -> the blade swings up around the hands (handAnchor), toe first,
---                            like raising a baseball bat (up to LiftPitchMax)
+--   aim.Y in [0, LiftStart] -> reach (Reach.Min .. Reach.Max)
+--   aim.Y above LiftStart -> the blade swings up around the hands, toe first, like raising
+--                            a baseball bat (up to LiftPitchMax)
+--   Around LiftStart the two blend over Reach.LiftBlend studs: the reach slows to a stop
+--   while the lift fades in, with no corner.
+-- The stick has one fixed length (Reach.StickLength). It reaches by moving the hands: they
+-- sit up the stick from the heel toward a target point (the rest hands, leaned out to the
+-- side when pulled in), within an arm's length of the shoulder (§13).
 -- Blade yaw (see computeBladeYaw and BLADE_YAW below), modeled on Puck reference video:
 --   the toe always points AWAY from the middle, so the shaft runs back toward the body.
 --   Stick on the right: toe right, the face on that side faces forward (forehand for a
@@ -22,8 +27,9 @@
 -- right shot, +Z for a left shot. The heel (-X end) is the end nearest the middle.
 --
 -- The shaft is two physics parts (lower shaft + handle), not welded (docs/STICK_DESIGN.md
--- option B2 and §10). Each step they are placed on one line from the blade's heel toward
--- the hands, in the blade's own plane, so blade and shaft always read as one stick. When
+-- option B2 and §10). Each step they are placed at fixed spots on one line from the blade's
+-- heel toward the hands, always in the blade's own plane, so blade and shaft are one rigid
+-- stick of one length. When
 -- extended, the toe follows the hands line (HandsLineBlend) so that line reaches the
 -- hands. All pieces hit the puck (through StickPuckContact), never skaters.
 
@@ -31,6 +37,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
 
 local C = Config.Stick
+local R = C.Reach
 local BODY_HALF_HEIGHT = Config.Skater.BodySize.Y / 2
 
 -- ===== Blade yaw tuning =====================================================
@@ -67,13 +74,43 @@ export type TiltPose = {
 	lie: number, -- the shaft's angle to the ice after the drop (readout only)
 }
 
+local function smoothstep(t: number): number
+	t = math.clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- Reach (0 = Reach.Min .. 1 = Reach.Max) and lift (0 .. 1) for aim.Y (STICK_DESIGN.md §13).
+-- Without the blend, reach is a straight ramp to LiftStart and the lift a straight ramp
+-- after it: a hard corner. With it, over aim.Y = LiftStart +- b both ramps are rounded off
+-- with matching slopes (the reach eases to a stop, the lift eases in), so the blade never
+-- stops dead. Outside that window both are exactly as before, and aim.Y = 1 is still full lift.
+local function reachLift(u: number): (number, number)
+	local start = R.LiftStart
+	local k = 1 / start -- reach per unit of aim.Y
+	local m = 1 / (1 - start) -- lift per unit of aim.Y
+	-- Half the window, in aim.Y: LiftBlend studs of reach at the reach ramp's slope.
+	local b = math.clamp(R.LiftBlend / (R.Max - R.Min) * start, 0, math.min(start, 1 - start))
+	if b < 1e-6 then
+		return math.min(u * k, 1), math.max((u - start) * m, 0)
+	end
+	local u0 = start - b
+	if u <= u0 then
+		return u * k, 0
+	elseif u >= start + b then
+		return 1, (u - start) * m
+	end
+	local s = u - u0
+	return k * (u0 + s - s * s / (4 * b)), m * s * s / (4 * b)
+end
+StickSim.reachLift = reachLift
+
 -- Blade target position in the skater's frame (X right, -Z forward), before lift: arc
 -- angle from aim.X, reach from aim.Y, never closer than MinBladeForward in front.
 local function bladeLocalXZ(aim: Vector2): (number, number)
 	local theta = if aim.X < 0 then aim.X * C.ArcLeft else aim.X * C.ArcRight
-	local reachT = math.min(aim.Y / C.LiftStart, 1)
-	local reach = C.ReachMin + (C.ReachMax - C.ReachMin) * reachT
-	return math.sin(theta) * reach, math.min(-math.cos(theta) * reach, -C.MinBladeForward)
+	local reachT = reachLift(aim.Y)
+	local reach = R.Min + (R.Max - R.Min) * reachT
+	return math.sin(theta) * reach, math.min(-math.cos(theta) * reach, -R.MinBladeForward)
 end
 
 -- Where the hands hold the stick, in the skater's frame (X right, -Z forward): HandAnchor
@@ -87,62 +124,136 @@ local function handsLocalXZ(aim: Vector2): (number, number)
 	return baseX + swing, h.Z
 end
 
--- The hands point in world space.
-function StickSim.handAnchor(rootPosition: Vector3, heading: number, aim: Vector2): Vector3
-	local hx, hz = handsLocalXZ(aim)
-	return rootPosition + CFrame.Angles(0, heading, 0):VectorToWorldSpace(Vector3.new(hx, C.HandAnchor.Y, hz))
+-- 1 = right shot, -1 = left shot: multiplies the skater-frame X of the hands and shoulder.
+local SIDE = if C.Handedness == "Left" then -1 else 1
+
+-- How close in the blade is: 1 at or below Reach.CloseFull, 0 at or above CloseStart.
+local function closeness(reachT: number): number
+	return 1 - smoothstep((reachT - R.CloseFull) / (R.CloseStart - R.CloseFull))
 end
 
--- Shaft poses for a blade pose (STICK_DESIGN.md §10.4: telescoping shaft). Both pieces lie
--- on one line that starts at the heel and stays in the vertical plane through the blade's
--- long axis (so it follows the blade's direction and lift; the scroll tilt only rolls the
--- pieces around that line); within that plane it points as close to the hands as it can. The lower shaft starts at the heel; the handle (grip) ends ButtOverhang
--- past the hands. They overlap more the closer the blade is to the hands.
--- Returns the two center CFrames, LookVector running from the heel toward the butt.
---
--- Scroll tilt (STICK_DESIGN.md §12): the tilt rolls the whole stick around the shaft, which
--- swings the blade sideways off the shaft's line by tilt.swing and lowers the shaft. So the
--- shaft's plane is the blade's direction with that swing taken back out, and the hands
--- point it aims at drops by tilt.drop of its height above the heel. No tilt = no change.
-function StickSim.shaftTargets(bladeCF: CFrame, hands: Vector3, tilt: TiltPose?): (CFrame, CFrame)
-	local heel = bladeCF:PointToWorldSpace(HEEL_LOCAL)
+-- The point the stick aims at, in the skater's frame (Y from the body center), before the
+-- scroll tilt's drop: the rest hands, leaned out toward the blade's HEEL side and back
+-- toward the body when pulled in (§13.8, from the Puck recording of 2026-12-20): left on
+-- the forehand of a right shot, right on its backhand, swinging across smoothly as the
+-- blade flips through the middle. Also returns the closeness. Pure function of the aim.
+local function handsTargetLocal(aim: Vector2): (Vector3, number)
+	local hx, hz = handsLocalXZ(aim)
+	local close = closeness((reachLift(aim.Y)))
+	-- flip: +1 = toe to the right, -1 = toe to the left (smooth through the middle). The heel
+	-- side is the opposite of the toe, for either handedness.
+	local flip = StickSim.computeBladeYaw(aim).flip
+	return Vector3.new(hx - flip * R.CloseLean * close, C.HandAnchor.Y, hz + R.CloseBack * close), close
+end
+
+-- Direction of the shaft from the heel toward `toward` (§10.4, §12, §13), and the normal of
+-- the blade's upright plane. The line stays in the upright plane through the blade's long
+-- axis (with the scroll tilt's swing taken back out, §12), so blade and shaft are one rigid
+-- stick. `free` = 1 skips that (aim straight at `toward`): only used once the blade is
+-- lifted, where `toward` is the hands it pivots around. It never leans out past the heel
+-- toward the toe (it would cross over the blade).
+local function shaftDirection(bladeCF: CFrame, heel: Vector3, toward: Vector3, swing: number, free: number): (Vector3, Vector3)
 	local xAxis = bladeCF.XVector
-	if tilt and tilt.swing ~= 0 then
-		xAxis = CFrame.Angles(0, tilt.swing, 0):VectorToWorldSpace(xAxis)
-	end
-	if tilt and tilt.drop ~= 0 then
-		hands -= Vector3.new(0, tilt.drop * (hands.Y - heel.Y), 0)
+	if swing ~= 0 then
+		xAxis = CFrame.Angles(0, swing, 0):VectorToWorldSpace(xAxis)
 	end
 	local flat = xAxis:Cross(Vector3.yAxis)
 	local normal = if flat.Magnitude > 1e-3 then flat.Unit else bladeCF.ZVector
-	local v = hands - heel
-	v -= normal * v:Dot(normal)
-	local dir: Vector3
-	if v:Dot(-xAxis) > 0.1 * v.Magnitude then
-		dir = v.Unit
-	else
-		-- Hands ahead of the heel (shouldn't happen in play): fall back to the default lie.
-		dir = (-xAxis * math.cos(C.LieAngle) + bladeCF.YVector * math.sin(C.LieAngle)).Unit
+	local v = toward - heel
+	v -= normal * (v:Dot(normal) * (1 - free))
+	local xh = Vector3.new(xAxis.X, 0, xAxis.Z)
+	if xh.Magnitude > 1e-3 then
+		xh = xh.Unit
+		local along = v:Dot(xh)
+		local limit = -R.NoCrossover * v.Magnitude
+		if along > limit then
+			v -= xh * (along - limit)
+		end
 	end
-	-- Roll: both pieces turn around their own long axis with the blade's scroll tilt (the
-	-- wrist roll, §10.8), like a real stick turning in the hands. Their line doesn't move.
-	-- Untilted, the blade's face normal equals `normal`, so this matches the old pose.
-	local up = bladeCF.ZVector - dir * bladeCF.ZVector:Dot(dir)
-	up = if up.Magnitude > 1e-3 then up.Unit else normal
-	local L = C.ShaftLength
-	local shaftCF = CFrame.lookAt(heel + dir * (L / 2), heel + dir * L, up)
-	-- Handle: butt end ButtOverhang past the point on the line nearest the hands, never
-	-- reaching below the heel.
-	local G = C.GripLength
-	local butt = math.max((hands - heel):Dot(dir), 0) + C.ButtOverhang
-	local gripCenter = heel + dir * (math.max(butt - G, 0) + G / 2)
-	local gripCF = CFrame.lookAt(gripCenter, gripCenter + dir, up)
-	return shaftCF, gripCF
+	if v.Magnitude < 1e-3 then
+		-- No direction left (shouldn't happen in play): fall back to the default lie.
+		return (-xAxis * math.cos(C.LieAngle) + bladeCF.YVector * math.sin(C.LieAngle)).Unit, normal
+	end
+	return v.Unit, normal
 end
 
-local function smoothstep(t: number): number
-	t = math.clamp(t, 0, 1)
-	return t * t * (3 - 2 * t)
+-- The shoulder arc inside the blade's upright plane (§13.8), so the arm limit never bends
+-- the stick: the hands move to the point in that plane that is both D from the heel and
+-- ArmLength from the shoulder, the one nearest where they were. If the arm can't reach
+-- the plane's circle, the stick points as close to the shoulder as the plane allows.
+local function clampToArmInPlane(heel: Vector3, D: number, shoulder: Vector3, hands: Vector3, normal: Vector3): Vector3
+	local A = R.ArmLength
+	if (hands - shoulder).Magnitude <= A then
+		return hands
+	end
+	-- The arm's reach meets the plane in a circle around `center` with radius r.
+	local off = (shoulder - heel):Dot(normal)
+	local center = shoulder - normal * off
+	local toCenter = center - heel
+	local d = toCenter.Magnitude
+	if d < 1e-6 then
+		return hands
+	end
+	local u = toCenter / d
+	local r2 = A * A - off * off
+	if r2 <= 0 then
+		return heel + u * D
+	end
+	local r = math.sqrt(r2)
+	if d >= D + r or d <= math.abs(D - r) then
+		return heel + u * D
+	end
+	-- Two in-plane circles (radius D around the heel, r around `center`) meet at two points.
+	local a = (d * d + D * D - r * r) / (2 * d)
+	local h = math.sqrt(math.max(D * D - a * a, 0))
+	local w = normal:Cross(u)
+	local base = heel + u * a
+	local p1, p2 = base + w * h, base - w * h
+	return if (p1 - hands).Magnitude <= (p2 - hands).Magnitude then p1 else p2
+end
+
+-- The hands for a blade pose: StickLength - ButtOverhang up the shaft from the heel, with
+-- the shaft aimed at `toward` (shaftDirection), kept within the arm's reach in the blade's
+-- plane (clampToArmInPlane). Once lifted (free = 1) `toward` is already the checked hands
+-- the blade pivots around, so the arm isn't applied again.
+local function handsFor(bladeCF: CFrame, heel: Vector3, toward: Vector3, swing: number, free: number, shoulder: Vector3?): Vector3
+	local D = R.StickLength - C.ButtOverhang
+	local dir, normal = shaftDirection(bladeCF, heel, toward, swing, free)
+	local hands = heel + dir * D
+	if shoulder and free < 1 then
+		hands = clampToArmInPlane(heel, D, shoulder, hands, normal)
+	end
+	return hands
+end
+
+-- Shaft poses for a blade pose (STICK_DESIGN.md §13: fixed length). Both pieces lie at
+-- fixed spots on one line from the heel through the hands: the lower shaft runs
+-- ShaftLength up from the heel, the handle ends at the butt, StickLength from the heel.
+-- `toward`, `free` and `shoulder` come from computePose (toward already includes the
+-- scroll tilt's drop). The hands are found from THIS blade the same way computePose finds
+-- them from the target, so on the target the two agree exactly, and a blade that lags its
+-- target still gets a straight, fixed-length stick in its own plane. free defaults to 0,
+-- and without a shoulder there is no arm limit.
+-- Returns the two center CFrames (LookVector running from the heel toward the butt) and
+-- the hands.
+function StickSim.shaftTargets(bladeCF: CFrame, toward: Vector3, tilt: TiltPose?, free: number?, shoulder: Vector3?): (CFrame, CFrame, Vector3)
+	local heel = bladeCF:PointToWorldSpace(HEEL_LOCAL)
+	local hands = handsFor(bladeCF, heel, toward, if tilt then tilt.swing else 0, free or 0, shoulder)
+	local dir = (hands - heel).Unit
+	-- Roll: both pieces turn around their own long axis with the blade's scroll tilt (the
+	-- wrist roll, §10.8), like a real stick turning in the hands. Their line doesn't move.
+	local up = bladeCF.ZVector - dir * bladeCF.ZVector:Dot(dir)
+	if up.Magnitude > 1e-3 then
+		up = up.Unit
+	else
+		local flat = bladeCF.XVector:Cross(Vector3.yAxis)
+		up = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.yAxis
+	end
+	local L = C.ShaftLength
+	local shaftCF = CFrame.lookAt(heel + dir * (L / 2), heel + dir * L, up)
+	local gripCenter = heel + dir * (R.StickLength - C.GripLength / 2)
+	local gripCF = CFrame.lookAt(gripCenter, gripCenter + dir, up)
+	return shaftCF, gripCF, hands
 end
 
 StickSim.BLADE_YAW = BLADE_YAW
@@ -162,7 +273,9 @@ export type BladeYaw = {
 -- Blade yaw for an aim point. Pure function of (lateral, depth); mirrored left/right.
 function StickSim.computeBladeYaw(aim: Vector2): BladeYaw
 	local lateral = aim.X
-	local depth = math.min(aim.Y / C.LiftStart, 1)
+	-- The yaw shape keeps reading the plain aim depth (not the blended reach) so it is
+	-- unchanged by §13; it saturates at 0.5, long before the blend.
+	local depth = math.min(aim.Y / R.LiftStart, 1)
 	local Y = BLADE_YAW
 	local sideWeight = smoothstep((math.abs(lateral) - Y.SideDeadZone) / (1 - Y.SideDeadZone))
 	local pullBack = 1 - smoothstep((depth - Y.PullBackFull) / (Y.PullBackStart - Y.PullBackFull))
@@ -206,15 +319,16 @@ end
 function StickSim.computeTilt(aim: Vector2, bladeSteps: number): TiltPose
 	-- Sign as before (§10.8): bladeSteps > 0 (scroll up) closes the forehand's -Z face.
 	local roll = -bladeSteps * C.BladeAngleStep
-	-- The untilted shaft's lie: from the heel up to the hands, in the skater's frame.
+	-- The untilted shaft's lie: from the heel up to the point the stick aims at (§13), in the
+	-- skater's frame.
 	local blade = StickSim.computeBladeYaw(aim)
 	local bx, bz = bladeLocalXZ(aim)
-	local hx, hz = handsLocalXZ(aim)
+	local target = handsTargetLocal(aim)
 	local halfLen = C.BladeSize.X / 2
 	local heelX = bx - math.sin(blade.toeYaw) * halfLen
 	local heelZ = bz + math.cos(blade.toeYaw) * halfLen
-	local rise = BODY_HALF_HEIGHT + C.HandAnchor.Y - (C.BladeSize.Y / 2 + C.IceClearance)
-	local lie0 = math.atan2(rise, math.sqrt((hx - heelX) ^ 2 + (hz - heelZ) ^ 2))
+	local rise = BODY_HALF_HEIGHT + target.Y - (C.BladeSize.Y / 2 + C.IceClearance)
+	local lie0 = math.atan2(rise, math.sqrt((target.X - heelX) ^ 2 + (target.Z - heelZ) ^ 2))
 	-- Rigid roll by phi about a shaft at lie0, then lower the shaft until the blade is level.
 	local phi = math.abs(roll)
 	local sign = math.sign(roll)
@@ -234,9 +348,23 @@ function StickSim.computeTilt(aim: Vector2, bladeSteps: number): TiltPose
 	}
 end
 
--- Exposed so tests/debug tools can compute the same target the simulation uses.
-function StickSim.computeTarget(rootPosition: Vector3, heading: number, aim: Vector2, bladeSteps: number): CFrame
-	local liftT = if aim.Y > C.LiftStart then (aim.Y - C.LiftStart) / (1 - C.LiftStart) else 0
+-- The whole stick pose for an input (STICK_DESIGN.md §13). Pure function of the input and
+-- the root, so client and server always agree. Exposed for tests and debug tools.
+export type StickPose = {
+	blade: CFrame, -- blade target (lifted)
+	hands: Vector3, -- the hands on the stick, StickLength - ButtOverhang up from the heel (lift pivot)
+	toward: Vector3, -- what the shaft aims at (pass to shaftTargets): the leaned target on the ice, the hands once lifted
+	free: number, -- pass to shaftTargets: 0 on the ice (shaft in the blade's plane), 1 once lifted (aim straight at the hands)
+	tilt: TiltPose,
+	reach: number, -- 0..1 (Reach.Min .. Max), blended
+	lift: number, -- 0..1, blended
+	close: number, -- 0..1: how much of the close-in lean applies
+	restHands: Vector3, -- the rest hands point (readout only)
+	shoulder: Vector3, -- the shoulder (readout only)
+}
+
+function StickSim.computePose(rootPosition: Vector3, heading: number, aim: Vector2, bladeSteps: number): StickPose
+	local reachT, liftT = reachLift(aim.Y)
 
 	local blade = StickSim.computeBladeYaw(aim)
 
@@ -264,19 +392,69 @@ function StickSim.computeTarget(rootPosition: Vector3, heading: number, aim: Vec
 	local flatPose = CFrame.fromMatrix(position, toe, Vector3.yAxis)
 	local target = flatPose * CFrame.Angles(alpha, 0, 0)
 
+	-- Hands (§13): the stick aims from the heel at the target point (dropped by the scroll
+	-- tilt, §12), and the hands sit StickLength - ButtOverhang up it, within the arm's reach.
+	local heel = target:PointToWorldSpace(HEEL_LOCAL)
+	local targetLocal, close = handsTargetLocal(aim)
+	local toward = rootPosition + yaw:VectorToWorldSpace(targetLocal)
+	if tilt.drop ~= 0 then
+		toward -= Vector3.new(0, tilt.drop * (toward.Y - heel.Y), 0)
+	end
+	local free = 0 -- one rigid stick: the shaft stays in the blade's plane (§13.8)
+	local s = R.Shoulder
+	local shoulder = rootPosition + yaw:VectorToWorldSpace(Vector3.new(SIDE * s.X, s.Y, s.Z))
+	local hands = handsFor(target, heel, toward, tilt.swing, free, shoulder)
+
 	-- Lift: swing the blade up around the hands, like raising a baseball bat. The axis is
 	-- horizontal and perpendicular to the hands-to-blade line, so the blade rises along
-	-- that line and its toe tips up with it. The shaft follows on its own.
+	-- that line and its toe tips up with it. The stick stays rigid: from here on the shaft
+	-- aims straight at the hands (free = 1: no re-projection into the lifted blade's plane,
+	-- which would pull it off the hands it pivots around). The lift only starts past
+	-- CloseStart, where the line to the hands is already in the blade's plane, so the
+	-- switch causes no jump.
+	-- Raising (§13.9, like Puck in reference_images/stick_raised.mp4): while it swings, the
+	-- whole stick also moves with the hands, which travel from their on-ice spot up and
+	-- back toward the top hand's shoulder (rest hands + LiftHandsOffset) as the lift grows.
+	-- So the top of the stick comes up close to you and the blade rises high in front.
+	local rx, rz = handsLocalXZ(aim)
+	local restHands = rootPosition + yaw:VectorToWorldSpace(Vector3.new(rx, C.HandAnchor.Y, rz))
 	if liftT > 0 then
-		local hands = StickSim.handAnchor(rootPosition, heading, aim)
+		local o = C.LiftHandsOffset
+		local raised = restHands + yaw:VectorToWorldSpace(Vector3.new(SIDE * o.X, o.Y, o.Z))
+		local pivot = hands:Lerp(raised, liftT)
 		local out = Vector3.new(position.X - hands.X, 0, position.Z - hands.Z)
-		if out.Magnitude > 1e-3 then
-			local pitch = CFrame.fromAxisAngle(out.Unit:Cross(Vector3.yAxis), liftT * C.LiftPitchMax)
-			target = CFrame.new(hands) * pitch * CFrame.new(-hands) * target
-		end
+		local pitch = if out.Magnitude > 1e-3
+			then CFrame.fromAxisAngle(out.Unit:Cross(Vector3.yAxis), liftT * C.LiftPitchMax)
+			else CFrame.identity
+		-- Rotate about the on-ice hands, then carry the stick so they land on the pivot.
+		target = CFrame.new(pivot) * pitch * CFrame.new(-hands) * target
+		hands = pivot
+		toward = hands
+		free = 1
 	end
 
-	return target
+	return {
+		blade = target,
+		hands = hands,
+		toward = toward,
+		free = free,
+		tilt = tilt,
+		reach = reachT,
+		lift = liftT,
+		close = close,
+		restHands = restHands,
+		shoulder = shoulder,
+	}
+end
+
+-- The blade target alone (tests and debug tools).
+function StickSim.computeTarget(rootPosition: Vector3, heading: number, aim: Vector2, bladeSteps: number): CFrame
+	return StickSim.computePose(rootPosition, heading, aim, bladeSteps).blade
+end
+
+-- The hands on the stick in world space (§13).
+function StickSim.handAnchor(rootPosition: Vector3, heading: number, aim: Vector2, bladeSteps: number?): Vector3
+	return StickSim.computePose(rootPosition, heading, aim, bladeSteps or 0).hands
 end
 
 local function clampMagnitude(v: Vector3, max: number): Vector3
@@ -372,7 +550,8 @@ end
 function StickSim.step(rec: any, input: any, dt: number)
 	local root: BasePart = rec.root
 	local heading = (root:GetAttribute("Heading") :: number?) or 0
-	local target = StickSim.computeTarget(root.Position, heading, input.aim, input.bladeSteps)
+	local pose = StickSim.computePose(root.Position, heading, input.aim, input.bladeSteps)
+	local target = pose.blade
 	local pieces = contactPieces(rec)
 	local bladeNext: CFrame
 	if C.DriveMode == "Velocity" then
@@ -388,9 +567,13 @@ function StickSim.step(rec: any, input: any, dt: number)
 
 	-- Shaft: from where the blade will be at the end of this step toward where the hands
 	-- will be (the body moves during the step too), so it doesn't trail during sweeps.
-	local rootNext = root.Position + root.AssemblyLinearVelocity * dt
-	local hands = StickSim.handAnchor(rootNext, heading, input.aim)
-	local shaftCF, gripCF = StickSim.shaftTargets(bladeNext, hands, StickSim.computeTilt(input.aim, input.bladeSteps))
+	-- One rigid stick (§13.10): the shaft follows the blade's actual, smoothly driven motion.
+	-- Its aim point keeps the place it has relative to the target blade, carried onto where
+	-- the blade will be, so a fast mouse move can't throw the top of the stick ahead of the
+	-- blade (it used to aim at the target hands directly and lurched).
+	local towardNext = bladeNext:PointToWorldSpace(target:PointToObjectSpace(pose.toward))
+	local shift = root.AssemblyLinearVelocity * dt
+	local shaftCF, gripCF = StickSim.shaftTargets(bladeNext, towardNext, pose.tilt, pose.free, pose.shoulder + shift)
 	setPiece(pieces[2], rec.shaft, driveShaft(rec.shaft, shaftCF, dt))
 	setPiece(pieces[3], rec.handle, driveShaft(rec.handle, gripCF, dt))
 	-- Published for rendering (viewmodel, HUD). Only written on change.

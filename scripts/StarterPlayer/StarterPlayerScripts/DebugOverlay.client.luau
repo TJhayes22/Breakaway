@@ -149,7 +149,28 @@ RunService.RenderStepped:Connect(function()
 			string.format(" flip %+.2f  side %.2f  pullback %.2f", b.flip, b.sideWeight, b.pullBack),
 			string.format(" tilt step %+d  roll %+.1f  shaft lie %.1f  blade vs shaft %+.1f  face lean %+.1f", steps, math.deg(t.roll), math.deg(t.lie), math.deg(t.swing), math.deg(t.alpha)),
 		}
-		label.Size = UDim2.fromOffset(560, 278)
+		-- Reach (STICK_DESIGN.md §13): blended reach and lift, close-in lean, where the hands are
+		-- against their rest point (out = forward along the heading, down), the arm's stretch,
+		-- and the drawn stick's measured length (heel to butt; should never change).
+		if root then
+			local heading = (root:GetAttribute("Heading") :: number?) or 0
+			local p = StickSim.computePose(root.Position, heading, aim, steps)
+			local d = CFrame.Angles(0, heading, 0):VectorToObjectSpace(p.hands - p.restHands)
+			local R = Config.Stick.Reach
+			local reachStuds = R.Min + (R.Max - R.Min) * p.reach
+			local length = "-"
+			local stick = root.Parent and root.Parent:FindFirstChild("Stick")
+			local shaft = stick and stick:FindFirstChild("Shaft") :: BasePart?
+			local handle = stick and stick:FindFirstChild("Handle") :: BasePart?
+			if shaft and handle then
+				local heel = shaft.CFrame * Vector3.new(0, 0, shaft.Size.Z / 2)
+				local butt = handle.CFrame * Vector3.new(0, 0, -handle.Size.Z / 2)
+				length = string.format("%.2f", (butt - heel).Magnitude)
+			end
+			table.insert(lines, string.format(" reach %.2f studs  lift %.2f  close %.2f  hands fwd %+.2f side %+.2f up %+.2f  arm %.2f/%.2f  stick %s",
+				reachStuds, p.lift, p.close, -d.Z, d.X, d.Y, (p.hands - p.shoulder).Magnitude, R.ArmLength, length))
+		end
+		label.Size = UDim2.fromOffset(700, 296)
 		label.Text ..= "\n" .. table.concat(lines, "\n")
 		local now = os.clock()
 		if now - lastPrint > 0.5 then

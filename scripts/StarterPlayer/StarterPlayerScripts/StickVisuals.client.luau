@@ -7,12 +7,12 @@
 -- never welded to it, can't collide or be hit, and are moved onto the physical parts every
 -- frame. So the look can't change collisions, prediction or anything on the server.
 --
--- The physical shaft is two telescoping pieces (Shaft + Handle, STICK_DESIGN.md §10.4) on
--- one line from the heel to the butt. The look draws ONE shaft along that line, re-sized
--- every frame from the heel to the butt end, with the neck, grip tape and knob riding it,
--- so the stick reads as a single solid piece: no step where the pieces overlap, and the
--- lower piece (which can reach up to ~0.9 studs past the butt when the stick is pulled in)
--- never shows through the knob.
+-- The physical shaft is two overlapping pieces (Shaft + Handle) at fixed spots on one line
+-- from the heel to the butt (STICK_DESIGN.md §13: the stick has one length). The look draws
+-- ONE shaft along that line, heel to butt end, with the neck, grip tape and knob riding it,
+-- so the stick reads as a single solid piece with no step where the pieces overlap. The
+-- length is measured every frame (it is constant now, so the re-size never fires; kept so
+-- the look always matches the physical pieces).
 --
 -- Pieces are sized from Config.Stick, so the look matches the physics, and any piece can
 -- later be replaced by a mesh of the same size. Colors and materials come from the

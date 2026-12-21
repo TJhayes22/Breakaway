@@ -918,3 +918,248 @@ Replace the blade-only roll with one rigid roll of the whole stick about the sha
 - **Not measured:** whether the client's puck is within 0.1 studs of the server's 0.5 s after a correction (§11.6). There were no position corrections to measure it on.
 
 **Closed (you, 2026-11-13): "This is done."** The contact fix is accepted. Puck rocking stays open as its own issue. **Next: contact stage B (carry), §11.5.**
+
+## 13. Fixed-length stick: the hands reach, the stick doesn't stretch (2026-12-20)
+
+**Status: Phase 1 built and measured 2026-12-20. Waiting on your playtest. Phase 2 (the realistic stick model) starts only after you confirm Phase 1.**
+
+### 13.1 Your request
+
+When the blade reaches out, the stick used to get longer. Instead:
+1. The stick has one fixed length. No stretching, no telescoping.
+2. Reaching out moves the whole stick away from you: the hands push out and the shaft lies lower.
+3. Past a `MAX_REACH` threshold the blade lifts as before, blended in smoothly with no snap.
+4. Close to the body the stick pulls in naturally, without clipping through the player.
+5. The blade never goes through the ice. Scroll tilt and the backhand still work.
+6. Every tunable is a named constant with a one-line comment.
+
+### 13.2 How it worked before
+
+- The mouse moves a virtual cursor, not a world point. Forward travel 0–80% (`LiftStart` 0.8) moved the blade 2.3 → 6.5 studs out. The last 20% swung the blade up around the hands like a bat.
+- The hands sat at one fixed point (`HandAnchor`), drifting sideways only.
+- The shaft was two physical parts that overlapped more or less (§10.4). `StickVisuals` drew them as one shaft, stretched to fit.
+- Measured, the drawn stick ran from 3.5 to 6.9 studs (forehand 0.5: 3.80 → 5.14 → 6.89).
+- Where the reach ended and the lift began, the blade stopped moving out and started rising at once: a hard corner.
+
+### 13.3 Decisions (Q79–Q85, answered 2026-12-20)
+
+- **Q79:** The pose lives in `StickSim.computeTarget`/`shaftTargets`/`handAnchor`. Contact is `StickPuckContact` (no CollectionService tags or BindableEvent). `StickPuckContact`, `StickInputController`, `SkaterInput` and the part names are left alone.
+- **Q80:** Physical too. The real stick has one length, so the puck gets hit where you see the stick.
+- **Q81:** 5.2 studs heel to butt, tuned from screenshots.
+- **Q82:** Shoulder arc, sideways drift kept, the lift starts where the reach ends.
+- **Q83:** A little knob or top hand at the bottom-left is fine, but nothing blocking the view. The top of the stick leans out to the side as the blade comes in, as a tunable. The 2.3 closest spot and the 58° arc stay.
+- **Q84:** The reach slows near the end while the lift fades in; the same mouse travel still reaches full lift.
+- **Q85:** Constants go in a `Reach` block in `Config.Stick`. No extra smoothing (`PositionGain` is enough).
+
+### 13.4 Design as built
+
+- **The blade's target is unchanged.** It follows the same arc, reach and yaw rules as before. At scroll 0 outside the blend window it is identical to the old code (measured: 0.00000 studs, 0.0000°), so the mouse puts the blade exactly where it did.
+- **The stick aims at a point:** the rest hands (`HandAnchor` plus the sideways drift, as before). Pulled in, that point leans out to the top hand's side (`CloseLean`) and back toward the body (`CloseBack`). The lean fades from full at `CloseFull` to none at `CloseStart`, by reach. The scroll tilt's shaft drop (§12) lowers this point, as it used to lower the hands.
+- **The hands slide up the stick toward that point.** They sit `StickLength − ButtOverhang` (4.8) up the shaft from the heel. Reaching out, the point is farther than 4.8 away, so the hands move out and down toward the blade. Pulled in, it's closer, so they move up and back.
+- **Shoulder arc:** the hands never go more than `ArmLength` from the shoulder (`Shoulder`). When they would, they move to the nearest point that is both 4.8 from the heel and on the arm's reach. `ArmLength` 3.2 is sized so the untilted arm just reaches full stretch at max reach on the far forehand side.
+- **The shaft's plane:** the shaft stays in the upright plane through the blade, as before, except close in. There `CloseFree` lets it leave that plane to follow the lean, so seen from above it meets the heel at an angle. Without this, pulled in with the toe forward, the stick stood straight up in front of the camera.
+- **No crossover (`NoCrossover`):** the shaft never leans past the heel toward the toe. On the backhand this replaces the old 40° fallback, which made the top of the stick jump up to 2.7 studs.
+- **Fixed pieces:** the lower shaft runs from the heel; the handle ends at the butt, 5.2 from the heel. Both parts keep their sizes, so the contact pieces in `StickPuckContact` are unchanged.
+- **Lift blend (`LiftBlend`, studs):** the reach and lift ramps are rounded off with matching slopes over the last `LiftBlend` studs of reach. Outside that window both are exactly as before, and aim.Y = 1 is still full lift.
+- **The lift stays rigid:** the blade swings up around the hands on the stick, and the shaft then aims straight at those hands. The stick rotates as one piece.
+- **Shared code:** `shaftTargets` finds the hands from the blade it's given the same way `computePose` does from the target. They agree exactly on the target (0.00001), and a blade that lags its target still gets a straight stick of one length.
+
+### 13.5 Constants (`Config.Stick.Reach`)
+
+| Name | Value | What it does |
+|---|---|---|
+| `Min` / `Max` | 2.3 / 6.5 | MIN_REACH / MAX_REACH: blade distance from body center |
+| `MinBladeForward` | 2.3 | the blade is never closer than this in front |
+| `LiftStart` | 0.8 | mouse depth where the reach ends and the lift begins |
+| `LiftBlend` | 0.4 | LIFT_BLEND_DISTANCE: studs of reach over which reach eases out and lift eases in |
+| `StickLength` | 5.2 | heel to butt, fixed |
+| `Shoulder` | (−0.8, 1.6, −0.2) | top hand's shoulder (mirrored for a left shot) |
+| `ArmLength` | 3.2 | the hands' longest reach from the shoulder |
+| `CloseLean` / `CloseBack` | 2.5 / 0.8 | how far out to the side / back the top of the stick aims when fully pulled in |
+| `CloseFull` / `CloseStart` | 0.15 / 0.6 | reach fractions where the lean is full / gone |
+| `CloseFree` | 1 | close in, how freely the shaft leaves the blade's plane (0 = always in line) |
+| `NoCrossover` | 0.1 | the shaft stays at least this fraction of its length behind the heel |
+
+Unchanged and still used: `HandAnchor`, `HandSwing`, `HandSwingMax`, `ButtOverhang` (0.4), `ShaftLength`, `GripLength`, `ArcLeft`/`ArcRight`, `LiftPitchMax`, `PositionGain`.
+
+### 13.6 Results (2026-12-20)
+
+**Pose math, edit mode, full grid** (41 laterals × 21 depths × 9 scroll steps = 7,749 poses):
+
+| Check | Result |
+|---|---|
+| Fixed length | ✅ heel to butt 5.2000 in every pose |
+| Blade on the ice | ✅ lowest corner exactly 0.020 above the ice in every on-ice pose |
+| Hands on the stick | ✅ 4.8 from the heel, 0.4 short of the butt, `shaftTargets` = `computePose` to 0.00001 |
+| Blade where it was | ✅ identical to the old target at scroll 0 outside the blend window |
+| No jumps | ✅ per 0.001 of mouse depth the blade moves ≤ 0.025 and the top of the stick ≤ 0.041 studs; per 0.002 sideways the top moves ≤ 0.14 (old code: up to 2.66, the 40° fallback switching) |
+| Arm limit | binds in 376 of 7,749 poses: mostly full forehand reach with scroll, and close in with scroll; untilted only at the far forehand max-reach corner |
+
+**Before / after (scroll 0).** "Top on screen" is where the butt lands in your first-person view: x −1 left edge … +1 right edge, y −1 bottom … +1 top; beyond ±1 is off screen.
+
+| Pose | Length before → after | Top on screen before → after | Hands moved (forward, side, up) |
+|---|---|---|---|
+| Forehand, pulled in (0.5, 0) | 3.80 → 5.20 | (−0.18, −0.11) → off screen bottom-left (−1.47, −1.28) | −0.60, −2.11, −0.31 |
+| Forehand, mid (0.5, 0.4) | 5.14 → 5.20 | (−0.40, −0.63) → (−0.47, −0.75) | −0.10, −0.14, −0.11 |
+| Forehand, at threshold (0.5, 0.8) | 6.89 → 5.20 | (−0.47, −0.70) → (−0.07, −0.48) | +1.02, +0.95, −0.78 |
+| Forehand, past (0.5, 0.95) | 6.89 → 5.20 | (−0.45, −0.82) → (−0.06, −0.53) | +1.09, +1.00, −0.81 |
+| Backhand, pulled in (−0.5, 0) | 3.50 → 5.20 | (+0.34, −0.42) → behind the camera | −1.37, +0.43, +0.89 |
+| Backhand, mid (−0.5, 0.4) | 4.58 → 5.20 | (−0.05, −0.63) → (+0.01, −0.64) | −0.32, +0.16, +0.52 |
+| Backhand, at threshold (−0.5, 0.8) | 6.25 → 5.20 | (+0.02, −0.71) → (−0.09, −0.54) | +0.67, −0.45, −0.52 |
+
+**Lift corner, forehand 0.5** (mouse depth: blade distance / blade height):
+- Before: 0.76: 6.29/0.17 · 0.78: 6.39/0.17 · 0.80: 6.50/0.17 · 0.82: 6.76/0.78 · 0.84: 6.97/1.42 (a hard corner at 0.80)
+- After: 0.72: 6.08/0.17 · 0.74: 6.19/0.19 · 0.76: 6.31/0.27 · 0.78: 6.45/0.41 · 0.80: 6.59/0.61 · 0.84: 6.85/1.22 (reach eases out while the lift eases in)
+
+**Tilt readout (§12) before → after:** mid reach and full reach are unchanged within 0.5° (e.g. forehand mid ±4: lie 26.6 → 26.3, swing 28.1 → 27.9, lean 43.2 → 43.4). Close in it changed, because the leaned shaft is flatter. Forehand pulled in (0.3, 0.2), untilted lie 53.3° → 35.8°; at ±4 the swing goes 37.9° → 26.6° and the face lean 35.5° → 44.0°. So close-in scroll now leans the face more and turns the blade less (§12.5, Q13 accepted the weaker lean; it is now stronger).
+
+**Live, play mode, network simulator on** (55 ms each way, ±10 ms jitter, 0.5% loss; ping 0.12 s; your skater with frame-exact scripted input):
+
+| Check (§11.6 stage A, re-run) | Result |
+|---|---|
+| Contact (push shots, forehand and backhand × scroll 0/+4/−4 × 4, plus 3 repeats of the side switch) | ✅ 30 of 30 made contact |
+| Repeatable | ✅ every repeat within 0.1 studs/s and 0.1°, except the first backhand shot (S13, server 19.80 at 16.9° vs 23.68 at 12.2°). Not reproducible: 3 repeats of the same transition matched exactly. Most likely a late input under the simulated jitter/loss |
+| Client = server | ✅ 39 of 40 push/sweep shots identical peak speed and direction (S13 above) |
+| Corrections | 2 of 40 shots had a puck correction (0.38 and 0.71 studs, 0 studs/s); 0 stick, 0 skater. The jitter+loss limit is ≤ 2 in 20, ≤ 1 stud, ≤ 5 studs/s: passes |
+| No tunneling (blade swept across a resting puck at 78–91 studs/s, 10 offsets) | ✅ 10 of 10 hits, repeats identical |
+| Shaft stops a puck (fired at 100 studs/s at the still shaft, 2 heights × both sides) | ✅ 4 of 4 bounced back, none passed |
+| Physical stick length, 14,482 frames | 5.181–5.200 (the shaft and handle are driven separately and lag a hair in fast moves) |
+| Blade vs ice, live | lowest corner dipped to 0.005 **below** the ice at worst (target 0.020 above). Transient, from the drive while the blade moves fast; not checked against the old code |
+
+Not re-run: speed mapping (check 4), soft touch (5), pinned on the boards (6), cost (8), and the full 20-shot clean-network series.
+
+**Screenshots:** `reference_images/stick_reach/` (before/after side views for forehand and backhand, after first-person views; 4 depths overlaid: red pulled in, orange mid, green max, blue lifted). They're edit-mode previews of the pose math (plain parts placed from `StickSim`'s targets), not in-game captures; in-game capture returned a black viewport this session. The same previews are in `ServerStorage.StickReachPreview_DELETE_ME`: drag it into the Workspace to look around, then delete it.
+
+### 13.7 Open issues and trade-offs
+
+1. **Backhand, pulled all the way in:** the top of the stick can't lean toward the top hand's side (that's past the toe), and standing up it blocks the view. So it runs up and back, and its middle passes through the body's collision box (≈ 40% of the shaft at depth ≤ 0.1, for lateral −1 to −0.1). Invisible in your own first-person view, but other players and replays will see it. At depth 0.3 the top shows on the left-middle of the screen (about x −0.5, y −0.1). Options:
+   - a. A shorter `StickLength` (less stick to hide).
+   - b. Let the backhand top lean across to the heel's side (no clipping, but the shaft crosses the lower view).
+   - c. Turn the backhand toe forward when pulled in (changes the yaw model).
+   - d. Accept it.
+2. **At full reach the knob sits just below the middle of the view** (−0.07, −0.48), where it used to sit at the lower left. That's the hands pushing out, as asked. Tunable through `ArmLength`/`Shoulder` or a longer stick.
+3. **Seen from above, close in the shaft meets the heel at an angle** (`CloseFree`). Set it to 0 to keep the blade and shaft in line, at the cost of the stick standing up in front of you when the toe points forward.
+4. **Close-in scroll leans the face more than before** (44° vs 35.5° at full scroll), so close-in lifts may be stronger.
+5. **The arm limit binds with heavy scroll at full forehand reach** (the scroll's shaft drop asks the hands to go lower than the arm allows). The shaft then stands a bit steeper than §12's formulas assume. The blade itself stays on the ice.
+
+### 13.8 Fix: one rigid stick close to the body (2026-12-20)
+
+**Your playtest:** "near the body, the blade acts unnaturally and bends which isn't realistic." Measured: close in, the shaft left the blade's plane by up to 46° (`CloseFree` = 1, open issue 3 in §13.7).
+
+**Your Puck recording** (`reference_images/Puck 2026-12-20 22-28-04.mp4`; frames at 3.0, 18.5, 22.5 and 23.0 s saved as `reference_images/stick_reach/puck_1220_frames_3.0_18.5_22.5_23.0.jpg`). These are my readings of stills; your exact inputs aren't known.
+- The stick is always one rigid piece: the blade continues the shaft's line.
+- Puck doesn't hide the top of the stick. Forehand close in (3.0 s), the shaft runs low and flat to the left and leaves the screen there. Backhand close in (23.0 s), the shaft crosses to the right and the top sits in view at the right-middle. In between (22.5 s), the top comes back toward the camera at the bottom.
+
+**Built (your go-ahead the same day):**
+1. **Always rigid.** The shaft always stays in the blade's upright plane (`CloseFree` removed). Once lifted, the shaft aims straight at the hands it pivots around, as before.
+2. **The lean goes toward the blade's heel side:** left on the forehand of a right shot, right on its backhand. It swings across smoothly with the blade's flip (`StickSim.computeBladeYaw(aim).flip`).
+3. **The arm limit works inside the blade's plane** (`clampToArmInPlane`), so it can't bend the stick. The old 3D `clampToArm` is removed.
+4. **`ArmLength` 3.2 → 5.3, so it's now a backstop only.** With the top swinging to the heel side, close in on the backhand the hands go up to ~5.2 from the top hand's shoulder. Holding them to 3.2 inside the turning blade plane made the top of the stick whip around: 972 fast swings over a fine grid, against 0 without the limit, and one 0.27-stud snap per 0.001 of mouse. At 3.2 it only bound at full forehand reach anyway (hands 3.24 out). **This departs from the Q82 shoulder arc**; it has no visible effect while no arms are drawn. Revisit when arms are added.
+
+**Measured, pose math (7,749 poses, all scroll steps):**
+- Bend 0.00° everywhere.
+- Length exactly 5.2000; hands from `shaftTargets` = `computePose` to 0.00001; blade lowest corner exactly 0.020.
+- Arm never at its limit.
+- Per 0.001 of mouse the blade moves ≤ 0.025 and the top of the stick ≤ 0.068 studs. The largest is at the flip close in, where the top swings across from one side to the other.
+
+Top of the stick on screen (scroll 0; x −1 left … +1 right, y −1 bottom … +1 top):
+
+| Mouse depth | Backhand −1 / −0.5 / −0.2 | Middle 0 | Forehand 0.2 / 0.5 / 1 |
+|---|---|---|---|
+| 0 (pulled in) | (+0.48,−0.13) / (+0.58,+0.04) / (+0.62,+0.22) | behind the camera | (−0.74,−0.05) / (−0.64,−0.17) / (−0.51,−0.28) |
+| 0.2 | (+0.45,−0.49) / (+0.57,−0.17) / (+0.66,+0.04) | behind the camera | (−0.68,−0.10) / (−0.58,−0.27) / (−0.47,−0.57) |
+| 0.4 | (+0.19,−0.64) / (+0.12,−0.97) / (−0.26,−1.05) | (−0.46,−0.96) | (−0.55,−0.95) / (−0.47,−0.76) / (−0.28,−0.68) |
+| 0.8 | about (−0.1, −0.55) across the whole arc | | |
+
+- **Body clipping:** with the toe pointing forward close in, the stick runs back through the body's collision box (26 of 51 samples at depth 0). There's also a little near the body at mid reach (4–6 samples). That's 91 of 533 poses at depth ≤ 0.6, all at or near the middle. Invisible in your own first-person view.
+- **Tilt readout:** unchanged at mid and full reach. On the backhand pulled in (−0.3, 0.2) the untilted lie is 42.2° (§13.6 had 42.5°); forehand close in as in §13.6.
+
+**Live, network simulator on** (55/55 ms, ±10 ms, 0.5% loss; ping 0.12 s):
+- 12 push shots (forehand/backhand × scroll 0/+4/−4 × 2), 6 sweeps at 82–91 studs/s, and 6 runs of close-in flips back and forth (scroll 0/+4/−4, depth 0 and 0.15).
+- 0 puck, stick or skater corrections. Client = server on every shot (one sweep 0.2 studs/s apart, sampling); repeats identical; all shots made contact.
+- Backhand +4 push shots now leave at 15.1 studs/s at −18.7° (§13.6: 17.3 at −21.4°). Close-in backhand tilt geometry changed with the lean direction.
+- Physical stick 5.17–5.20 long over 4,535 frames.
+
+**Screenshots:** `reference_images/stick_reach/rigid_backhand_side.jpg`, `rigid_backhand_firstperson.jpg`, `rigid_forehand_firstperson.jpg` (edit-mode previews, 4 depths overlaid as before). Previews in `ServerStorage.StickReachPreview_DELETE_ME` (only the rigid sets now).
+
+**Supersedes in §13.7:** issue 3 (bend) is gone, and issue 1 now has option b. Still open: the knob at full reach sits just below the middle of the view; close-in scroll leans the face more (§13.6); Puck's forehand close in looks flatter than ours (raise `CloseLean` if you agree).
+
+### 13.9 Raised stick like Puck (2026-12-20)
+
+**Your playtest of §13.8:** "feels great, just got to fix the raised stick as it doesn't match how Puck handles it." Reference: `reference_images/stick_raised.mp4`.
+
+**What the recording shows** (my reading of stills at 1 and 4 frames per second):
+- Raising, the stick pivots up, and the hands (top of the stick) come **up and back toward the chest**.
+- The top sits close to the camera, left of center, at about mid height: screen ≈ (−0.5, −0.2).
+- The stick points forward and up like a raised spear. The blade goes high, near the top of the view (screen y ≈ +0.5 to +0.7), and its shadow is a long thin line straight out in front.
+
+**What we did:** the stick pivoted around the hands where they were at full reach, pushed out and low (2.5–2.8 high, ~2 in front). The top of the stick stayed at the bottom-middle of the view (−0.11, −0.59), 3 studs away; the blade reached 5.0 high (screen +0.42).
+
+**Built:**
+- While the stick raises, the hands travel from their on-ice spot to the rest hands + `Config.Stick.LiftHandsOffset`, in step with the lift. The stick is carried along rigidly while it pivots.
+- `LiftHandsOffset` = (−0.4, 1.0, −0.3): toward the top hand's side, up, slightly forward; mirrored for a left shot. Because it's measured from the rest hands, the sideways drift with aim is kept.
+- `LiftPitchMax` 55° → 45°, so the blade height matches Puck with the higher hands.
+- Same mouse mapping and lift blend as before.
+
+**Measured (pose math):**
+
+| Pose | Before | After |
+|---|---|---|
+| Top of the stick on screen, straight ahead, full lift | (−0.11, −0.59), 3.0 away | (−0.42, −0.27), 1.7 away |
+| Blade on screen / height, full lift | +0.42 / 5.0 | +0.54 / 5.7 |
+| Hands at full lift (height, in front) | 2.8, 1.9 | 4.3, 1.4 |
+
+- Raise curve, straight ahead (blade height / hands height): 0.75: 0.23/2.88 · 0.80: 0.66/2.94 · 0.85: 1.56/3.17 · 0.90: 2.89/3.53 · 0.95: 4.31/3.92 · 1.0: 5.71/4.30.
+- Length exactly 5.2 and hands consistent (0.00001) through the whole raise, all aims and scroll steps.
+- The blade never goes below its 0.020 clearance; the shaft ends stay at least 0.17 above the ice.
+- No jumps: ≤ 0.039 studs per 0.001 of mouse through the raise.
+
+**Live, network simulator on:**
+- 45 raise/lower cycles across the arc at scroll 0/+4/−4: 1 stick correction in the first 15 cycles, then 0 in two repeat runs (30 cycles). The first one looks like a one-off under the simulated loss.
+- Physical stick 5.199–5.200 long.
+
+**Not done:** a first-person screenshot of the new raise (the Studio viewport went black again). A preview of the pose is in `ServerStorage.StickReachPreview_DELETE_ME.RaisePreview`. Raised-stick contact with airborne pucks was not re-tested.
+
+### 13.10 Smoothing: the stick moves as one piece with the blade (2026-12-20)
+
+**Your playtest of §13.9:** "feels amazing", but "a little jumpy frames at some points when moving the stick", and the stick "gets raised up too fast". You play at 60 fps or less, so no display-only smoothing is needed. The raise speed is on hold until you've tested this.
+
+**Cause, measured** (live, quick mouse flicks; per-frame movement of the blade / the top of the stick, in studs):
+- The blade eases toward its target (`PositionGain`, speed caps). But the shaft aimed at the **target** hands, which jump straight to wherever the mouse says. Since §13 the hands move a lot with the aim (pushing out, the close-in lean, the raise), so a fast mouse move threw the top of the stick ahead of the blade.
+- Close-in flip, before: 0.35, **2.14**, 0.45, 0.21, **2.36**, 2.18, 2.01, 1.55: lurch, stall, lurch.
+- Reaching out, before: the top jumped 1.52 in one frame while the blade moved 0.89.
+
+**Built:** in `StickSim.step` the shaft's aim point keeps its place relative to the **target** blade and is carried onto where the blade actually will be (`bladeNext`). Blade and shaft now move as one rigid piece, driven by the blade's smooth motion. Pose math and contact math are unchanged.
+
+**After:**
+- Close-in flip: 0.72, 2.21, 1.97, 1.69, 1.76, 1.85, 1.90, 1.48, 0.74: a steady sweep. The top still moves ~2 studs per frame there, because the blade turns 180° at its turn-speed cap and the stick swings with it.
+- Reaching out: 0.38, 1.38, 0.89, 0.63 (the top moves a little more than the blade because the blade also turns).
+- Largest bend while the blade catches up: 2.7°.
+- **Side effect:** skating at full speed (22.4 studs/s), the blade trails its target by 0.75 studs, as it always has, and the whole stick now trails with it. The top of the stick goes from 0.56 in front of your body's center to 0.19 behind; its height and sideways position are unchanged. It used to stay pinned to your body while the shaft angled back. If you don't like it, the fix would be to stop the blade trailing (feed the body's speed into the blade drive), but that changes how the blade carries the puck while skating, so it would be your call.
+- **Live, network simulator on:** 12 push shots, 6 sweeps, 3 close-in flip runs: 0 puck, stick or skater corrections. Every result is the same as in §13.8.
+
+### 13.11 Raise speed limit (2026-12-20) — REVERTED
+
+**Reverted the same day (you: "feels too slow now").** The code and both settings were removed. `StickSim` and `Config` are byte-for-byte back to their §13.10 state, and the raise is as fast as in §13.10 (~0.1 s for a flicked full raise). Kept below as a record of what was tried.
+
+**Your playtest:** "it feels like the sensitivity is higher when we raise the stick … snaps up too quickly when already off ice"; you wanted to try slowing it down.
+
+**Why it felt that way:** in the reach part of the mouse's travel the blade moves ~6 studs per unit of mouse; in the raise part it climbs ~20, so about 3× as sensitive. With nothing else slowing it, a full raise took about 0.1 s.
+
+**Built:** `Config.Stick.LiftRaiseTime` (0.35 s) and `LiftLowerTime` (0.2 s) set the quickest full raise and full lower, however fast the mouse moves; 0 turns each off.
+- In `computePose` (only when `step` passes the blade's actual CFrame), how far the stick is raised right now is read from the actual blade: its toe's tilt above level divided by `LiftPitchMax`. On the ice the toe is level, because the scroll only rolls the blade about its long axis.
+- The target raise may lead that by `1 / (time × RotationGain)`, which is what the drive closes in the wanted time.
+- The blade is simulated state on every machine, so client and server limit it the same way; no new networked state.
+- The mouse mapping is unchanged: the same movement still reaches full raise. Readouts and tests that call `computePose` without the blade get the unlimited target.
+
+**Measured, live** (network simulator on):
+
+| Move | Before | After |
+|---|---|---|
+| Fast raise (mouse in 3 frames), 90% of the way | ~0.1 s | 0.37 s (heights every 3 frames: 0.2, 0.4, 1.4, 2.2, 3.0, 3.8, 4.4, 5.2, 5.7) |
+| Fast lower | ~0.1 s | 0.23 s |
+| Slow raise (mouse over 1 s) | follows the mouse | still follows the mouse (0.98 s) |
+| Sideways sweep while raised | | unaffected |
+
+- 0 stick or skater corrections over all of it.
+- Not re-run: the contact series. It never raises the stick (push shots stop at mouse depth 0.7, and the raise starts at 0.72).
