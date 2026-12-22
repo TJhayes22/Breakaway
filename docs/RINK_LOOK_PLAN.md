@@ -39,3 +39,9 @@ The net is real strands in one opaque mesh. See-through panels flickered and dre
 - **Each circle must be one merged part.** Left as about 70 small pieces, circles broke up when seen from the other end of the rink; raising the paint didn't help, merging (plus 0.3-wide lines, was 0.2) did.
 - Paint tops sit 0.010 to 0.021 above the ice, in three layers.
 - Live check: puck slides over the paint at a constant height and straight; a skater crosses it with 0.001 height change; no client errors.
+
+## Stage 3: boards and glass
+
+- Built by `RinkBuilder.buildBoards(cfg)`. Nothing uploaded: the ads are Studio text with emoji icons.
+- `Boards` and `Glass` (what skaters bump into) keep the same shapes; only the glass's color and material changed. `Trim` is look only: yellow bottom strip (0.6 high), blue cap rail, red and blue lines up the boards, dark posts about every 8 studs, ads.
+- Ads, picked by the user: Lefty's Dental, Lukewarm Cocoa Co., Third Period Nachos, Your Ad Here. Each shows once per side, with plain white gaps so the puck stays easy to see. Text and colors are in `ADS` at the top of `RinkBuilder`.

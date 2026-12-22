@@ -18,6 +18,7 @@
 --   IceSurface  the visible ice: one rounded sheet reaching 1 stud under the boards
 --   Boards      straight runs + CornerSegments flat pieces per corner, inner face on the wall
 --   Glass       the same on top of the boards
+--   Trim        bottom strip, cap rail, lines up the boards, glass posts, ads (look only)
 --   Markings    lines, faceoff circles and dots, referee's crease, goalie creases
 --   Reflection  upside-down copies of the goals, seen faintly through the ice
 --   Goals       GoalEast / GoalWest: invisible posts, crossbar and net walls (what skaters
@@ -27,13 +28,61 @@
 -- Markings and the ice's color only (after changing the painted sizes in Config.Rink or
 -- Config.Goalie.CreaseRadius), without rebuilding the rest:
 --   print(require(game.ServerStorage.RinkBuilder:Clone()).buildMarkings(cfg))
+-- Boards, glass, trim and ads only:
+--   print(require(game.ServerStorage.RinkBuilder:Clone()).buildBoards(cfg))
 -- Goals only (after changing Config.Goal or the net's look):
 --   print(require(game.ServerStorage.RinkBuilder:Clone()).buildGoals(cfg))
 
 local RinkBuilder = {}
 
 local BOARD_COLOR = Color3.fromRGB(250, 250, 250)
-local GLASS_COLOR = Color3.fromRGB(200, 230, 255)
+local GLASS_COLOR = Color3.fromRGB(225, 238, 245)
+local GLASS_TRANSPARENCY = 0.9
+-- Trim on the boards, look only (docs/RINK_LOOK_PLAN.md stage 3).
+local STRIP_COLOR = Color3.fromRGB(236, 196, 44) -- the bottom strip
+local STRIP_HEIGHT = 0.6
+local CAP_COLOR = Color3.fromRGB(44, 84, 156)
+local CAP_HEIGHT = 0.25
+local POST_COLOR = Color3.fromRGB(58, 63, 70)
+local PANEL_LENGTH = 8.25 -- glass panel between two posts, about
+local AD_SIZE = Vector2.new(14, 2.5)
+local AD_X = { -44, -11, 11, 44 } -- ad centers along each side, clear of the lines
+-- Made-up joke ads, picked by the user. Each shows once per side.
+local ADS = {
+	Dental = {
+		title = "LEFTY'S DENTAL",
+		line = "You'll be back.",
+		icon = "🦷",
+		font = Enum.Font.FredokaOne,
+		back = Color3.fromRGB(92, 164, 160),
+		ink = Color3.fromRGB(250, 252, 250),
+	},
+	Cocoa = {
+		title = "LUKEWARM COCOA CO.",
+		line = "It was hot when we poured it.",
+		icon = "☕",
+		font = Enum.Font.Merriweather,
+		back = Color3.fromRGB(116, 82, 66),
+		ink = Color3.fromRGB(246, 232, 210),
+	},
+	Nachos = {
+		title = "THIRD PERIOD NACHOS",
+		line = "The cheese is probably cheese.",
+		icon = "🧀",
+		font = Enum.Font.LuckiestGuy,
+		back = Color3.fromRGB(202, 92, 58),
+		ink = Color3.fromRGB(255, 226, 120),
+	},
+	YourAd = {
+		title = "YOUR AD HERE",
+		line = "Please. The roof leaks.",
+		font = Enum.Font.PermanentMarker,
+		back = Color3.fromRGB(226, 208, 170), -- a sheet of cardboard
+		ink = Color3.fromRGB(52, 48, 46),
+	},
+} :: { [string]: any }
+local ADS_NORTH = { "Dental", "Cocoa", "Nachos", "YourAd" }
+local ADS_SOUTH = { "Nachos", "YourAd", "Dental", "Cocoa" }
 local ICE_COLOR = Color3.fromRGB(255, 251, 246) -- multiplies the scratch image, which is slightly blue
 local ICE_MATERIAL = Enum.Material.SmoothPlastic -- was Ice: its cloudy pattern hid the puck and the lines
 local ICE_SHINE = 0.06 -- reflectance
@@ -131,6 +180,135 @@ local function wallRing(R: any, folder: Instance, prefix: string, height: number
 			finish(p)
 		end
 	end
+end
+
+-- One ad: a thin panel on the inside of a side board. side: -1 = -Z boards, 1 = +Z boards.
+local function buildAd(R: any, folder: Instance, key: string, x: number, side: number)
+	local ad = ADS[key]
+	local y = R.IceY + (STRIP_HEIGHT + R.BoardHeight - CAP_HEIGHT) / 2
+	local pos = Vector3.new(R.Center.X + x, y, R.Center.Z + side * (R.HalfWidth - 0.01))
+	local panel = marking("Ad" .. key, folder, Vector3.new(AD_SIZE.X, AD_SIZE.Y, 0.06), CFrame.lookAt(pos, pos - Vector3.new(0, 0, side)), ad.back)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 60
+	gui.LightInfluence = 1 -- lit like the board, not glowing
+	gui.Active = false
+	gui.Parent = panel
+	local function text(name: string, value: string, font: Enum.Font, px: number, py: number, sx: number, sy: number)
+		local label = Instance.new("TextLabel")
+		label.Name = name
+		label.BackgroundTransparency = 1
+		label.Position = UDim2.fromScale(px, py)
+		label.Size = UDim2.fromScale(sx, sy)
+		label.Font = font
+		label.Text = value
+		label.TextColor3 = ad.ink
+		label.TextScaled = true
+		label.Parent = gui
+	end
+	local left = 0.04
+	if ad.icon then
+		text("Icon", ad.icon, Enum.Font.GothamBold, 0.02, 0.14, 0.13, 0.72)
+		left = 0.16
+	end
+	text("Title", ad.title, ad.font, left, 0.1, 0.96 - left, 0.5)
+	text("Line", ad.line, ad.font, left, 0.62, 0.96 - left, 0.26)
+end
+
+-- Boards, glass and everything on them. Boards and Glass are what skaters bump into; Trim is
+-- look only and reaches at most 0.05 stud past the boards' inside face.
+local function buildBoards(Config: any, rink: Instance): (number, number, number)
+	for _, name in { "Boards", "Glass", "Trim" } do
+		local old = rink:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
+	end
+	local R = Config.Rink
+	local c = R.Center
+	local HX, HZ, CR = R.HalfLength, R.HalfWidth, R.CornerRadius
+	local T = R.BoardThickness
+	local PLASTIC = Enum.Material.SmoothPlastic
+	local function folder(name: string): Folder
+		local f = Instance.new("Folder")
+		f.Name = name
+		return f
+	end
+	local boards, glass, trim = folder("Boards"), folder("Glass"), folder("Trim")
+	wallRing(R, boards, "Board", R.BoardHeight, T, T / 2, 0, BOARD_COLOR, PLASTIC, 0)
+	wallRing(R, glass, "Glass", R.GlassHeight, R.GlassThickness, T / 2, R.BoardHeight, GLASS_COLOR, PLASTIC, GLASS_TRANSPARENCY)
+	for _, p in glass:GetChildren() do
+		(p :: BasePart).CastShadow = false
+	end
+
+	wallRing(R, trim, "Strip", STRIP_HEIGHT, 0.2, 0.07, 0, STRIP_COLOR, PLASTIC, 0)
+	wallRing(R, trim, "Cap", CAP_HEIGHT, T + 0.1, T / 2, R.BoardHeight - CAP_HEIGHT + 0.02, CAP_COLOR, PLASTIC, 0)
+
+	-- The ice's lines carry on up the boards.
+	local lineHeight = R.BoardHeight - CAP_HEIGHT - STRIP_HEIGHT
+	local lineY = R.IceY + STRIP_HEIGHT + lineHeight / 2
+	local goalX = HX - Config.Goal.LineFromEnd
+	for _, side in { -1, 1 } do
+		local z = c.Z + side * (HZ + 0.06)
+		marking("CenterLine", trim, Vector3.new(0.8, lineHeight, 0.2), CFrame.new(c.X, lineY, z), RED)
+		for _, sx in { -1, 1 } do
+			marking("BlueLine", trim, Vector3.new(1, lineHeight, 0.2), CFrame.new(c.X + sx * R.BlueLineFromCenter, lineY, z), BLUE)
+			-- The goal line meets the boards in the corner: turn it to lie on the wall there.
+			local dx = goalX - (HX - CR)
+			local dir = Vector3.new(sx * dx / CR, 0, side * math.sqrt(1 - (dx / CR) ^ 2))
+			local pos = Vector3.new(c.X + sx * (HX - CR), lineY, c.Z + side * (HZ - CR)) + dir * (CR + 0.05)
+			marking("GoalLine", trim, Vector3.new(0.23, lineHeight, 0.2), CFrame.lookAt(pos, pos + dir), RED)
+		end
+	end
+
+	-- Posts between the glass panels.
+	local postY = R.IceY + R.BoardHeight + R.GlassHeight / 2
+	local function post(x: number, z: number, outward: Vector3)
+		local pos = Vector3.new(c.X + x, postY, c.Z + z) + outward * (T / 2)
+		marking("Post", trim, Vector3.new(0.28, R.GlassHeight + 0.1, R.GlassThickness + 0.16), CFrame.lookAt(pos, pos + outward), POST_COLOR)
+	end
+	local alongX, alongZ = 2 * (HX - CR), 2 * (HZ - CR)
+	local nx, nz = math.max(1, math.round(alongX / PANEL_LENGTH)), math.max(1, math.round(alongZ / PANEL_LENGTH))
+	for _, s in { -1, 1 } do
+		for i = 0, nx do
+			post(-alongX / 2 + alongX * i / nx, s * HZ, Vector3.new(0, 0, s))
+		end
+		for i = 0, nz do
+			post(s * HX, -alongZ / 2 + alongZ * i / nz, Vector3.new(s, 0, 0))
+		end
+		for _, sz in { -1, 1 } do
+			-- In the corners, on the joints between the flat glass pieces.
+			local every = math.max(1, math.round(PANEL_LENGTH / (CR * math.pi / 2 / R.CornerSegments)))
+			for i = every, R.CornerSegments - 1, every do
+				local a = i * (math.pi / 2) / R.CornerSegments
+				local dir = Vector3.new(s * math.cos(a), 0, sz * math.sin(a))
+				post(s * (HX - CR) + dir.X * CR, sz * (HZ - CR) + dir.Z * CR, dir)
+			end
+		end
+	end
+
+	for i, x in AD_X do
+		buildAd(R, trim, ADS_NORTH[i], x, -1)
+		buildAd(R, trim, ADS_SOUTH[i], x, 1)
+	end
+
+	for _, p in trim:GetChildren() do
+		local part = p :: BasePart
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+	end
+	local nb, ng, nt = #boards:GetChildren(), #glass:GetChildren(), #trim:GetChildren()
+	boards.Parent = rink
+	glass.Parent = rink
+	trim.Parent = rink
+	return nb, ng, nt
+end
+
+function RinkBuilder.buildBoards(Config: any): string
+	return string.format("%d boards, %d glass, %d trim", buildBoards(Config, workspace:WaitForChild("Rink")))
 end
 
 -- Half the rink's width (from center, along Z) at x along the length.
@@ -533,14 +711,7 @@ function RinkBuilder.build(Config: any): string
 	tmp:Destroy()
 
 	-- Boards and glass.
-	local boards = Instance.new("Folder")
-	boards.Name = "Boards"
-	boards.Parent = rink
-	wallRing(R, boards, "Board", R.BoardHeight, R.BoardThickness, R.BoardThickness / 2, 0, BOARD_COLOR, Enum.Material.SmoothPlastic, 0)
-	local glass = Instance.new("Folder")
-	glass.Name = "Glass"
-	glass.Parent = rink
-	wallRing(R, glass, "Glass", R.GlassHeight, R.GlassThickness, R.BoardThickness / 2, R.BoardHeight, GLASS_COLOR, Enum.Material.Glass, 0.8)
+	local boardCount, glassCount = buildBoards(Config, rink :: Instance)
 
 	local markCount = buildMarkings(Config, rink :: Instance)
 
@@ -551,8 +722,8 @@ function RinkBuilder.build(Config: any): string
 		2 * HX,
 		2 * HZ,
 		CR,
-		#boards:GetChildren(),
-		#glass:GetChildren(),
+		boardCount,
+		glassCount,
 		markCount,
 		HX - Config.Goal.LineFromEnd,
 		table.concat(goalReport, "; ")
