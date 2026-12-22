@@ -531,6 +531,9 @@ local function buildReflection(Config: any, rink: Instance): number
 		wall.Color = REFLECTED_SKY
 		wall.Material = Enum.Material.Neon
 		wall.Reflectance = 0
+		-- Reach down past the sheet's top: a gap there showed as a thin line across the ice.
+		wall.Size += Vector3.new(0, 0.6, 0)
+		wall.CFrame = CFrame.new(0, -0.3, 0) * wall.CFrame
 	end
 	local goals = rink:FindFirstChild("Goals") :: Instance
 	for _, goal in goals:GetChildren() do

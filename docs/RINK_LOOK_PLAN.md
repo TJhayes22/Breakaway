@@ -45,3 +45,13 @@ The net is real strands in one opaque mesh. See-through panels flickered and dre
 - Built by `RinkBuilder.buildBoards(cfg)`. Nothing uploaded: the ads are Studio text with emoji icons.
 - `Boards` and `Glass` (what skaters bump into) keep the same shapes; only the glass's color and material changed. `Trim` is look only: yellow bottom strip (0.6 high), blue cap rail, red and blue lines up the boards, dark posts about every 8 studs, ads.
 - Ads, picked by the user: Lefty's Dental, Lukewarm Cocoa Co., Third Period Nachos, Your Ad Here. Each shows once per side, with plain white gaps so the puck stays easy to see. Text and colors are in `ADS` at the top of `RinkBuilder`.
+
+## Stage 4: the building
+
+- **4a, `ServerStorage.ArenaBuilder.build(cfg)`** makes `Workspace.Arena`: floor, painted walls (x = +-112, z = +-64), roof at 33, trusses, 36 lamps. Look only: no collision, no shadows. Nothing uploaded.
+- **Lighting:** the sun, moved straight overhead (latitude 23.5, clock 12), shines through the shadowless roof as the rink's ceiling light, so players' shadows fall right below them. The puck is too small to show a shadow at any setting tried. The glowing tubes are only for show. Set by `ArenaBuilder.lighting()`.
+- Outdoor lighting before this, in case it's needed: Ambient and OutdoorAmbient 70,70,70; Brightness 3; ClockTime 14.5; latitude 0; environment diffuse and specular 1; ShadowSoftness 0.2; Atmosphere density 0.3; Bloom intensity 1; SunRays on.
+- The replay camera (z = -52.5, y = 22) is inside the walls and below the trusses (27.5). Keep the space in front of it clear.
+- Known: a very high lob (31 studs in a test) passes through the trusses and lamps, since they are look only.
+- **4b plan:** a black scoreboard with glowing numbers on each end wall, showing the match's shared score, period and clock.
+- **4c plan:** empty metal bleachers, players' and penalty benches, small extras. Banner ideas pitched: Participants 1994; 4th Place (of 4) 2003; Most Improved Parking Lot 2011; Roof Fixed 2008/2009/2012; Lost & Found Champions: 41 Left Gloves.
