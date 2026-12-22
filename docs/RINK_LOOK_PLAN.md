@@ -28,3 +28,14 @@ The net is real strands in one opaque mesh. See-through panels flickered and dre
 **Collision parts:** 16 of 18 are the same as before. The two sloped side pieces of the east goal used to face the other way; they now slope correctly, like the west goal's. Only skaters touch them.
 
 **Live check** (server, bots): shots into the middle, a back corner, up high and the west net stay in; a post shot bounces out; shots at the outside of the net stop there; skaters stop at the side, back and front. No script errors on the client.
+
+## Stage 2: ice and markings
+
+- Built by `RinkBuilder.buildMarkings(cfg)` from plain parts, so the markings needed no upload. Sizes are in `Config.Rink` (NHL sizes scaled to this rink). All of it is look only: no collision.
+- The visible ice went from the Ice material (cloudy pattern) to smooth near-white with a slight shine. The invisible ice that skaters stand on is unchanged.
+- **Paint** fades a third of the way to the ice's color (`PAINT_FADE = 0.33`), as if under a layer of ice (user's photo reference).
+- **Mirrored reflections: slight** (`ICE_SEE_THROUGH = 0.1`; 0.28 was too strong, 0 too plain, 2026-12-22). **Goals only**: the user didn't like the boards reflecting, so the copies of the boards are plain walls in the background color. How they work: Roblox ice can only reflect the sky, so `buildReflection` puts upside-down copies of the boards and goals under slightly see-through ice (`ICE_SEE_THROUGH`). It must be run again after changing boards or goals (`buildGoals` and `build` do it). Players, sticks and the puck are not mirrored.
+- **Skate marks:** material variant `RinkIce`, on the ice and the paint. Images drawn by `tools/textures/build_ice.py` into `assets/ice/`, uploaded 2026-12-22 (approved): color 100547553043198, normal 121531231243937, roughness 133011905297241. One tile is 30 studs.
+- **Each circle must be one merged part.** Left as about 70 small pieces, circles broke up when seen from the other end of the rink; raising the paint didn't help, merging (plus 0.3-wide lines, was 0.2) did.
+- Paint tops sit 0.010 to 0.021 above the ice, in three layers.
+- Live check: puck slides over the paint at a constant height and straight; a skater crosses it with 0.001 height change; no client errors.

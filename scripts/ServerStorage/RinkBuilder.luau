@@ -18,13 +18,15 @@
 --   IceSurface  the visible ice: one rounded sheet reaching 1 stud under the boards
 --   Boards      straight runs + CornerSegments flat pieces per corner, inner face on the wall
 --   Glass       the same on top of the boards
---   Markings    center line, center dot, blue lines, goal lines, creases
+--   Markings    lines, faceoff circles and dots, referee's crease, goalie creases
+--   Reflection  upside-down copies of the goals, seen faintly through the ice
 --   Goals       GoalEast / GoalWest: invisible posts, crossbar and net walls (what skaters
 --               bump into) plus "Look", a copy of ServerStorage.GoalModel (what you see:
 --               tools/blender/build_goal.py, docs/RINK_LOOK_PLAN.md)
 --
--- Creases only (after changing Config.Goalie.CreaseRadius), without rebuilding the rest:
---   print(require(game.ServerStorage.RinkBuilder:Clone()).buildCreases(cfg))
+-- Markings and the ice's color only (after changing the painted sizes in Config.Rink or
+-- Config.Goalie.CreaseRadius), without rebuilding the rest:
+--   print(require(game.ServerStorage.RinkBuilder:Clone()).buildMarkings(cfg))
 -- Goals only (after changing Config.Goal or the net's look):
 --   print(require(game.ServerStorage.RinkBuilder:Clone()).buildGoals(cfg))
 
@@ -32,11 +34,29 @@ local RinkBuilder = {}
 
 local BOARD_COLOR = Color3.fromRGB(250, 250, 250)
 local GLASS_COLOR = Color3.fromRGB(200, 230, 255)
-local ICE_COLOR = Color3.fromRGB(235, 245, 255)
-local RED = Color3.fromRGB(200, 30, 30)
-local BLUE = Color3.fromRGB(30, 70, 200)
-local CREASE_COLOR = Color3.fromRGB(150, 200, 245)
-local CREASE_STRIP = 0.25 -- width of the strips the crease half circle is painted with
+local ICE_COLOR = Color3.fromRGB(255, 251, 246) -- multiplies the scratch image, which is slightly blue
+local ICE_MATERIAL = Enum.Material.SmoothPlastic -- was Ice: its cloudy pattern hid the puck and the lines
+local ICE_SHINE = 0.06 -- reflectance
+-- Skate cuts (tools/textures/build_ice.py), used on the ice and on the paint.
+local ICE_VARIANT = "RinkIce"
+local ICE_STUDS_PER_TILE = 30
+local ICE_COLOR_MAP = "rbxassetid://100547553043198"
+local ICE_NORMAL_MAP = "rbxassetid://121531231243937"
+local ICE_ROUGHNESS_MAP = "rbxassetid://133011905297241"
+-- Roblox ice can only reflect the sky, so the goals are mirrored below it and the ice
+-- is a little see-through. Higher = stronger reflections and fainter ice. 0 = off (0.28 was too
+-- strong; 2026-12-22 playtest).
+local ICE_SEE_THROUGH = 0.1
+local REFLECTED_SKY = Color3.fromRGB(150, 160, 168) -- what shows where nothing is mirrored
+-- Paint under the ice: a little softer than pure red and blue.
+local RED = Color3.fromRGB(212, 38, 38)
+local BLUE = Color3.fromRGB(34, 78, 168)
+local CREASE_COLOR = Color3.fromRGB(128, 200, 232)
+-- How far the paint fades toward the ice's color, as if seen through a layer of ice. 0 = full color.
+local PAINT_FADE = 0.33
+local LINE = 0.3 -- width of the thin painted lines (circles, hash marks, crease outline)
+-- Height of each paint layer's top above the ice, so crossing paint never flickers.
+local TOP_FILL, TOP_LINE, TOP_CIRCLE = 0.010, 0.015, 0.021
 local ICE_MARGIN = 1 -- the visible ice reaches this far under the boards
 
 local function newPart(className: string, name: string, parent: Instance): BasePart
@@ -124,43 +144,246 @@ local function halfWidthAt(R: any, x: number): number
 	return (HZ - CR) + math.sqrt(math.max(CR * CR - dx * dx, 0))
 end
 
--- The goalie crease (docs/MATCH_PLAN.md §11, Q49): a light blue half circle of radius
--- Config.Goalie.CreaseRadius in front of each goal line, look only. Painted as thin strips
--- running out from the goal line's outer edge, just under the line paint. Replaces any
--- existing crease parts in `marks`.
-local function buildCreases(Config: any, marks: Instance): number
-	for _, child in marks:GetChildren() do
-		if child.Name:sub(1, 6) == "Crease" then
-			child:Destroy()
-		end
+-- All the paint on the ice, look only (docs/RINK_LOOK_PLAN.md stage 2). Replaces
+-- Workspace.Rink.Markings.
+local function buildMarkings(Config: any, rink: Instance): number
+	local old = rink:FindFirstChild("Markings")
+	if old then
+		old:Destroy()
 	end
+	local marks = Instance.new("Folder")
+	marks.Name = "Markings"
 	local R = Config.Rink
 	local c = R.Center
-	local radius = Config.Goalie.CreaseRadius
-	local lineEdge = Config.Goal.BarRadius -- start at the goal line paint's outer edge
-	local y = R.IceY + 0.01 - 0.001
-	local n = 0
-	for _, sgn in { 1, -1 } do
-		local tag = if sgn > 0 then "E" else "W"
-		local gx = c.X + sgn * (R.HalfLength - Config.Goal.LineFromEnd)
-		local strips = math.floor(2 * radius / CREASE_STRIP + 0.5)
-		for i = 0, strips - 1 do
-			local z = -radius + (i + 0.5) * CREASE_STRIP
-			local reach = math.sqrt(math.max(0, radius * radius - z * z))
-			if reach > lineEdge + 0.02 then
-				local len = reach - lineEdge
-				local x = gx - sgn * (lineEdge + len / 2) -- out of the net is -sgn
-				marking("Crease" .. tag, marks, Vector3.new(len, 0.018, CREASE_STRIP), CFrame.new(x, y, c.Z + z), CREASE_COLOR)
-				n += 1
-			end
+
+	-- Merges everything `draw` paints into one part. Roblox stops drawing tiny parts far away,
+	-- so circles left in pieces broke up from the other end of the rink.
+	local function merged(name: string, draw: () -> ())
+		local all = marks
+		local pieces = Instance.new("Folder")
+		pieces.Parent = workspace
+		marks = pieces
+		draw()
+		marks = all
+		local list = pieces:GetChildren() :: { any }
+		local first = table.remove(list, 1) :: Part
+		local union = first:UnionAsync(list, Enum.CollisionFidelity.Box, Enum.RenderFidelity.Precise)
+		union.Name = name
+		union.UsePartColor = true
+		union.Color = first.Color
+		union.Material = Enum.Material.SmoothPlastic
+		union.Anchored = true
+		union.CanCollide = false
+		union.CanQuery = false
+		union.CanTouch = false
+		union.CastShadow = false
+		union.Parent = marks
+		pieces:Destroy()
+	end
+
+	-- A flat box of paint centered at (x, z), its top at `top` above the ice.
+	local function box(name: string, x: number, z: number, sx: number, sz: number, color: Color3, top: number)
+		marking(name, marks, Vector3.new(sx, 0.02, sz), CFrame.new(c.X + x, R.IceY + top - 0.01, c.Z + z), color)
+	end
+	local function dot(name: string, x: number, z: number, radius: number, color: Color3)
+		marking(name, marks, Vector3.new(0.02, 2 * radius, 2 * radius), CFrame.new(c.X + x, R.IceY + TOP_CIRCLE - 0.01, c.Z + z) * CFrame.Angles(0, 0, math.pi / 2), color, Enum.PartType.Cylinder)
+	end
+	-- An arc from angle a0 to a1 (0 = +X, pi/2 = +Z) whose outer edge is at `radius`, made of
+	-- short pieces that meet at the outer edge.
+	local function arc(name: string, x: number, z: number, radius: number, a0: number, a1: number, color: Color3)
+		local n = math.ceil((a1 - a0) * radius / 0.8)
+		local step = (a1 - a0) / n
+		local mid = radius - LINE / 2
+		local len = 2 * radius * math.tan(step / 2)
+		for i = 1, n do
+			local a = a0 + (i - 0.5) * step
+			local pos = Vector3.new(c.X + x + math.cos(a) * mid, R.IceY + TOP_CIRCLE - 0.01, c.Z + z + math.sin(a) * mid)
+			marking(name, marks, Vector3.new(LINE, 0.02, len), CFrame.new(pos) * CFrame.Angles(0, -a, 0), color)
 		end
 	end
-	return n
+
+	-- Lines across the rink.
+	box("CenterLine", 0, 0, 0.8, 2 * R.HalfWidth, RED, TOP_LINE)
+	local goalX = R.HalfLength - Config.Goal.LineFromEnd
+	for _, sgn in { 1, -1 } do
+		local tag = if sgn > 0 then "E" else "W"
+		local bx = sgn * R.BlueLineFromCenter
+		box("BlueLine" .. tag, bx, 0, 1, 2 * halfWidthAt(R, c.X + bx), BLUE, TOP_LINE)
+		-- As wide as the posts and centered on them (Q46): a puck that counts as a goal
+		-- (PuckGoal.goalAt: wholly past the posts' back edge) is also wholly past the paint.
+		local gx = sgn * goalX
+		box("GoalLine" .. tag, gx, 0, 2 * Config.Goal.BarRadius, 2 * (halfWidthAt(R, c.X + gx) - 0.05), RED, TOP_LINE)
+	end
+
+	-- Center.
+	local CR = R.CircleRadius
+	merged("CenterCircle", function()
+		arc("Arc", 0, 0, CR, 0, 2 * math.pi, BLUE)
+	end)
+	dot("CenterDot", 0, 0, 0.6, BLUE)
+	-- Referee's crease, at the +Z side boards.
+	merged("RefereeCrease", function()
+		arc("Arc", 0, R.HalfWidth, R.RefereeCreaseRadius, math.pi, 2 * math.pi, RED)
+	end)
+
+	for _, sx in { 1, -1 } do
+		for _, sz in { 1, -1 } do
+			local z = sz * R.FaceoffFromMiddle
+			dot("NeutralDot", sx * (R.BlueLineFromCenter - R.NeutralDotFromBlueLine), z, 0.9, RED)
+			-- End zone faceoff circle.
+			local x = sx * (goalX - R.FaceoffFromGoalLine)
+			dot("FaceoffDot", x, z, 0.9, RED)
+			merged("FaceoffCircle", function()
+				arc("Arc", x, z, CR, 0, 2 * math.pi, RED)
+				for _, hx in { 1, -1 } do
+					for _, hz in { 1, -1 } do
+						-- Hash marks: two short lines sticking out of the circle on its board side
+						-- and its middle side.
+						local edge = math.sqrt(CR * CR - 1.5 * 1.5)
+						box("HashMark", x + hx * 1.5, z + hz * (edge + 0.8), LINE, 1.7, RED, TOP_CIRCLE)
+						-- The four L marks around the dot.
+						local lx, lz = 1.9, 0.75
+						box("LMark", x + hx * (lx + 1.6), z + hz * lz, 3.2, LINE, RED, TOP_CIRCLE)
+						box("LMark", x + hx * (lx + LINE / 2), z + hz * (lz + LINE / 2 + 1.2), LINE, 2.4, RED, TOP_CIRCLE)
+					end
+				end
+			end)
+		end
+	end
+
+	-- Goalie creases (docs/MATCH_PLAN.md §11, Q49): a blue half disc of Config.Goalie.CreaseRadius
+	-- in front of each goal line, outlined in red.
+	local radius = Config.Goalie.CreaseRadius
+	local lineEdge = Config.Goal.BarRadius
+	for _, sgn in { 1, -1 } do
+		local tag = if sgn > 0 then "E" else "W"
+		local gx = sgn * goalX
+		local r = radius - LINE / 2 -- the fill ends under the outline's middle
+		local cf = CFrame.new(c.X + gx, R.IceY + TOP_FILL - 0.01, c.Z)
+		local tmp = Instance.new("Folder")
+		tmp.Parent = workspace
+		local disc = marking("Disc", tmp, Vector3.new(0.02, 2 * r, 2 * r), cf * CFrame.Angles(0, 0, math.pi / 2), CREASE_COLOR, Enum.PartType.Cylinder)
+		-- Cut away the half in the net, up to the goal line's outer edge.
+		local cutter = marking("Cut", tmp, Vector3.new(2 * r, 1, 3 * r), cf * CFrame.new(sgn * (r - lineEdge), 0, 0), CREASE_COLOR)
+		local fill = (disc :: Part):SubtractAsync({ cutter })
+		fill.Name = "Crease" .. tag
+		fill.UsePartColor = true
+		fill.Color = CREASE_COLOR
+		fill.Material = Enum.Material.SmoothPlastic
+		fill.Anchored = true
+		fill.CanCollide = false
+		fill.CanQuery = false
+		fill.CanTouch = false
+		fill.CastShadow = false
+		fill.Parent = marks
+		tmp:Destroy()
+		local a0 = if sgn > 0 then math.pi / 2 else -math.pi / 2
+		merged("CreaseLine" .. tag, function()
+			arc("Arc", gx, 0, radius, a0, a0 + math.pi, RED)
+		end)
+	end
+
+	for _, p in marks:GetChildren() do
+		(p :: BasePart).MaterialVariant = ICE_VARIANT;
+		(p :: BasePart).Color = (p :: BasePart).Color:Lerp(ICE_COLOR, PAINT_FADE)
+	end
+	marks.Parent = rink
+	return #marks:GetChildren()
 end
 
-function RinkBuilder.buildCreases(Config: any): string
-	local marks = workspace:WaitForChild("Rink"):WaitForChild("Markings")
-	return string.format("%d crease strips", buildCreases(Config, marks))
+local function styleIce(surface: PartOperation)
+	local service = game:GetService("MaterialService")
+	local variant = service:FindFirstChild(ICE_VARIANT) :: MaterialVariant?
+	if not variant then
+		local new = Instance.new("MaterialVariant")
+		new.Name = ICE_VARIANT
+		new.Parent = service
+		variant = new
+	end
+	local v = variant :: MaterialVariant
+	v.BaseMaterial = ICE_MATERIAL
+	v.StudsPerTile = ICE_STUDS_PER_TILE
+	v.ColorMap = ICE_COLOR_MAP
+	v.NormalMap = ICE_NORMAL_MAP
+	v.RoughnessMap = ICE_ROUGHNESS_MAP
+	surface.MaterialVariant = ICE_VARIANT
+	surface.Color = ICE_COLOR
+	surface.Material = ICE_MATERIAL
+	surface.Reflectance = ICE_SHINE
+	surface.Transparency = ICE_SEE_THROUGH
+end
+
+-- The goals seen in the ice: look only. Run again after changing the goals or boards.
+local function buildReflection(Config: any, rink: Instance): number
+	local old = rink:FindFirstChild("Reflection")
+	if old then
+		old:Destroy()
+	end
+	if ICE_SEE_THROUGH <= 0 then
+		return 0
+	end
+	local iceY = Config.Rink.IceY
+	local folder = Instance.new("Folder")
+	folder.Name = "Reflection"
+	local function flip(v: Vector3): Vector3
+		return Vector3.new(v.X, -v.Y, v.Z)
+	end
+	-- A mirror image isn't a rotation, so one of the part's own axes is flipped back: boards are
+	-- the same upside down, and the goal is the same left to right.
+	local function mirror(p: BasePart, flipX: boolean): BasePart
+		local q = p:Clone()
+		q:ClearAllChildren()
+		q.Anchored = true
+		q.CanCollide = false
+		q.CanQuery = false
+		q.CanTouch = false
+		q.CastShadow = false
+		local cf = p.CFrame
+		local pos = Vector3.new(cf.X, 2 * iceY - cf.Y, cf.Z)
+		local x, y = flip(cf.XVector), flip(cf.YVector)
+		q.CFrame = CFrame.fromMatrix(pos, if flipX then -x else x, if flipX then y else -y, flip(cf.ZVector))
+		q.Parent = folder
+		return q
+	end
+	local boards = rink:FindFirstChild("Boards") :: Instance
+	for _, p in boards:GetChildren() do
+		-- Plain walls in the sheet's color: they close the sides off without showing the boards
+		-- (the user didn't like the boards reflecting; 2026-12-22).
+		local wall = mirror(p :: BasePart, false)
+		wall.Color = REFLECTED_SKY
+		wall.Material = Enum.Material.Neon
+		wall.Reflectance = 0
+	end
+	local goals = rink:FindFirstChild("Goals") :: Instance
+	for _, goal in goals:GetChildren() do
+		for _, p in (goal:FindFirstChild("Look") :: Instance):GetChildren() do
+			mirror(p :: BasePart, true)
+		end
+	end
+	-- A plain sheet just under the mirrored goals, closing the space off.
+	local sky = (rink:FindFirstChild("IceSurface") :: BasePart):Clone()
+	sky.Name = "ReflectedSky"
+	sky:ClearAllChildren()
+	sky.CFrame += Vector3.new(0, -4.3, 0)
+	sky.Color = REFLECTED_SKY
+	sky.Material = Enum.Material.Neon -- even color, no shadows
+	sky.MaterialVariant = ""
+	sky.Reflectance = 0
+	sky.Transparency = 0
+	sky.CastShadow = false
+	sky.Parent = folder
+	folder.Parent = rink
+	return #folder:GetChildren()
+end
+
+function RinkBuilder.buildReflection(Config: any): string
+	return string.format("%d mirrored parts", buildReflection(Config, workspace:WaitForChild("Rink")))
+end
+
+function RinkBuilder.buildMarkings(Config: any): string
+	local rink = workspace:WaitForChild("Rink")
+	styleIce(rink:FindFirstChild("IceSurface") :: PartOperation)
+	return string.format("%d markings", buildMarkings(Config, rink))
 end
 
 local function buildGoals(Config: any, rink: Instance): { string }
@@ -256,7 +479,9 @@ function RinkBuilder.buildGoals(Config: any): string
 	if old then
 		old:Destroy()
 	end
-	return table.concat(buildGoals(Config, rink), "; ")
+	local report = buildGoals(Config, rink)
+	buildReflection(Config, rink)
+	return table.concat(report, "; ")
 end
 
 function RinkBuilder.build(Config: any): string
@@ -299,9 +524,8 @@ function RinkBuilder.build(Config: any): string
 	local surface = a:UnionAsync(others)
 	surface.Name = "IceSurface"
 	surface.Anchored = true
-	surface.Color = ICE_COLOR
-	surface.Material = Enum.Material.Ice
 	surface.UsePartColor = true
+	styleIce(surface :: PartOperation)
 	surface.CanCollide = false
 	surface.CanQuery = false
 	surface.CanTouch = false
@@ -318,26 +542,10 @@ function RinkBuilder.build(Config: any): string
 	glass.Parent = rink
 	wallRing(R, glass, "Glass", R.GlassHeight, R.GlassThickness, R.BoardThickness / 2, R.BoardHeight, GLASS_COLOR, Enum.Material.Glass, 0.8)
 
-	-- Markings, painted just above the ice.
-	local marks = Instance.new("Folder")
-	marks.Name = "Markings"
-	marks.Parent = rink
-	local y = R.IceY + 0.01
-	marking("CenterLine", marks, Vector3.new(0.6, 0.02, 2 * HZ), CFrame.new(c.X, y, c.Z), RED)
-	marking("CenterDot", marks, Vector3.new(0.022, 2, 2), CFrame.new(c.X, y + 0.001, c.Z) * CFrame.Angles(0, 0, math.pi / 2), BLUE, Enum.PartType.Cylinder)
-	for _, sgn in { 1, -1 } do
-		local tag = if sgn > 0 then "E" else "W"
-		local bx = c.X + sgn * R.BlueLineFromCenter
-		marking("BlueLine" .. tag, marks, Vector3.new(1, 0.02, 2 * halfWidthAt(R, bx)), CFrame.new(bx, y, c.Z), BLUE)
-		local gx = c.X + sgn * (HX - Config.Goal.LineFromEnd)
-		-- As wide as the posts and centered on them (Q46): a puck that counts as a goal
-		-- (PuckGoal.goalAt: wholly past the posts' back edge) is also wholly past the paint.
-		marking("GoalLine" .. tag, marks, Vector3.new(2 * Config.Goal.BarRadius, 0.02, 2 * (halfWidthAt(R, gx) - 0.05)), CFrame.new(gx, y, c.Z), RED)
-	end
-
-	buildCreases(Config, marks)
+	local markCount = buildMarkings(Config, rink :: Instance)
 
 	local goalReport = buildGoals(Config, rink :: Instance)
+	buildReflection(Config, rink :: Instance)
 	return string.format(
 		"Rink %d x %d, corners %d: %d boards, %d glass, %d markings, goal lines at x = +-%.1f. %s",
 		2 * HX,
@@ -345,7 +553,7 @@ function RinkBuilder.build(Config: any): string
 		CR,
 		#boards:GetChildren(),
 		#glass:GetChildren(),
-		#marks:GetChildren(),
+		markCount,
 		HX - Config.Goal.LineFromEnd,
 		table.concat(goalReport, "; ")
 	)

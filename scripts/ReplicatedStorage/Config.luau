@@ -304,6 +304,13 @@ Config.Rink = {
 	GlassThickness = 0.4,
 	CornerSegments = 16, -- flat board/glass pieces per rounded corner
 	BlueLineFromCenter = 22, -- was 20 on the 160-long rink
+	-- Painted circles and dots, look only (docs/RINK_LOOK_PLAN.md stage 2): NHL sizes scaled to
+	-- this rink (about 0.88 stud per foot).
+	CircleRadius = 13.2, -- center circle and the four end faceoff circles (outer edge)
+	FaceoffFromGoalLine = 17.6, -- end faceoff dots, out from the goal line
+	FaceoffFromMiddle = 19.8, -- all faceoff dots except center: sideways from the rink's long middle
+	NeutralDotFromBlueLine = 4.6, -- neutral zone dots, from the blue line's middle toward center
+	RefereeCreaseRadius = 8.8, -- half circle at the side boards by the scorer's table (+Z side)
 	-- The wall has no top: boards, glass and above all count, so the puck never leaves.
 	BoardRestitution = 0.2, -- share of the speed into the wall that comes back on a hit
 	BoardFriction = 0.1, -- friction during a wall hit: slows the puck along the wall
