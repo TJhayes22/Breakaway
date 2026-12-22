@@ -631,16 +631,16 @@ local function buildGoals(Config: any, rink: Instance): { string }
 			local wedge = net("WedgePart", "NetSide" .. tag .. "Back")
 			wedge.Size = Vector3.new(NT, TOP, DB - DT)
 			local cpos = wp((DT + DB) / 2, TOP / 2, zs)
-			wedge.CFrame = CFrame.fromMatrix(cpos, Vector3.zAxis, Vector3.yAxis, Vector3.new(s, 0, 0))
+			-- A wedge is high at its +Z end: point that at the goal mouth. The X axis must be Y x Z;
+			-- a mirrored set looks right in Edit but Roblox turns the part around on loading.
+			local toMouth = Vector3.new(-s, 0, 0)
+			wedge.CFrame = CFrame.fromMatrix(cpos, Vector3.yAxis:Cross(toMouth), Vector3.yAxis, toMouth)
 			local params = RaycastParams.new()
 			params.FilterType = Enum.RaycastFilterType.Include
 			params.FilterDescendantsInstances = { wedge }
 			local function heightAt(x: number): number
 				local hit = workspace:Raycast(wp(x, TOP + 2, zs), Vector3.new(0, -TOP - 4, 0), params)
 				return if hit then hit.Position.Y - R.IceY else -1
-			end
-			if heightAt(DT + 0.1) < heightAt(DB - 0.1) then
-				wedge.CFrame = CFrame.fromMatrix(cpos, -Vector3.zAxis, Vector3.yAxis, Vector3.new(-s, 0, 0))
 			end
 			table.insert(report, string.format("%s %s net side: %.2f high near the top net, %.2f near the base", info.name, tag, heightAt(DT + 0.1), heightAt(DB - 0.1)))
 		end

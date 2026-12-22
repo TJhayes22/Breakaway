@@ -29,10 +29,12 @@ FRAME_R = 0.12  # posts and crossbar (0.02 over the collision bar)
 CORNER_R = 0.35  # rounded top corners
 MESH = float(os.environ.get("GOAL_MESH", "0.25"))  # gap between strands
 STRAND = float(os.environ.get("GOAL_STRAND", "0.035"))  # strand width
-BULGE = 0.2  # the net's sides and back sit up to this far outside the collision walls
+BULGE = 0.04  # the net's sides and back sit up to this far outside the collision walls. Was 0.2:
+# pucks lying against the outside sank into the padding (2026-12-22 playtest)
 SAG = 0.12  # the back hangs inward by this halfway up
 TOP_SAG = 0.05
-ROUND = 6.5  # squareness of the curve around the back (2 = ellipse, high = box)
+ROUND = 14  # was 6.5: a puck in the back corner poked out through the padding.
+# squareness of the curve around the back (2 = ellipse, high = box)
 SKIRT_H = 0.42
 RAIL_R = 0.045
 
@@ -224,8 +226,9 @@ for i, a in enumerate(pads):
         out = -out
     # Soft folds in the canvas.
     w = 0.014 * math.sin(i * 1.9) + 0.010 * math.sin(i * 0.83 + 1)
-    section = [(-0.08, 0.0), (-0.085, 0.16), (-0.065, 0.32), (-0.03, SKIRT_H + 0.01),
-               (0.03, SKIRT_H + 0.01), (0.075 + w, 0.32), (0.12 + w, 0.16), (0.17 + 1.6 * w, 0.0)]
+    # Up to a lying puck's height it stays within the collision walls' thickness.
+    section = [(-0.06, 0.0), (-0.06, 0.2), (-0.055, 0.32), (-0.03, SKIRT_H + 0.01),
+               (0.03, SKIRT_H + 0.01), (0.03 + 0.6 * w, 0.32), (0.008, 0.2), (0.008, 0.0)]
     row = []
     for o, y in section:
         # Follow the net's lean as it rises.
@@ -275,6 +278,12 @@ for i in range(91):
 print(f"FIT puck in the back corner shows {worst:.2f} past the drawn net")
 print(f"FIT back: drawn net minus wall at y=0.1/2/3.5: " + ", ".join(
     f"{depth(y) - (DB + (DT - DB) * y / TOP):+.2f}" for y in (0.1, 2, 3.5)))
+
+# Pucks lying outside against the walls (0.05 thick half + 0.01 skin): how far the padding reaches in.
+low = [v.co for v in objs[2].data.vertices if v.co.z <= 0.2]
+over_side = max(abs(v.x) for v in low) - (W + WALL)
+over_back = max(v.y for v in low) - (DB + WALL)
+print(f"FIT padding over a puck lying outside: side {over_side:+.3f}, back {over_back:+.3f} (0 or less = clear)")
 
 SHOT = os.environ.get("GOAL_SHOT")
 bpy.ops.object.select_all(action="DESELECT")
