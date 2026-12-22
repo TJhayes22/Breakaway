@@ -181,6 +181,15 @@ Config.Stick = {
 	StickContactSideOn = 0.5, -- two blades overlapping over more than this share of their height push only sideways (else up or down)
 	StickContactPasses = 3, -- passes over all pairs per step (three sticks pressed together settle in a few)
 	StickContactMaxTurn = math.rad(20), -- most one push can turn a stick around its hands in one step
+
+	-- Blade on top of the puck (STICK_DESIGN.md §14.17): a blade lowered onto a loose puck
+	-- rests on it and drags it along, until it slides off the edge, lifts or yanks too fast.
+	CoverEnabled = true,
+	CoverDrag = 0.93, -- share of the blade's flat speed the covered puck keeps at CoverDragSpeed (1 = always exactly with it); it lags more on faster drags, so a quick drag slides off sooner
+	CoverDragSpeed = 10, -- studs/s: the drag speed where the puck keeps exactly CoverDrag (slower holds better, faster slips more)
+	CoverZone = 0.15, -- studs: the blade's bottom edge must be this close to the puck's center (seen from above) to rest on it
+	CoverReleaseSpeed = 15, -- studs/s: the puck stops following when it and the blade move apart faster than this (Q106); a hit wins (Q107)
+	CoverTolerance = 0.03, -- studs: at the start of the step the blade's bottom must be at most this far below the puck's top (coming from above)
 }
 
 Config.World = {

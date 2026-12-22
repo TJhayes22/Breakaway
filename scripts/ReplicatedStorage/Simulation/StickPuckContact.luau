@@ -30,6 +30,12 @@
 --   * Chip off the boards (§14.13): a blade on a pinned puck, tilted past ChipMinBladeOpen
 --     (either way) and flicked faster than ChipMinFlickSpeed, pops it up and out
 --     (Config.Stick.Chip*).
+--   * Blade on top (§14.17): a blade lowered onto a loose puck lying flat rests on its top
+--     (StickSim asks restOnPuck where it stops) and doesn't touch its side. The puck then
+--     takes the blade's flat speed there, less the faster it goes (CoverDrag of it at
+--     CoverDragSpeed), unless the two move apart faster than
+--     CoverReleaseSpeed (a fast yank, or another stick's hit). Off the edge (CoverZone) or
+--     lifted, the blade is no longer on top: it drops and its side pushes the puck out.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -135,6 +141,38 @@ local scratch: Piece = {
 	grip = false,
 }
 
+-- ===== The covered puck (STICK_DESIGN.md §14.17) =====
+-- Set each step by setPinnedPuck: a loose puck lying flat on the ice (not pinned), and the
+-- blade pieces restOnPuck found resting on its top this step.
+local cov = { active = false, x = 0, z = 0, top = 0 }
+local onTop: { [Piece]: boolean } = {}
+local COVER_GAP = 0.002 -- a blade rests this far above the puck's top, so the two never overlap
+
+-- A blade piece at pose cf, over a puck center at (px, pz): the height of its lowest long
+-- edge there, the center's distance (seen from above) from the nearest point of the blade's
+-- bottom, and whether the center is within the blade's length.
+local function edgeOver(piece: Piece, cf: CFrame, px: number, pz: number): (number, number, boolean)
+	local X, Y, Z = cf.XVector, cf.YVector, cf.ZVector
+	local c = cf.Position
+	local hh = X.X * X.X + X.Z * X.Z
+	if hh < 1e-4 then
+		return math.huge, math.huge, false
+	end
+	local s = ((px - c.X) * X.X + (pz - c.Z) * X.Z) / hh
+	local inside = math.abs(s) <= piece.halfLen
+	s = math.clamp(s, -piece.halfLen, piece.halfLen)
+	local dy = if Y.Y >= 0 then -piece.halfUp else piece.halfUp
+	local p = c + X * s + Y * dy -- middle of the bottom
+	local low = p.Y - math.abs(Z.Y) * piece.halfThick
+	-- Nearest point across the bottom's thickness.
+	local zh = Z.X * Z.X + Z.Z * Z.Z
+	local t = if zh > 1e-6
+		then math.clamp(((px - p.X) * Z.X + (pz - p.Z) * Z.Z) / zh, -piece.halfThick, piece.halfThick)
+		else 0
+	local gx, gz = p.X + Z.X * t - px, p.Z + Z.Z * t - pz
+	return low, math.sqrt(gx * gx + gz * gz), inside
+end
+
 -- A puck lying flat on the ice within PinGap of the boards: the boards' outward normal
 -- there, or nil.
 local function puckAtWall(p: Vector3, v: Vector3): (number?, number?)
@@ -224,16 +262,64 @@ end
 -- Called by Simulation each step, before the sticks move, with the puck as it is then.
 function StickPuckContact.setPinnedPuck(puck: BasePart?)
 	table.clear(held)
+	table.clear(onTop)
 	pin.active = false
-	if not (puck and C.Enabled and C.PinEnabled) then
+	cov.active = false
+	if not (puck and C.Enabled) then
 		return
 	end
 	local p = puck.Position
-	local nx, nz = puckAtWall(p, puck.AssemblyLinearVelocity)
+	local v = puck.AssemblyLinearVelocity
+	local nx, nz = nil, nil
+	if C.PinEnabled then
+		nx, nz = puckAtWall(p, v)
+	end
 	if nx and nz then
 		pin.active, pin.x, pin.z, pin.nx, pin.nz = true, p.X, p.Z, nx, nz
 		pin.py = puck.Size.X / 2 -- resting height, as in step()
+	elseif S.CoverEnabled and p.Y < Config.Puck.FlatOnIceY and math.abs(v.Y) < Config.Puck.FlatOnIceMaxVy then
+		-- Loose and flat on the ice: a blade can come down on it. Its top at the resting height.
+		cov.active, cov.x, cov.z, cov.top = true, p.X, p.Z, puck.Size.X
 	end
+end
+
+-- StickSim, for the blade piece moving from cf0 to cf1 this step: if it comes down on top
+-- of the loose puck, the pose where it rests there instead (raised straight up), and nil
+-- otherwise. It counts only if, at the start of the step, its bottom edge was at or above
+-- the puck's top (from the side, it hits the puck's side as usual), within CoverZone of the
+-- puck's center and within its length; or if it ends so, coming down from above. The puck
+-- moves with the blade, so the end pose is tested where the puck will be then: carried
+-- along with the blade. Also notes a blade already resting on it.
+function StickPuckContact.restOnPuck(piece: Piece, cf0: CFrame, cf1: CFrame): CFrame?
+	onTop[piece] = nil
+	if not cov.active then
+		return nil
+	end
+	local c = cf1.Position
+	if (c.X - cov.x) ^ 2 + (c.Z - cov.z) ^ 2 > (piece.halfLen + 1) ^ 2 then
+		return nil
+	end
+	local y0, d0, in0 = edgeOver(piece, cf0, cov.x, cov.z)
+	if y0 < cov.top - S.CoverTolerance then
+		return nil
+	end
+	local q = Vector3.new(cov.x, cov.top, cov.z)
+	if in0 and d0 <= S.CoverZone then
+		q = cf1:PointToWorldSpace(cf0:PointToObjectSpace(q))
+	end
+	local y1, d1, in1 = edgeOver(piece, cf1, q.X, q.Z)
+	if not in1 or d1 > S.CoverZone then
+		return nil
+	end
+	local rest = cov.top + COVER_GAP
+	if y1 > rest + 0.01 then
+		return nil -- above it, not on it
+	end
+	onTop[piece] = true
+	if y1 < rest then
+		return cf1 + Vector3.new(0, rest - y1, 0)
+	end
+	return nil
 end
 
 -- StickSim, for the blade piece moving from cf0 to cf1 this step: if it pushes into a
@@ -335,6 +421,8 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number): P
 	end
 	local chipPiece: Piece? = nil
 	local chipVp, chipSpeed, chipTilt = Vector3.zero, 0, 0
+	-- A blade resting on top of the puck (restOnPuck), if any.
+	local coverPiece: Piece? = nil
 	local chipOpenSin = math.sin(math.rad(S.ChipMinBladeOpen))
 	-- How far the blade's face is tilted off upright, either way (sine).
 	local function faceTilt(face: Vector3): number
@@ -472,6 +560,11 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number): P
 	-- Skip pieces that can't reach the puck this step.
 	local near: { Piece } = {}
 	for _, piece in pieces do
+		if onTop[piece] then
+			-- On the puck's top, not its side: no side contact (else it would shove it out).
+			coverPiece = coverPiece or piece
+			continue
+		end
 		local d = piece.cf.Position - p0
 		local range = piece.halfLen
 			+ PUCK_R
@@ -481,8 +574,32 @@ function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number): P
 			table.insert(near, piece)
 		end
 	end
+	-- Covered: the puck moves with the blade on it (CoverDrag of the blade's flat speed at the
+	-- spot over its center), unless the two are moving apart faster than CoverReleaseSpeed: a
+	-- yank too fast to follow, or another stick's hit last step that's carrying it out.
+	if coverPiece and flatY then
+		local center = coverPiece.cf.Position
+		local vp = coverPiece.vel + coverPiece.omega:Cross(Vector3.new(p0.X - center.X, flatY - center.Y, p0.Z - center.Z))
+		local rx, rz = vx - vp.X, vz - vp.Z
+		if rx * rx + rz * rz <= S.CoverReleaseSpeed * S.CoverReleaseSpeed then
+			-- It lags the blade more the faster the blade moves: CoverDrag of its speed at
+			-- CoverDragSpeed, nearly all of it on a slow drag, less on a quick one.
+			local hs = math.sqrt(vp.X * vp.X + vp.Z * vp.Z)
+			local share = math.max(0, 1 - (1 - S.CoverDrag) * hs / S.CoverDragSpeed)
+			vx, vz = vp.X * share, vp.Z * share
+			touched = true
+			lastPiece = coverPiece
+		end
+	end
 	if #near == 0 then
-		return nil
+		if not touched then
+			return nil
+		end
+		puck.AssemblyLinearVelocity = Vector3.new(vx, vy, vz)
+		if C.WritePosition then
+			puck.CFrame = CFrame.new(px, p0.Y, pz) * puck.CFrame.Rotation
+		end
+		return lastPiece
 	end
 
 	local n = C.SubSteps

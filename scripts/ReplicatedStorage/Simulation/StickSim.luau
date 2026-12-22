@@ -583,6 +583,11 @@ function StickSim.plan(rec: any, input: any, dt: number)
 		if onPuck then
 			fixed = onPuck
 		end
+		-- A blade coming down on top of a loose puck rests on it (§14.17).
+		local onTop = StickPuckContact.restOnPuck(pieces[1], blade.CFrame, fixed or bladeNext)
+		if onTop then
+			fixed = onTop
+		end
 		if fixed then
 			bladeNext = fixed
 			bladeVel = (fixed.Position - blade.Position) / dt
@@ -635,6 +640,7 @@ function StickSim.finish(rec: any, dt: number)
 			-- Pushed by another stick: keep it out of the boards and ice, then move at
 			-- exactly the speed (and turn) that lands it there.
 			local fixed = StickObstacles.resolve(blade.CFrame, plan.bladeNext)
+			fixed = StickPuckContact.restOnPuck(pieces[1], blade.CFrame, fixed or plan.bladeNext) or fixed
 			if fixed then
 				plan.towardNext += fixed.Position - plan.bladeNext.Position
 				plan.bladeNext = fixed

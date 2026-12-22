@@ -1166,7 +1166,7 @@ Top of the stick on screen (scroll 0; x −1 left … +1 right, y −1 bottom �
 
 ## 14. Plan: stick collisions (2026-12-21)
 
-**Status: plan agreed 2026-12-21 (all recommendations taken, §14.7). Stage 1 playtested and committed (ea52df6, §14.11). Stage 2 + chip playtested ("everything else feels good"), chip made easier (§14.13). Chip height now follows tilt and swing (§14.13, second update). Stage 3 (stick against stick, physics lift) built and measured (§14.16), waiting on your playtest.** Stage 4 gets its own short plan (Q92 answered, §14.6).
+**Status: plan agreed 2026-12-21 (all recommendations taken, §14.7). Stage 1 playtested and committed (ea52df6, §14.11). Stage 2 + chip playtested ("everything else feels good"), chip made easier (§14.13). Chip height now follows tilt and swing (§14.13, second update). Stage 3 (stick against stick, physics lift) playtested ("feels good"), committed and pushed (3e07112). Stage 4 (blade on top of the puck) built, playtested ("feels good"), speed-based slip, CoverDrag tuned to 0.93 (§14.19), waiting on your playtest.** Stage 4 gets its own short plan (Q92 answered, §14.6).
 
 ### 14.1 Your request
 
@@ -1565,3 +1565,105 @@ Whether this feels right (sticks that fight and slip) or too soft (you want a fi
 **Still open:**
 - Your own stick against a real player hasn't been tested (bots only).
 - `ChipDebug` is on. `[stick]` lines can be printed with the workspace attribute `StickContactDebug`. Both are test aids, to turn off before release.
+
+### 14.17 Stage 4 plan: blade on top of the puck (2026-12-21)
+
+**What it does:** you raise your blade a little, bring it over a puck lying on the ice and lower it. The blade comes to rest on top of the puck instead of passing through it. While it rests there, the puck moves with your blade: side to side, and pulled back toward you. It comes loose when your blade slides off its edge (the puck pops out at the side, as in your clip), when you lift off, or when you move too fast. This is your clip `puck_drag.mp4` with an unscrolled blade (Q92).
+
+**How it works:**
+1. **Resting on top** (`StickObstacles`): a puck lying flat on the ice becomes a floor under the blade: a disk at its top, 0.17 above the ice. It counts only if the bottom of the blade was above that disk at the start of the step, so a blade coming from the side still hits the puck's side as today. Your aim still asks for the ice, so the blade presses on the puck.
+2. **Moving with the blade** (`StickPuckContact`): while it rests, the puck's flat speed is set to the blade's speed at that spot, times `CoverDrag`. It is never pushed into the ice or lifted.
+3. **Coming loose**, from the geometry of each step:
+   - **Off the edge:** the blade's bottom edge gets more than `CoverZone` (proposed 0.15 of the puck's 0.25 radius) from the puck's center. The blade drops to the ice and its side pushes the puck out. The same applies past the toe or heel.
+   - **Lift:** you raise the blade off.
+   - **Speed:** the blade moves faster than `CoverReleaseSpeed` (proposed 15 studs/s; the pull-back in your clip is about 10). The blade then slides across the top and off.
+   - **Another stick hits the puck:** the hit wins (Q107).
+4. A puck pinned on the boards keeps today's pin rules. A puck in the air can't be covered.
+
+**Why:** it reuses the two pieces we already have, the blade's floor and obstacles and the stick-puck contact. Whether the puck is covered is worked out fresh from positions every step, with no stored "covered" state, so rollback stays safe.
+
+**Limitations:**
+- Our blade stands upright and is only 0.12 thick, so it rests on the puck along its thin bottom edge. Being "on top" means that edge is within `CoverZone` of the center: a strip about 0.3 wide at full reach. If that is too fiddly, `CoverZone` is the knob.
+- Today's lift tips the blade toe first, so its bottom edge slopes. Covering with the middle of the blade will work best.
+- No visual change: the blade simply sits on the puck.
+
+**Questions:**
+- **Q105, CoverDrag:** 1 means the puck moves exactly with the blade until it comes loose. 0.9 means the puck slowly slides out from under while you drag it. I recommend **1**, like PinDrag (Q93).
+- **Q106, release speed:** should a fast yank leave the puck behind (`CoverReleaseSpeed` 15), or no speed limit, so you only lose it off the edge? I recommend **15**, so it stays a finesse move.
+- **Q107, poke-out:** can another player's stick knock the puck out from under your blade? I recommend **yes**, the hit wins.
+
+**Checks:**
+- Cover the puck from above, from the front and from both sides.
+- Pull it back 4–5 studs in under 0.5 s and drag it sideways both ways. It stays under the blade.
+- Slide off the edge: the puck pops out gently, under 6 studs/s.
+- Lift off and fast yank: it comes loose.
+- A side approach is unchanged.
+- An opponent pokes it out.
+- No late network corrections.
+- Chips, pins and shots unchanged.
+- Cost.
+
+### 14.18 Stage 4 results: blade on top of the puck (2026-12-21)
+
+**Your answers:** Q105 `CoverDrag` 1, Q106 `CoverReleaseSpeed` 15, Q107 a hit knocks the puck loose. All three settings are in `Config.Stick` (`Cover*`).
+
+**What was built** (no new module):
+- `StickPuckContact.restOnPuck`: StickSim calls it after the boards and pinned-puck checks, and again if another stick pushed the blade. It stops a blade coming down from above on top of a loose puck lying flat.
+- `StickPuckContact.step`: a blade resting on the puck doesn't touch its side, and the puck takes the blade's flat speed at the spot over its center.
+- `setPinnedPuck` now also notes a loose flat puck. A pinned puck keeps the pin rules.
+- Two fixes found in testing:
+  - The end of the step is checked where the puck will be, carried along with the blade. Comparing against where the puck started lost it as soon as the blade moved more than about 0.13 studs in a step.
+  - The distance is measured to the nearest point of the blade's bottom. An upright blade's two bottom edges are equally low, and picking one gave a random answer.
+
+**Measured** (bot, 55 ms simulated lag):
+
+| Check | Result |
+|---|---|
+| Lower onto the puck (lifted to aim 0.86, back to 0.75) | rests on it, bottom at 0.18 (puck top 0.17) |
+| Pull back 0.5 s / 0.3 s, both 2.4 studs | stays under the blade the whole way, puck up to 5 / 8 studs/s |
+| Drag right / left 0.5 s, 3.6 studs each | stays under the blade; same for right-then-left and right, back, left |
+| Scrolled 2 steps closed / open | covers and drags the same |
+| Landing off center | covers up to about 0.2 studs off the blade's middle (`CoverZone` 0.15 plus half the blade's thickness); at 0.2–0.3 the puck pops out at the side at 0.2–0.6 studs/s |
+| Yank 0.05 s / lift off | the puck stays where it was, the blade leaves it |
+| Poke: another bot sweeps along the ice into it | knocked loose every time (4/4), like a normal hit (31–80 studs/s for those fast sweeps) |
+| Lone stick unchanged | snap 86.6 studs/s with the cover on or off, slow sweeps the same within noise; chips 2.61 / 0.50 / flat 0.00 |
+| Corrections | no late corrections on the puck or the stick |
+
+**How it behaves, honestly:**
+- With `CoverDrag` 1, you only lose the puck by yanking faster than 15 studs/s, lifting, or a hit. Slowly sliding the blade off the edge isn't possible, because the puck moves exactly with the blade. If you want slow drags to slip off sometimes, try `CoverDrag` 0.9.
+- The lift is steep. Between aim 0.75 and 0.80 the blade's bottom goes from 0.08 to 0.5 above the ice. Coming down from any height works, because the blade stops on the puck on the way down. Hovering just above the puck isn't really possible.
+- Lowering from a lift also pulls the blade back toward you (the reach shortens), so aim a little past the puck.
+- Tested with bots only.
+
+**Found, not new:** the home goalie gets small turning corrections (up to 0.03 studs and 0.2 rad) after these bot tests, with the cover on or off. Logged in BACKLOG.md.
+
+### 14.19 Stage 4 update: covered puck comes off more easily (2026-12-21)
+
+**Your feedback:** "it feels good but it should come off more easily especially when dragging quickly, shouldn't be too broken." You asked for `CoverDrag` 0.9.
+
+**What changed:**
+- First, a fix. The drag used to move the puck's speed 90% of the way to the blade's each step. The puck kept its own speed between steps, so on a steady drag it caught up and 0.9 behaved like 1. Now the puck's speed is set to a share of the blade's, as §14.17 says.
+- With a fixed share of 0.9, the puck slipped out after the same 2.5–2.8 studs of drag at any speed, which isn't what you asked for. So the slip now grows with the drag speed: the puck keeps `CoverDrag` (0.9) of the blade's speed at `CoverDragSpeed` (10 studs/s, new in `Config.Stick`). It keeps more on slower drags and less on faster ones, and none at all at 100 studs/s.
+
+**Measured** (bot):
+
+| Drag | Result |
+|---|---|
+| Sideways 3.8 studs, at 3 / 5 studs/s | kept the whole way |
+| Sideways at 10 studs/s | lost after 3.7 studs, puck leaves at 7 studs/s |
+| Sideways at 16 studs/s | lost after 2.3 studs, puck leaves at 12 studs/s |
+| Sideways at 26 studs/s (a yank) | lost after 0.4 studs, the puck stays put (`CoverReleaseSpeed`) |
+| Pull back 2.4 studs at 3 / 5 / 10 studs/s | kept |
+| Stickhandling right-left-right, slow (6 studs/s) and quick (13 studs/s) | kept: going back and forth cancels the lag |
+
+Knobs: a lower `CoverDrag` or `CoverDragSpeed` makes it come off sooner.
+
+**Tuned 2026-12-21:** you asked to make it slightly easier to keep the puck, so `CoverDrag` went from 0.9 to 0.93. On a 7.6-stud sideways drag (bot):
+
+| Drag time (blade speed) | 0.90 | 0.93 |
+|---|---|---|
+| 2.0 s (4–6 studs/s) | lost after 5.9 | kept all 7.6 |
+| 1.0 s (8–11 studs/s) | lost after 3.2 | lost after 4.2 |
+| 0.6 s (14–18 studs/s) | lost after 2.1 | lost after 2.8 |
+| 0.4 s (21–27 studs/s) | lost after 1.9 | lost after 2.1 |
+| 0.2 s (38 studs/s, a yank) | lost after 0.8 | lost after 0.8 |
