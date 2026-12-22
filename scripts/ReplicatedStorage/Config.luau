@@ -102,9 +102,9 @@ Config.Stick = {
 	LiftHandsOffset = Vector3.new(-0.4, 1.0, -0.3),
 	-- Blade yaw (face direction) tunables live at the top of Simulation.StickSim (BLADE_YAW).
 
-	BladeSize = Vector3.new(1.1, 0.3, 0.12), -- (length, height, thickness)
+	BladeSize = Vector3.new(1.4, 0.3, 0.12), -- (length, height, thickness). Length 1.1 -> 1.4 on 2026-12-21 (about 2.8 puck widths; the visual blade matches)
 	-- Blade and shaft are separate physics parts (STICK_DESIGN.md option B2).
-	Density = 17, -- blade alone ~7x puck mass, so the puck can't knock it around (was 6 with the shaft welded on)
+	Density = 13.4, -- blade alone ~7x puck mass, so the puck can't knock it around (was 6 with the shaft welded on). 17 -> 13.4 with the 1.4 blade: same mass
 	ShaftDensity = 6,
 	-- Shaft pieces (STICK_DESIGN.md §13): both lie on one line from the heel, at fixed spots.
 	-- The lower shaft runs from the heel; the handle ends at the butt, Reach.StickLength from

@@ -3,20 +3,25 @@
 --
 -- The physical stick (Blade, Shaft, Handle: built by PlayerSetup, moved by StickSim, hit by
 -- the contact math) is untouched. This script only hides it on this screen
--- (LocalTransparencyModifier) and draws a look model on top: plain anchored parts that are
--- never welded to it, can't collide or be hit, and are moved onto the physical parts every
--- frame. So the look can't change collisions, prediction or anything on the server.
+-- (LocalTransparencyModifier) and draws a look model on top: anchored copies that are never
+-- welded to it, can't collide or be hit, and are moved onto the physical parts every frame.
+-- So the look can't change collisions, prediction or anything on the server.
 --
--- The physical shaft is two overlapping pieces (Shaft + Handle) at fixed spots on one line
--- from the heel to the butt (STICK_DESIGN.md §13: the stick has one length). The look draws
--- ONE shaft along that line, heel to butt end, with the neck, grip tape and knob riding it,
--- so the stick reads as a single solid piece with no step where the pieces overlap. The
--- length is measured every frame (it is constant now, so the re-size never fires; kept so
--- the look always matches the physical pieces).
+-- The look is ReplicatedStorage.StickModel (§9: built in Blender by
+-- tools/blender/build_stick.py, uploaded as asset 99703428725495). Its pieces sit in the
+-- blade box's frame (origin = blade center, X toward the toe, Y up, Z through the faces),
+-- with the shaft pieces in a canonical pose: the shaft leaves the heel (-0.55, 0, 0) at
+-- CANON_LIE degrees in the blade's plane. Each piece has a "Follows" attribute:
+--   Blade: Blade, BladeTape, Hosel and BoneRoot ride the physical blade.
+--   Shaft: Shaft, GripTape and Knob ride the line from the heel to the butt (the two
+--     physical shaft pieces lie on it, STICK_DESIGN.md §13), so they move as one rigid shaft.
+-- The hosel is a skinned mesh: BoneRoot holds BladeBone (stays with the blade) and ShaftBone,
+-- which is turned every frame to the drawn shaft, so the hosel bends smoothly at any
+-- blade-to-shaft angle. (Skinning only deforms the hosel while it shares an assembly with
+-- BoneRoot: the template welds them, "SkinWeld".)
 --
--- Pieces are sized from Config.Stick, so the look matches the physics, and any piece can
--- later be replaced by a mesh of the same size. Colors and materials come from the
--- skater's skin (StickCosmetics, "StickSkin" attribute on the skater model).
+-- Colors and materials come from the skater's skin (StickCosmetics, "StickSkin" attribute
+-- on the skater model); each piece's "Slot" attribute names its skin slot.
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,42 +32,41 @@ local CorrectionSmoothing = require(script.Parent.CorrectionSmoothing)
 
 local S = Config.Stick
 local skaterFolder = workspace:WaitForChild("Skaters")
+local template = ReplicatedStorage:WaitForChild("StickModel") :: Model
 
--- Shape constants (studs). Everything stays within 0.02 of the physical parts' surfaces
--- where a puck can touch them.
-local TOE_ROUND = 0.12 -- radius of the rounded top corner at the toe (above a flat puck)
--- Tape sits this much proud of what it wraps. Part positions are rounded by a few
--- thousandths of a stud, independently per part, so 0.01 could touch and flicker.
-local TAPE_PAD = 0.015
-local TAPE_INSET = 0.18 -- blade tape stops this far from the heel and the toe
--- One thickness for the whole drawn shaft: between the physical shaft (0.12) and handle (0.15).
-local SHAFT_THICKNESS = 0.13
-local HOSEL_LENGTH = 0.4 -- the blade-coloured neck at the bottom of the shaft
-local HOSEL_PAD = 0.015
-local GRIP_TAPE_LENGTH = 1.4 -- grip tape along the top of the shaft
-local KNOB_LENGTH = 0.12
-local KNOB_PAD = 0.025
--- The neck and the knob stick out this far past the shaft's ends, so no two end faces lie
--- in the same plane (shared planes flicker: z-fighting).
-local END_OVERHANG = 0.015
-local MARK_FROM_HEEL = 0.85 -- the brand mark's center, measured up the shaft from the heel
-local MARK_LENGTH = 0.85 -- the brand mark's length along the shaft
+-- Must match tools/blender/build_stick.py (the pose the shaft pieces were exported in).
+local CANON_LIE = math.rad(45)
+local STICK_LENGTH = S.Reach.StickLength -- 5.2, heel to butt (also the model's shaft length)
+
+-- The shaft's canonical frame in the blade frame, the same way the physical shaft's frame is
+-- built (StickSim.shaftTargets): centered on the stick, LookVector from the heel toward the
+-- butt, up = the blade's face normal.
+local HEEL_LOCAL = Vector3.new(-S.BladeSize.X / 2, 0, 0)
+local CANON_DIR = Vector3.new(-math.cos(CANON_LIE), math.sin(CANON_LIE), 0)
+local CANON_SHAFT = CFrame.lookAt(HEEL_LOCAL + CANON_DIR * (STICK_LENGTH / 2), HEEL_LOCAL + CANON_DIR * STICK_LENGTH, Vector3.zAxis)
+local CANON_SHAFT_INV = CANON_SHAFT:Inverse()
+
+-- The brand mark: an invisible carrier part on the shaft with a SurfaceGui on both narrow
+-- sides, above the taper (the shaft is a straight 0.16 x 0.12 there), so it sits flat.
+local MARK_FROM_HEEL = 2.4 -- the mark's center, up the shaft from the heel
+local MARK_LENGTH = 0.85
+local MARK_SECTION = Vector2.new(0.16, 0.12) -- the shaft's (wide, narrow) section there (build_stick.py SHAFT_*_TOP)
+local MARK_PAD = 0.004 -- the mark floats this far off the shaft's surface
 local GRAPHIC_PPS = 200 -- SurfaceGui pixels per stud
 
 local lookFolder = Instance.new("Folder")
 lookFolder.Name = "StickLooks"
 lookFolder.Parent = workspace
 
--- A piece fixed to one physical part.
-type Piece = { part: BasePart, phys: BasePart, offset: CFrame }
--- A piece fixed to the drawn shaft: its center sits `center` studs in from the heel end
--- (atHeel) or from the butt end.
-type ShaftPiece = { part: BasePart, atHeel: boolean, center: number }
+-- A drawn piece and its pose in the frame it follows.
+type Piece = { part: BasePart, offset: CFrame }
 type Look = {
 	model: Model,
-	pieces: { Piece },
-	shaftLook: BasePart, -- the one drawn shaft, re-sized every frame
-	onShaft: { ShaftPiece },
+	onBlade: { Piece }, -- offset in the blade frame
+	onShaft: { Piece }, -- offset in the drawn shaft's frame
+	shaftBone: Bone,
+	boneRest: CFrame, -- ShaftBone's rest pose in the blade frame
+	boneRestInv: CFrame,
 	shaftPhys: BasePart,
 	handlePhys: BasePart,
 	bladePhys: BasePart,
@@ -74,29 +78,31 @@ type Look = {
 
 local looks: { [Model]: Look } = {}
 
-local function lookPart(parent: Instance, name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
-	local p = Instance.new("Part")
-	p.Name = name
-	if shape then
-		p.Shape = shape
+local function paint(part: BasePart, skin: StickCosmetics.Skin)
+	local slot = part:GetAttribute("Slot")
+	if slot == "blade" then
+		part.Color, part.Material = skin.blade.color, skin.blade.material
+	elseif slot == "shaft" then
+		part.Color, part.Material = skin.shaft.color, skin.shaft.material
+	elseif slot == "bladeTape" then
+		part.Color, part.Material = skin.bladeTape.color, Enum.Material.Fabric
+	elseif slot == "grip" then
+		part.Color, part.Material = skin.grip.color, Enum.Material.Fabric
+	elseif slot == "knob" then
+		part.Color, part.Material = skin.knob.color, Enum.Material.Fabric
 	end
-	p.Size = size
-	p.Color = color
-	p.Material = material
+end
+
+local function graphicCarrier(parent: Instance, graphic: { text: string, color: Color3 }): Part
+	local p = Instance.new("Part")
+	p.Name = "Graphic"
+	p.Size = Vector3.new(MARK_SECTION.X + 2 * MARK_PAD, MARK_SECTION.Y, MARK_LENGTH)
+	p.Transparency = 1
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
 	p.CanTouch = false
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Parent = parent
-	return p
-end
-
--- The brand mark: a SurfaceGui on both broad sides of the drawn shaft, MARK_FROM_HEEL up
--- from the heel. Placed in pixels from the heel edge, so it stays put as the shaft's length
--- changes. (Right and Left faces run the shaft's length in opposite directions.)
-local function addGraphic(part: BasePart, graphic: { text: string, color: Color3 })
+	p.CastShadow = false
 	for _, face in { Enum.NormalId.Left, Enum.NormalId.Right } do
 		local gui = Instance.new("SurfaceGui")
 		gui.Name = "Graphic" .. face.Name
@@ -106,70 +112,44 @@ local function addGraphic(part: BasePart, graphic: { text: string, color: Color3
 		gui.LightInfluence = 1
 		local label = Instance.new("TextLabel")
 		label.BackgroundTransparency = 1
-		label.AnchorPoint = Vector2.new(0.5, 0.5)
-		label.Size = UDim2.new(0, MARK_LENGTH * GRAPHIC_PPS, 0.7, 0)
-		local px = MARK_FROM_HEEL * GRAPHIC_PPS
-		label.Position = if face == Enum.NormalId.Right then UDim2.new(0, px, 0.5, 0) else UDim2.new(1, -px, 0.5, 0)
+		label.Size = UDim2.fromScale(1, 0.7)
+		label.Position = UDim2.fromScale(0, 0.15)
 		label.Text = graphic.text
 		label.TextColor3 = graphic.color
 		label.TextScaled = true
 		label.Font = Enum.Font.GothamBlack
 		label.Parent = gui
-		gui.Parent = part
+		gui.Parent = p
 	end
+	p.Parent = parent
+	return p
 end
 
 local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: BasePart): Look
 	local skin = StickCosmetics.get(skater:GetAttribute("StickSkin"))
-	local model = Instance.new("Model")
+	local model = template:Clone()
 	model.Name = skater.Name
-	local pieces: { Piece } = {}
-	local function add(part: BasePart, phys: BasePart, offset: CFrame)
-		table.insert(pieces, { part = part, phys = phys, offset = offset })
+	local onBlade: { Piece } = {}
+	local onShaft: { Piece } = {}
+	for _, child in model:GetChildren() do
+		if child:IsA("BasePart") then
+			paint(child, skin)
+			-- Template parts are stored in the blade frame, so their CFrame is the offset.
+			if child:GetAttribute("Follows") == "Shaft" then
+				table.insert(onShaft, { part = child, offset = CANON_SHAFT_INV * child.CFrame })
+			else
+				table.insert(onBlade, { part = child, offset = child.CFrame })
+			end
+		end
 	end
-
-	-- Blade. Frame: X toward the toe (heel at -X), Y up, Z through the faces. Flat, the
-	-- physical box's size, with the toe's top corner rounded.
-	local L, H, T = S.BladeSize.X, S.BladeSize.Y, S.BladeSize.Z
-	local r = TOE_ROUND
-	add(lookPart(model, "Blade", Vector3.new(L - r, H, T), skin.blade.color, skin.blade.material), blade, CFrame.new(-r / 2, 0, 0))
-	add(lookPart(model, "BladeToe", Vector3.new(r, H - r, T), skin.blade.color, skin.blade.material), blade, CFrame.new(L / 2 - r / 2, -r / 2, 0))
-	-- The rounding cylinder is a hair thinner so its faces hide inside the pieces it overlaps.
-	add(
-		lookPart(model, "BladeToeRound", Vector3.new(T - 0.002, 2 * r, 2 * r), skin.blade.color, skin.blade.material, Enum.PartType.Cylinder),
-		blade,
-		CFrame.new(L / 2 - r, H / 2 - r, 0) * CFrame.Angles(0, math.pi / 2, 0)
-	)
-	add(
-		lookPart(model, "BladeTape", Vector3.new(L - 2 * TAPE_INSET, H + 2 * TAPE_PAD, T + 2 * TAPE_PAD), skin.bladeTape.color, Enum.Material.Fabric),
-		blade,
-		CFrame.identity
-	)
-
-	-- The shaft: one piece from heel to butt (placed and sized every frame, see below).
-	local shaftLook = lookPart(model, "Shaft", Vector3.new(SHAFT_THICKNESS, SHAFT_THICKNESS, S.ShaftLength), skin.shaft.color, skin.shaft.material)
 	if skin.graphic then
-		addGraphic(shaftLook, skin.graphic)
+		local carrier = graphicCarrier(model, skin.graphic)
+		-- Shaft frame: +Z toward the heel, which sits at z = +STICK_LENGTH / 2.
+		table.insert(onShaft, { part = carrier, offset = CFrame.new(0, 0, STICK_LENGTH / 2 - MARK_FROM_HEEL) })
 	end
-	-- Neck, grip tape and knob ride the drawn shaft itself (not the physical pieces, which
-	-- wander a few hundredths apart), so the whole drawn stick is one rigid object.
-	local onShaft: { ShaftPiece } = {
-		{
-			part = lookPart(model, "Hosel", Vector3.new(SHAFT_THICKNESS + 2 * HOSEL_PAD, SHAFT_THICKNESS + 2 * HOSEL_PAD, HOSEL_LENGTH), skin.blade.color, skin.blade.material),
-			atHeel = true,
-			center = HOSEL_LENGTH / 2 - END_OVERHANG,
-		},
-		{
-			part = lookPart(model, "GripTape", Vector3.new(SHAFT_THICKNESS + 2 * TAPE_PAD, SHAFT_THICKNESS + 2 * TAPE_PAD, GRIP_TAPE_LENGTH), skin.grip.color, Enum.Material.Fabric),
-			atHeel = false,
-			center = GRIP_TAPE_LENGTH / 2,
-		},
-		{
-			part = lookPart(model, "Knob", Vector3.new(SHAFT_THICKNESS + 2 * KNOB_PAD, SHAFT_THICKNESS + 2 * KNOB_PAD, KNOB_LENGTH), skin.knob.color, Enum.Material.Fabric),
-			atHeel = false,
-			center = KNOB_LENGTH / 2 - END_OVERHANG,
-		},
-	}
+	local boneRoot = model:FindFirstChild("BoneRoot") :: BasePart
+	local shaftBone = boneRoot:FindFirstChild("ShaftBone") :: Bone
+	local boneRest = boneRoot.CFrame * shaftBone.CFrame
 
 	model.Parent = lookFolder
 	local phys = { blade, shaft, handle }
@@ -178,9 +158,11 @@ local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: Ba
 	end
 	return {
 		model = model,
-		pieces = pieces,
-		shaftLook = shaftLook,
+		onBlade = onBlade,
 		onShaft = onShaft,
+		shaftBone = shaftBone,
+		boneRest = boneRest,
+		boneRestInv = boneRest:Inverse(),
 		shaftPhys = shaft,
 		handlePhys = handle,
 		bladePhys = blade,
@@ -235,8 +217,8 @@ for _, child in skaterFolder:GetChildren() do
 	task.spawn(track, child)
 end
 
--- Every frame, after the physics and the camera: put each look piece on its physical part,
--- and stretch the one drawn shaft from the heel to the butt end.
+-- Every frame, after the physics and the camera: put the blade pieces on the physical blade,
+-- the shaft pieces on the heel-to-butt line, and bend the hosel between them.
 local parts: { BasePart } = {}
 local cframes: { CFrame } = {}
 RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, function(dt: number)
@@ -244,34 +226,29 @@ RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, func
 	table.clear(cframes)
 	for _, look in looks do
 		local first = #cframes + 1
-		for _, piece in look.pieces do
+		local bladeCF = look.bladePhys.CFrame
+		for _, piece in look.onBlade do
 			table.insert(parts, piece.part)
-			table.insert(cframes, piece.phys.CFrame * piece.offset)
+			table.insert(cframes, bladeCF * piece.offset)
 		end
 		-- Both physical pieces lie on the same line (same rotation), heel end at the lower
 		-- piece's +Z end, butt end at the upper piece's -Z end.
 		local lowerCF, upperCF = look.shaftPhys.CFrame, look.handlePhys.CFrame
 		local heel = lowerCF * Vector3.new(0, 0, look.shaftPhys.Size.Z / 2)
 		local butt = upperCF * Vector3.new(0, 0, -look.handlePhys.Size.Z / 2)
-		local length = (butt - heel).Magnitude
-		local shaftLook = look.shaftLook
-		if math.abs(shaftLook.Size.Z - length) > 1e-3 then
-			shaftLook.Size = Vector3.new(SHAFT_THICKNESS, SHAFT_THICKNESS, length)
-		end
 		-- Exactly heel -> butt (LookVector toward the butt, like the physical pieces), keeping
-		-- the lower piece's roll.
-		local mid = (heel + butt) / 2
-		local shaftCF = CFrame.lookAt(mid, butt, lowerCF.UpVector)
-		table.insert(parts, shaftLook)
-		table.insert(cframes, shaftCF)
-		for _, sp in look.onShaft do
-			local z = if sp.atHeel then length / 2 - sp.center else -length / 2 + sp.center
-			table.insert(parts, sp.part)
-			table.insert(cframes, shaftCF * CFrame.new(0, 0, z))
+		-- the lower piece's roll (its up = the blade's face normal, rolled with the tilt).
+		local shaftCF = CFrame.lookAt((heel + butt) / 2, butt, lowerCF.UpVector)
+		local shaftToModel = shaftCF * CANON_SHAFT_INV -- the model's shaft pose -> this frame
+		for _, piece in look.onShaft do
+			table.insert(parts, piece.part)
+			table.insert(cframes, shaftCF * piece.offset)
 		end
+		-- Hosel: ShaftBone's world pose should be its rest pose carried along with the shaft.
+		-- Its parent (BoneRoot) rides the blade, so Transform = (blade * rest)^-1 * wanted.
+		look.shaftBone.Transform = look.boneRestInv * bladeCF:Inverse() * shaftToModel * look.boneRest
 		-- Move the whole drawn stick rigidly by the blade's smoothing offset (zero except just
-		-- after a correction).
-		local bladeCF = look.bladePhys.CFrame
+		-- after a correction). The bone's Transform is relative, so it needs no change.
 		local drawn = look.smoother:update(bladeCF, look.bladePhys.AssemblyLinearVelocity, look.bladePhys.AssemblyAngularVelocity, dt)
 		if drawn ~= bladeCF then
 			local w = drawn * bladeCF:Inverse()

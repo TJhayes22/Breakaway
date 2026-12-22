@@ -15,3 +15,5 @@ desktop.ini
 
 # images
 reference_images
+# Blender backup files
+*.blend1

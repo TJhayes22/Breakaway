@@ -153,3 +153,58 @@ Later, any piece can be replaced by a proper mesh (Blender, or an artist) that f
 
 **Playtest (2026-11-25):** "feeling good." Stage 1 is done. From stage 2, the second skin and the F3 cycle key were built early (§8.2); still open: blade-tape patterns, and a third example skin if wanted.
 
+
+## 9. Phase 2: a realistic stick model (plan, 2026-12-20)
+
+**Your request:** replace the basic stick look with a realistic hockey stick, keeping every piece swappable for skins and cosmetics (tape, stick skin, knob and so on).
+- Shaft: a slightly rectangular cross-section with rounded edges, tapering toward the blade, with a grip tape section and an end knob.
+- Hosel: the transition from shaft to blade.
+- Blade: thin, slightly curved, with a toe and a heel, at Puck-like proportions.
+- Matte carbon look with black tape, as a skin.
+- **Physics untouched.** Report how far the visual blade is from the 1.1 × 0.3 hitbox; resizing the hitbox is a separate, later step.
+
+**Decided (2026-12-20):**
+- The meshes are built by a script in **Blender** (installed 5.3.1), run headless, and uploaded once as mesh assets. You can open the saved `.blend` and tweak by hand.
+- **The hosel bends** (changed 2026-12-20 after the first renders: "a hosel isn't typically like that"). Our blade-to-shaft angle changes with reach (about 25° to 80°); a real stick's is fixed. The first draft hid that with a ball-shaped joint. Now the hosel is a real molded neck from the blade's heel up into the shaft, skinned to two bones at the heel point: `BladeBone` follows the blade and `ShaftBone` follows the shaft, with weights blending along the hosel. `StickVisuals` sets `ShaftBone` every frame, so the hosel bends smoothly at any angle (renders at 25°, 45° and 75°: `assets/stick/preview_hosel_bend.png`).
+- The new shape is the base that **every skin recolors**. Classic Wood stays the default; a **matte carbon + black tape** skin is added, **with a carbon-weave texture**.
+- Phase 1 was committed first (58eb0a9).
+- **Superseded:** Q29's flat blade that exactly matched the hitbox (§7). The blade is now curved and at real proportions, and the mismatch is reported instead.
+
+### 9.1 Pieces (one mesh each, one skin slot each)
+
+| Piece | Shape | Skin slot |
+|---|---|---|
+| `Shaft` | 5.2 heel to butt, fixed (the stick no longer stretches, so the mesh is static). Rounded-rectangle cross-section, about 0.14 × 0.10 at the top, tapering to about 0.11 × 0.08 just above the hosel | `shaft` color + material + optional texture; `graphic` (brand mark) |
+| `Hosel` | Molded neck from the blade's heel (about 0.24 tall, a hair thicker than the blade) curving up into the shaft (ending 0.5 up it, over the shaft's taper). Skinned to `BladeBone` / `ShaftBone`, so it bends with the angle | `blade` color (as now) |
+| `Blade` | Thin (about 0.04), about 1.1 long, about 0.25 tall at the heel rising to about 0.28 toward a rounded toe, curved about 0.04 deep (cupped on the forehand face) | `blade` color + material + optional texture |
+| `BladeTape` | A shell a hair outside the blade over its middle, following the curve | `bladeTape` color + pattern |
+| `GripTape` | Sleeve over the top ~1.4 of the shaft | `grip` color |
+| `Knob` | Rounded bulge at the butt | `knob` color |
+
+- The dimensions above are starting points. Judge them from the Blender renders before anything is uploaded.
+- Each piece gets UVs, so a skin can lay a texture on it: the carbon weave now, tape patterns later.
+- **Texture slot:** a skin names a texture template (a `SurfaceAppearance` kept in `ReplicatedStorage`, with its alpha set to overlay so the skin's color shows through the weave). `StickVisuals` clones it onto the piece; scripts can't set `SurfaceAppearance` maps at runtime, so they're prebuilt.
+
+### 9.2 Stages
+
+1. **Blender build script** (in the repo, `tools/blender/build_stick.py`): builds the six pieces at the dimensions above, saves `assets/stick/stick.blend`, exports `assets/stick/stick.glb`, and renders preview images (first-person-like and side views) for you to judge. **Nothing in the game changes.**
+2. **Your look review** of the renders; iterate on dimensions in the script.
+3. **Upload** (needs your consent and an approved upload folder): 1 model asset (the GLB, six meshes) + 1 image (the carbon weave), following the import checklist (scale, orientation, colors verified). The meshes go into `ReplicatedStorage` as a template.
+4. **`StickVisuals` uses the template:** pieces placed on the physical parts as now, skin colors and materials per slot, the graphic on the shaft. Add the **Matte Carbon** skin (`StickCosmetics`).
+5. **Checks** and your playtest.
+
+### 9.3 Acceptance checks
+
+1. **Physics unchanged:** no physics file changes. The physical parts' properties are compared before and after, and a short shot series gives the same numbers.
+2. **Fit report** (for the hitbox decision): the visual blade's length, height, thickness and curve depth against the 1.1 × 0.3 × 0.12 box, and the gap between the visible face and the face the puck actually touches. The same for the shaft against the physical 0.12 / 0.15 pieces.
+3. **One stick:** no gap or kink at the hosel across all reaches, tilts and lifts (the bending hosel, including the scroll tilt's sideways swing).
+4. **Skins swap live** (F3) on every piece, including the texture slot.
+5. **Cost:** frame time with 6 sticks.
+
+### 9.4 Known trade-offs
+
+- **A realistic blade is much thinner than the hitbox** (about 0.04 vs 0.12). The puck will stop about 0.04 short of the visible blade face on each side until the hitbox is resized. That's the mismatch you asked to see.
+- **The physical shaft is 0.12 square (handle 0.15).** A rectangular 0.14 × 0.10 shaft is narrower than the hitbox on its thin side (by 0.01 per side) and wider on the other.
+- **Uploaded assets are permanent** on your account (only the Creator Dashboard can archive them). I'll upload only after the look is approved from renders, to avoid re-uploads.
+
+**Risk added with the bending hosel:** it depends on Roblox importing the GLB's skin (the two bones and their weights) as a skinned `MeshPart` with `Bone` children. That gets checked right after the upload. If the bones don't come through, the fallback is a fixed hosel molded at about 45°, which creases visibly at the extremes.
