@@ -1163,3 +1163,188 @@ Top of the stick on screen (scroll 0; x −1 left … +1 right, y −1 bottom �
 
 - 0 stick or skater corrections over all of it.
 - Not re-run: the contact series. It never raises the stick (push shots stop at mouse depth 0.7, and the raise starts at 0.72).
+
+## 14. Plan: stick collisions (2026-12-21)
+
+**Status: plan agreed 2026-12-21 (all recommendations taken, §14.7). Stage 1 built and measured (§14.11), waiting on your playtest.** Stage 4 gets its own short plan (Q92 answered, §14.6).
+
+### 14.1 Your request
+
+Next is gameplay feel: what happens when the stick touches things other than the puck.
+- Stick against the boards, the glass and the goal frame.
+- Stick against other players' sticks.
+- The puck pinned against the boards.
+- Pulling the puck back with the blade on top of it.
+
+### 14.2 How it works today (measured 2026-12-21, two server bots, network simulator 55/55 ms ±10, 0.5% loss)
+
+Collision groups in the place:
+- Blade (`Sticks`): Roblox's physics collides it with the rink (`Rink`: ice, boards, glass, goal posts and nets) and with other sticks.
+- Shaft and handle (`Shafts`): collide with sticks only, not the rink. In Milestone 0 a shaft that hit the ice got the whole stick stuck.
+- The puck never collides with a stick through Roblox. That's our own math in `StickPuckContact`.
+
+| Case | What happens now |
+|---|---|
+| Blade pushed into the boards | ✅ Stops 0.03 into the board face. The body isn't pushed. 0 extra corrections while held there. |
+| Shaft near the boards | Goes 0.2 into the board (it ignores the rink). Look only. |
+| Lifted blade pushed into the glass | ⚠ Sinks 0.55 into the glass. |
+| Blade into the back of the net | ❌ **Goes through it**: the toe ends ~0.25 out the back of the sloped net (the net colliders are 0.1 thick). |
+| Blade against a post | Unclear: my sweep went past the post without a clear hit. Posts are 0.2 bars. |
+| Stick against stick, slow sweep | ❌ **Passes through.** The other blade is nudged 0.18 and springs back. |
+| Stick against stick, fast sweep (70 studs/s) | ❌ **Passes through.** Nudge 0.29 at most, and 0.01 the second time. Neither body moves. |
+| Puck pressed into the boards, flat blade | ❌ **Squirts out sideways** at 9 studs/s (25 when slammed). No hop, no tunneling. |
+| Same, blade pulled along the boards while pressing | ❌ Squirts out at 9 studs/s. |
+| Same, closed blade | Squirts out at 12 studs/s. |
+| Same, open blade | ⚠ **Pops up 2.1 studs** (11 studs/s up) and flies out at 27. |
+| Blade on top of the puck | Not possible: our contact math treats each stick piece as a band at the puck's height, so the blade always meets the puck from the side. |
+
+**Why sticks pass through each other.** Every step, `StickSim` writes each stick's velocity straight toward its target, so the Roblox solver only gets one sub-step to separate two sticks before they're rewritten again. The same thing lets the blade get through the thin net and into the glass.
+
+**Why the pinned puck squirts out (the main finding).** `StickSim` tells the contact math the blade's *commanded* velocity, not how it really moved. Against the boards, the blade is stopped by Roblox, but the contact math still sees it pushing toward the wall at full speed. It also lets the blade get closer to the wall than the puck's width, so the "never leave the puck inside a piece" rule pushes the puck out along the blade, sideways, at that speed.
+
+From the Puck patch notes (research doc §3): Puck moved its stick pivot to the bottom of the blade "making stick-to-board collisions and puck exit angles more predictable", and fixed "stick-on-stick collisions" and "sticks rotating players on high-force collisions". So Puck has sticks that block each other, and it treats a stick that turns players as a bug.
+
+### 14.3 Proposal: one rule for every stick obstacle
+
+Move stick collisions into our own math, the same way we did for the puck against the rink. Roblox's physics would no longer collide sticks with anything.
+
+Each step, after `StickSim` works out where the blade wants to go (`bladeNext`), a new module **`Simulation/StickObstacles`** checks that move against obstacles and stops it at the first contact. The blade's velocity is then set to the move it really makes, and **that** is what the puck contact math sees.
+
+Three things follow from that one change:
+1. **Same on every machine.** Client and server compute the same stop, with no solver contacts that could differ.
+2. **No tunneling.** The whole move is tested (like the puck), so speed doesn't matter.
+3. **The puck contact sees the real blade.** A blade stopped by the boards pushes the puck with its real speed, which is 0.
+
+Obstacles, from simplest to hardest:
+
+**a) Boards and glass (stage 1).** The rink outline from `PuckRink` (`wallDistance`, `wallNormal`), with no top, like the puck's wall. The blade's corners must stay inside it. The rink is convex, so with the heel inside, the shaft line from the heel to the hands (also inside) stays inside too. That fixes most shaft clipping for free, except for the shaft's own thickness (about 0.06).
+
+**b) Goal frame and net (stage 1).** Posts and crossbar as round bars; the back, sides and top of the net as slabs. Built from `Config.Goal` like `PuckGoal`. The blade can reach into the open mouth and touch the inside of the net, but it can't cross a panel from either side. A lifted blade can pass over the top. The shaft isn't tested against the goal (see Q90).
+
+**c) The pinned puck (stage 2).** See §14.4.
+
+**d) Other sticks (stage 3).** See §14.5.
+
+Afterwards the `Sticks × Rink` and `Sticks × Sticks` collision pairs are turned off, so Roblox's solver never fights our velocity drive again.
+
+**Not changed:** the aim mapping, reach, lift, tilt, the stick's rigid shape, and every stick–puck rule in open ice. In open ice, `StickObstacles` finds nothing and the blade moves exactly as today.
+
+### 14.4 The pinned puck (stage 2)
+
+Today: the blade gets closer to the wall than the puck allows, and the overlap pushes the puck out sideways at the commanded speed.
+
+Proposal:
+- A puck lying against the boards (within a small gap) counts as part of the wall for the blade: the blade stops where it touches the puck, so it can't squeeze into it. This is the only case where the puck stops the stick. Everywhere else the stick still isn't slowed by the puck.
+- While the blade presses a pinned puck, the puck moves along the boards only with the blade's along-the-wall motion, scaled by `PinDrag` (0..1, proposed 0.7). That's how you dig a puck out along the boards.
+- If you press with the toe or heel end instead of the face, the puck can still slip out past the end, but no faster than `PinSqueezeSpeed` (proposed 4 studs/s, today 9–25).
+- An open blade on a pinned puck: see Q89.
+
+### 14.5 Stick against stick (stage 3, if you want it, Q86)
+
+- Each blade, lower shaft and handle is tested as a capsule against the other skaters' pieces, using the whole move during the step, so fast sweeps can't pass through.
+- On contact the two sticks are pushed apart, half each. They stay blocked as long as they press. Bodies never move from a stick contact (Puck treats that as a bug).
+- A faster stick doesn't "win" in this first version. Lifting an opponent's stick and stick checks could come later, built on this.
+- The order is the fixed skater order, so every machine gets the same result.
+- **Network cost (honest):** when your stick touches another player's stick, your stick's motion depends on their inputs. Their input changes then cause small corrections on your own stick, the same thing that already happens to the puck when two players fight for it. Against bots and goalies there is no cost (goalies are simulated identically everywhere).
+
+### 14.6 Blade on top of the puck (stage 4, needs your input, Q87)
+
+Not possible today (§14.2). I haven't confirmed how Puck does it, so I don't want to guess the mechanic. My guess at what you mean: you lower the blade onto the puck from slightly above, the puck sits under the blade, and you pull it back with you (a toe drag or pull-back). That would need:
+- a vertical contact (the blade's bottom against the puck's top), on top of today's side contact;
+- a "trapped" state while the blade presses down, where the puck follows the blade's horizontal motion with some friction, and leaves when you lift or move too fast;
+- a way to hold the blade slightly off the ice. Today the blade sits on the ice until the lift starts at aim depth 0.8, and then it rises fast (§13.11).
+
+That's a new puck-control mechanic, not just a collision, so I'd give it its own short plan once you've described or recorded it.
+
+**From your clip (reference_images/puck_drag.mp4, 30 s, Puck warmup, 2026-12-21).** Observed:
+- At full reach, the blade comes down over a puck and covers it: from above you see the blade's tape over the puck, and the puck is no longer visible past its edges.
+- While covered, the puck moves with the stick: sideways across the dot (both ways), and pulled straight back toward the skater from full reach to close in (~4–5 studs in under half a second).
+- It isn't glued: when the blade slides off its edge, the puck pops out at the side and sits loose. The player re-covers it a few times.
+- The puck stays on the ice the whole time (no lift).
+
+My interpretation (not confirmed; the clip doesn't show the inputs): the blade is closed (scroll), so it leans over the puck and traps it against the ice, and the puck is dragged by friction under the blade. That fits our scroll tilt, which closes the face up to 50°.
+
+Proposed mechanic (stage 4, refined): when a closed blade's underside comes down on the top of the puck, the blade rests on the puck (handled in `StickObstacles`, with the puck as an obstacle under the blade). While it presses, the puck follows the blade's flat motion with `CoverDrag` (0..1, proposed 0.9), and leaves when its center gets past the blade's edge, when the blade lifts, or when the blade moves faster than `CoverReleaseSpeed`.
+
+**Follow-up for you (Q92):** in that clip, were you scrolling the blade closed (face down toward the ice) to cover the puck, or just lowering the stick onto it with the mouse?
+
+**Answered 2026-12-21:** no scroll. The blade was flat (unscrolled); you raised it and lowered it right on top of the puck with the mouse, and could move the puck around with the blade sitting on it. So my closed-blade guess was wrong. Revised mechanic for stage 4: a raised blade (the lift past full reach) that comes down onto the puck rests on its top instead of passing through it (the puck becomes an obstacle under the blade in `StickObstacles`); while it rests there, the puck follows the blade's flat motion with `CoverDrag`, and leaves past the blade's edge, when you lift off, or above `CoverReleaseSpeed`. Its own short plan before building.
+
+### 14.7 Questions (answered 2026-12-21: all as recommended; Q87 answered with the clip, follow-up Q92 in §14.6)
+
+- **Q86, stick against stick:** should sticks block each other (both pushed apart, bodies never move, small own-stick corrections against other players), or keep passing through? I recommend **block**.
+- **Q87, blade on top of the puck:** how should it work? A short Puck clip like the earlier ones would be best (reference_images/). Is my guess in §14.6 right?
+- **Q88, pinned puck:** should a puck pressed on the boards stay pinned and only move along the wall with the blade (`PinDrag` 0.7, squeeze-out at most 4 studs/s)? I recommend **yes**. Today it squirts out at 9–25.
+- **Q89, open blade on a pinned puck:** today it pops 2.1 studs up and out. That's a chip off the boards, which can be a real move. Keep it, reduce it (lower lift while pinned), or remove it? I recommend **reduce**, so the puck rises at most about half a stud.
+- **Q90, shaft clipping:** after stage 1 the shaft mostly stays out of the boards for free. Against the goal frame it can still clip. Accept that for now, or test the shaft against the goal too (more work, small gain)? I recommend **accept for now**.
+- **Q91, stick against bodies:** blades pass through your own body and other players' bodies today. Out of scope for this plan (it fits better with the arms and skater look)? I recommend **later**.
+
+### 14.8 Stages and checks
+
+Each stage is measured, then playtested by you, before the next one starts.
+
+**Stage 1: boards, glass, goal frame** (`Simulation/StickObstacles`, `StickSim.step` publishes the real blade motion, `Sticks × Rink` off).
+1. Blade pushed into the boards: stops with its edge ≤ 0.02 from the board face, and never further than that inside.
+2. Lifted blade into the glass: same.
+3. Into the back and sides of the net, from inside and outside, at slow and full sweep speed (70): never through, 20/20.
+4. Sweeps across a post at full speed: never through, 20/20.
+5. Open ice: blade motion identical to today (same positions to 0.001 over a recorded sweep).
+6. 0 extra corrections for your own stick during all of the above (network simulator on).
+7. Puck pressed on the boards: the puck doesn't move at all when the blade is stopped by the wall (this alone should calm the squirt; stage 2 finishes it).
+
+**Stage 2: pinned puck.**
+8. Pressed straight in: the puck stays (moves < 0.1 over 2 s), no hop.
+9. Pressed and dragged along the boards at 5 studs/s: the puck moves along with it at about `PinDrag` × 5, stays on the wall.
+10. Pressed with the toe: slips out at ≤ `PinSqueezeSpeed`.
+11. Open blade: as decided in Q89.
+12. 0 puck corrections when it's your own stick.
+
+**Stage 3: stick against stick** (if Q86 = block).
+13. Slow and fast (70) sweeps through a still blade, a shaft, and a moving blade: never through, 20/20 each.
+14. Neither body moves or turns.
+15. Corrections: against a bot, your own stick gets 0; against a remote player's input change, at most one small correction per change.
+
+**Stage 4: blade on top of the puck.** Its own plan after Q87.
+
+### 14.9 Risks
+
+- **Getting stuck:** a blade pinned between a post and the boards, or between two sticks, could jam. The obstacle step only stops motion and never pushes the blade back out against the target, so it can't wedge; I'll test the tight spots (corner boards, behind the net).
+- **Feel at the boards:** today Roblox lets the blade slide along the boards. Ours must slide too: stopped along the wall's normal, free along the wall. Check 1 covers it.
+- **Cost:** a few distance tests per stick per step, plus stick-vs-stick pairs (at most 8 skaters × 3 pieces). Small next to the puck contact.
+
+### 14.10 Files (expected)
+
+- New `ReplicatedStorage/Simulation/StickObstacles.luau`.
+- `Simulation/StickSim.luau`: calls it on `bladeNext`, writes the real velocity, and publishes it to the contact pieces.
+- `Simulation/StickPuckContact.luau` (stage 2): the pinned-puck rule.
+- `Config.luau`: `Config.StickObstacles` (margins, `PinDrag`, `PinSqueezeSpeed`, on/off switches per stage).
+- In the place: the `Sticks × Rink` collision pair off (stage 1), `Sticks × Sticks` and `Shafts` pairs off (stage 3).
+
+### 14.11 Stage 1 results: boards, glass, goal frame (2026-12-21)
+
+**Built** (uncommitted, Studio = /scripts):
+- New `Simulation/StickObstacles.luau`. `StickObstacles.resolve(now, next)` returns where the blade should end the step instead of `next`, or nil if the move is clear. It only moves the blade (no turn), and only by what's needed, so the blade slides along walls and posts.
+  - Boards and glass: the rink outline from `PuckRink`, no top, tested on the blade's 8 corners at the end pose.
+  - Ice: no corner below the ice.
+  - Goals: posts, crossbar and the net's back and top edges as round bars; the net's sides, top and sloped back as thin panels that a blade corner can never cross. Near a bar, the move is tested in 0.08-stud sub-steps with 66 points along the blade; elsewhere in 0.5-stud sub-steps with the corners. Pieces and the ice are solved together, repeated until they agree (a post next to the side net, or the ice under the sloped back, would otherwise push the blade into each other).
+- `StickSim.step` calls it on `bladeNext`, rewrites the blade's velocity to the real move, and publishes that to the puck contact.
+- `Config.StickObstacles` (`Enabled`, `Margin` 0.01, `SubstepTravel` 0.08, `PanelSubstepTravel` 0.5, `MaxSubsteps` 16, `PointSpacing` 0.14).
+- **In the place:** collision pair `Sticks × Rink` turned off. **You must save the place.**
+
+**Measured** (bots, network simulator 55/55 ±10, 0.5% loss):
+
+| Check | Result |
+|---|---|
+| 1. Blade into the boards, and sliding along them | ✅ Edge held exactly 0.010 from the board face (was 0.03 in). Slides along freely. Shaft and handle stay 1+ studs inside (were 0.2 into the board). |
+| 2. Lifted blade into the glass | ✅ 0.010 (was 0.55 in). Corners too. |
+| 3. Net back/sides/top, from inside, outside and behind, up to full sweep speed (70) | ✅ 0 through in 38 runs. Closest gap 0.006–0.011. |
+| 4. Full-speed sweeps across both posts, both ways | ✅ 0 through in 20 runs. Closest 0.010. |
+| 5. Open ice unchanged | ✅ 200/200 random open-ice moves untouched by the module. |
+| 6. Corrections | ✅ Held against boards, glass, net and posts: 0 corrections. All 20 correction groups came right after one of the 23 remote input changes, as usual for a bot. |
+| 7. Puck pressed on the boards | ❌ **Still squirts out**, at 9–13 studs/s (was 9–25). The blade now stops at the boards, but it doesn't know about the puck, so it still moves into the puck's space and pushes it out sideways. This is what stage 2 fixes. Open blade still pops it 2.2 studs. |
+
+**Cost per call:** open ice 2 µs, at the boards 4 µs, pushing into the net 41 µs, worst case (a full-speed sweep across a post: 16 sub-steps with 66 points) 260 µs. Before optimizing, the net case was 1,830 µs.
+
+**Known limit:** at the stick's top twist speed (25 rad/s), Roblox's physics turns the long, thin blade slightly differently from the steady spin we predict, so for one frame a corner can end up to 0.013 below the ice (or that far into a board). The next step pushes it straight back out. It's invisible, and the puck contact doesn't use those corners. Before stage 1, the ice part caught it.
+
+**Not tested:** AI goalies' sticks near their own posts (they share the code; an effect would be the same on every machine), your own stick through a live client (bots only, but it's the same pure function).

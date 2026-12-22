@@ -3,9 +3,10 @@
 --
 -- The stick is its own physics assembly. It is never teleported; it is pulled toward the
 -- target (by constraints or by setting its velocity, see Config.Stick.DriveMode), capped
--- by MaxSweepSpeed. So the stick collides with boards and other sticks for real, and shot
--- power comes from how fast the blade is actually moving at contact. Contact with the puck
--- is computed by StickPuckContact from the motion published here (STICK_DESIGN.md §11).
+-- by MaxSweepSpeed, so shot power comes from how fast the blade is actually moving at
+-- contact. Contact with the puck is computed by StickPuckContact from the motion published
+-- here (STICK_DESIGN.md §11); the blade against the boards, glass, ice and goals by
+-- StickObstacles, before that motion is published (§14).
 --
 -- Aim mapping (Config.Stick.Reach, STICK_DESIGN.md §13):
 --   aim.X in [-1, 1] -> angle around the skater (left arc .. right arc)
@@ -35,6 +36,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
+local StickObstacles = require(script.Parent.StickObstacles)
 
 local C = Config.Stick
 local R = C.Reach
@@ -555,9 +557,20 @@ function StickSim.step(rec: any, input: any, dt: number)
 	local pieces = contactPieces(rec)
 	local bladeNext: CFrame
 	if C.DriveMode == "Velocity" then
-		local bladeVel, omega = driveByVelocity(rec.blade, target, dt)
-		bladeNext = predictBlade(rec.blade, bladeVel, omega, dt)
-		setPiece(pieces[1], rec.blade, bladeVel, omega)
+		local blade: BasePart = rec.blade
+		local bladeVel, omega = driveByVelocity(blade, target, dt)
+		bladeNext = predictBlade(blade, bladeVel, omega, dt)
+		-- Boards, glass, ice and goals (STICK_DESIGN.md §14): if the move runs into one, end
+		-- where it stops instead, and move the blade there. The velocity the puck contact
+		-- sees is then the real one (a blade held against the boards pushes with speed 0).
+		local fixed = StickObstacles.resolve(blade.CFrame, bladeNext)
+		if fixed then
+			bladeNext = fixed
+			bladeVel = (fixed.Position - blade.Position) / dt
+			local comVel = bladeVel - omega:Cross(blade.Position - blade.AssemblyCenterOfMass)
+			blade.AssemblyLinearVelocity = comVel + Vector3.new(0, Config.World.Gravity * dt, 0)
+		end
+		setPiece(pieces[1], blade, bladeVel, omega)
 	else
 		rec.drive.Position = target.Position
 		rec.aimAlign.CFrame = target.Rotation

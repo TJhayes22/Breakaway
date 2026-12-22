@@ -207,6 +207,21 @@ Config.Contact = {
 	WritePosition = true,
 }
 
+-- The blade against the boards, glass, ice and goals, computed by Simulation.StickObstacles
+-- instead of Roblox's collision solver (STICK_DESIGN.md §14). The collision pair
+-- Sticks x Rink must be off while this is enabled.
+Config.StickObstacles = {
+	Enabled = true,
+	Margin = 0.01, -- gap kept between the blade and an obstacle (studs)
+	-- Goals only, near a post, the crossbar or a net edge: the blade's move is tested in
+	-- sub-steps of at most this many studs of travel (posts and the crossbar are 0.2 across,
+	-- so this must stay well under that).
+	SubstepTravel = 0.08,
+	PanelSubstepTravel = 0.5, -- goals, away from the bars: the net panels' test works at any step size
+	MaxSubsteps = 16,
+	PointSpacing = 0.14, -- goals only: test points along the blade's length (posts are 0.2 across)
+}
+
 -- Puck-vs-rink contact, computed by Simulation.PuckRink instead of Roblox's collision
 -- solver (docs/RINK_PUCK_PLAN.md). The collision pair Puck x Rink must be off while this is
 -- enabled. The visible rink parts must match these numbers.
