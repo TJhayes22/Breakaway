@@ -36,6 +36,15 @@ HEAD = dict(y0=4.28, y1=5.18, r=0.50, bevel=0.18)  # classic rounded-cylinder he
 HELMET = dict(cy=4.86, rx=0.585, ry=0.645, rz=0.645, brow=4.98, ear=4.52, ear_arch=0.20, back=4.45, thick=0.05)  # slimmer (was 0.63 x 0.68 x 0.69)
 VISOR = dict(y_top=4.96, y_bot=4.67, half_angle=70, flare=0.05, thick=0.02)  # half visor: stops above the mouth
 COLLAR = dict(y=4.25, major=0.40, minor=0.07)
+# Proportions (CHARACTER_PLAN.md 19): (head scale, body depth scale), see the build loop.
+# Option B: head -15 %, body 20 % thinner from stomach to back.
+PROPORTIONS = tuple(float(v) for v in os.environ["BREAKAWAY_PROPORTIONS"].split(",")) if os.environ.get("BREAKAWAY_PROPORTIONS") else (0.85, 0.80)
+# V shape: the torso keeps its full width down to just under the sleeve caps (full_y), then
+# narrows in a straight line to `waist` of its width at the hem (waist_y). Stripes follow it;
+# the sleeve caps stay put, so the shoulders stay wide. The pants narrow to sit under the waist.
+TAPER = dict(full_y=3.45, waist_y=2.25, waist=float(os.environ.get("BREAKAWAY_WAIST", "0.70")), pants=0.86)
+NECK_Y = 4.25  # the head group shrinks toward this height
+HEAD_GROUP = ("Head", "Face", "Helmet", "Vent", "Rivet", "Visor", "ChinStrap")
 
 # Stripes near the jersey's hem and the sleeves' ends (heights above the ice).
 HEM_BAND = (2.43, 2.51)
@@ -599,6 +608,53 @@ for kit_name, skin, name, number, ox in LINEUP:
     finish(shaft, material("StickShaft", (40, 40, 44), 0.4))
     blade = rounded_box("PreviewBlade", coll, heel.x - 0.65, 0.16, heel.z, 1.4, 0.28, 0.08, 0.03, 2)
     finish(blade, material("StickTape", (235, 235, 235), 0.7))
+
+    # V-shaped torso (see TAPER): straight-line narrowing below full_y, in place, before scaling.
+    def taper_x(obj, factor_at):
+        me = obj.data
+        for v in me.vertices:
+            v.co.x = ox + (v.co.x - ox) * factor_at(v.co.z)  # Blender z = height
+        me.update()
+        try:
+            me.set_sharp_from_angle(angle=math.radians(35))
+        except AttributeError:
+            pass
+
+    def torso_factor(y):
+        t = min(1.0, max(0.0, (y - TAPER["waist_y"]) / (TAPER["full_y"] - TAPER["waist_y"])))
+        return TAPER["waist"] + (1.0 - TAPER["waist"]) * t
+
+    for obj in list(coll.objects):
+        base_name = obj.name.split(".")[0]
+        if base_name == "Jersey":
+            # Add an edge ring at full_y so the sides stay straight above it.
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:],
+                                   plane_co=(0, 0, TAPER["full_y"]), plane_no=(0, 0, 1))
+            bm.to_mesh(obj.data)
+            bm.free()
+        if base_name in ("Jersey", "HemBand", "WideBand", "ThinBand"):
+            taper_x(obj, torso_factor)
+        elif base_name == "Pants":
+            taper_x(obj, lambda y: TAPER["pants"])
+
+    # Proportions (CHARACTER_PLAN.md section 19): the head group shrinks evenly toward the
+    # neck, the body (jersey, sleeves, bands, pants, collar, lettering) gets thinner from
+    # stomach to back (depth only; shoulder width and height stay). BREAKAWAY_PROPORTIONS="head,body" overrides them for comparison renders.
+    head_s, body_s = PROPORTIONS
+    if (head_s, body_s) != (1.0, 1.0):
+        neck = B((ox, NECK_Y, 0))
+        head_m = Matrix.Translation(neck) @ Matrix.Scale(head_s, 4) @ Matrix.Translation(-neck)
+        mid = B((ox, 0, 0))
+        body_m = Matrix.Translation(mid) @ Matrix.Diagonal((1, body_s, 1, 1)) @ Matrix.Translation(-mid)  # Blender y = front-back
+        bpy.context.view_layer.update()  # text objects only get their matrix_world here
+        for obj in list(coll.objects):
+            base_name = obj.name.split(".")[0]
+            if base_name.startswith(("PreviewStick", "PreviewBlade")):
+                continue
+            head_part = base_name.startswith(HEAD_GROUP)
+            obj.matrix_world = (head_m if head_part else body_m) @ obj.matrix_world
 
     for obj in pieces:
         if obj.type == "MESH":

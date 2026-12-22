@@ -410,3 +410,37 @@ Order agreed: names and numbers, then crouch/jump, then goalies.
 - Saving and loading across a rejoin. **Studio access to API Services is off**, so loading fails 3 times (about 3 s), then falls back to the default name; changes say "couldn't save".
 - The goal replay showing the text.
 - Real filtering, which only fully happens on a live server.
+
+## 19. Slimmer proportions (2026-12-21, proposal)
+
+You said the models feel a little chunky: the head should be slightly smaller and the body thinner from stomach to back. The shoulder width stays.
+
+`build_character.py` now has `PROPORTIONS = (head, depth)`:
+- The head group (head, face, helmet, visor, strap) shrinks evenly toward the neck (y 4.25).
+- The body (jersey, sleeves, bands, pants, collar) gets thinner front to back only; width and height stay.
+- `BREAKAWAY_PROPORTIONS="0.85,0.8"` overrides it for test renders. The committed default is still (1, 1).
+
+**Round 1 (rejected):** 12% on the head plus width and depth together. That was the wrong direction (width), and a 12% head change didn't read.
+
+**Round 2:** A current, B head −15% / depth −20%, C head −25% / depth −30%, front and side.
+
+**Once you pick one,** I'll make it the default and redo stage 2 for the body:
+1. Re-export and upload a new model; one more permanent asset (the old one stays unused).
+2. Rebuild the template.
+3. Move the back text plates in to the new back (`Config.Look.Jersey.BackZ`). The shoulder plates stay, because the width doesn't change.
+
+The hitbox doesn't change.
+
+**Round 3 (picked B, plus a V shape):** you picked B (head −15 %, depth −20 %) and asked for a slightly skinnier torso with the shoulders kept wide, like the Puck reference.
+- `TAPER` in `build_character.py`: the jersey keeps its full width down to y 3.45 (just under the sleeve caps), then narrows in a straight line to `waist` of its width at the hem (y 2.25).
+- The stripes follow the taper. The sleeve caps don't move. The pants narrow to 86 % width.
+- Compared V1 (waist 80 %) and V2 (waist 70 %). **You picked V2; it is now the default** (`BREAKAWAY_WAIST` overrides it).
+- In the game, the back text moves to the new back at `BackZ` 0.48. The name and number stay above the narrowing (names) or inside it (the number at 3.12–3.72 has ≥1.55 studs of width).
+
+**Swapped in (2026-12-21): B + V2.**
+- **Uploaded model 96326020979019** "Breakaway Skater Body v2" (approved). It's 13,076 tris; the extra tris over v1 come from the edge ring added for the taper.
+- **Template:** `ReplicatedStorage.SkaterParts.Skater` was rebuilt from it. Paint/Slot attributes and the face's SurfaceAppearance are copied from the v1 pieces. The layout check is off by only 0.00005 studs and the sizes are exact.
+- **Backup:** v1 is kept as `ServerStorage.SkaterLookBackups.Skater_BlenderV1`.
+- **Config:** `Config.Look.Jersey.BackZ` 0.6 → 0.48. The shoulder plates are unchanged.
+- **New sizes:** jersey 2.42 × 2.0 × 0.96, waist 1.19 wide; pants 1.20 × 0.55 × 0.80; head 0.85.
+- **Playtest:** all four bodies spawned with no console errors. Visual check passed: the V shape reads from the front, back and side; back name and number sit on the thinner back; shoulder numbers and the face are fine.

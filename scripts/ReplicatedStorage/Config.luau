@@ -543,7 +543,7 @@ Config.Look = {
 		ShoulderY = 3.95,
 		ShoulderHeight = 0.225,
 		ShoulderMaxWidth = 0.80,
-		BackZ = 0.6, -- the jersey's back surface (behind the body's center)
+		BackZ = 0.48, -- the jersey's back surface (behind the body's center); v2 body is 0.96 deep
 		ShoulderX = 1.21, -- the sleeves' outer faces
 		PixelsPerStud = 320,
 	},
