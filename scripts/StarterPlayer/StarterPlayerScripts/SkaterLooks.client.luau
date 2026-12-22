@@ -3,20 +3,23 @@
 --
 -- The physics body (Root, its hitboxes, the stick) is untouched. This script hides the Root
 -- box on this screen (LocalTransparencyModifier) and draws a look-only body on top: a
--- floating, toy-like player (helmet, a simple head and face, a rounded jersey body) cloned
--- from ReplicatedStorage.SkaterParts, plus a soft shadow on the ice and a name tag. The look
+-- floating player (hockey helmet with visor, head and face, striped jersey, short pants;
+-- docs/CHARACTER_PLAN.md) cloned from ReplicatedStorage.SkaterParts, plus a soft shadow on
+-- the ice and a name tag. The look
 -- parts are anchored, can't collide, be hit or be queried, are never welded to the body and
 -- are never replicated, so they can't change collisions, prediction or anything on the
 -- server. Every frame they're moved onto the Root's drawn pose (eased after corrections,
 -- like the sticks).
 --
 -- Template: ReplicatedStorage.SkaterParts.Skater, a Model whose invisible PrimaryPart
--- "Origin" stands where the Root's center is (front = -Z). Each piece (a generated MeshPart,
--- or a Part rounded by a SpecialMesh) keeps its offset from Origin. Its "Paint" attribute
--- says how it's colored here (Team = the skater's team color, read from its Root, which
--- MatchServer paints; White, Dark, Skin, Glass; Texture = keeps its own). Its "Slot"
--- attribute names the cosmetic slot it belongs to (Helmet, Head, Face, Jersey); later
--- cosmetics swap a slot's pieces or colors.
+-- "Origin" stands where the Root's center is (front = -Z). Each piece is a MeshPart from the
+-- Blender body (tools/blender/export_character.py, one mesh per paint slot) and keeps its
+-- offset from Origin. Its "Paint" attribute says how it's colored here: a kit key (Jersey,
+-- Pants, Hem, Wide, Thin, Collar, Shell, Trim) takes the color from the skater's team kit
+-- (Config.Look.Kits, by the skater's "Team" attribute); Skin, Face (skin color under its
+-- face texture), Dark, Metal and Glass are the same for everyone. Its "Slot" attribute names
+-- the cosmetic slot it belongs to (Jersey, Pants, Head, Face, Helmet); later cosmetics swap a
+-- slot's pieces or colors.
 --
 -- Your own body is built too but hidden on your screen (the camera is inside it); the goal
 -- replay records it and shows it. Goalies keep their box for now (their pieces come later,
@@ -44,7 +47,7 @@ type Look = {
 	model: Model,
 	root: BasePart,
 	pieces: { Piece },
-	teamParts: { BasePart },
+	kitParts: { BasePart },
 	shadow: BasePart,
 	smoother: CorrectionSmoothing.Smoother,
 	conns: { RBXScriptConnection },
@@ -60,34 +63,31 @@ local function lookOnly(p: BasePart)
 	p.Massless = true
 end
 
--- Colors one piece by its Paint attribute. Team-painted pieces are listed so a team change
--- can recolor them.
-local function paint(p: BasePart, teamParts: { BasePart })
+-- Colors one piece by its Paint attribute. Kit pieces are listed so a team change can
+-- recolor them (the kit's color is set by recolor in build).
+local function paint(p: BasePart, kitParts: { BasePart })
 	local kind = p:GetAttribute("Paint")
-	if kind == "Texture" then
-		return -- keeps its own texture (the face)
+	p.Material = Enum.Material.SmoothPlastic
+	if kind == "Face" then
+		p.Color = L.Skin -- shows through the face texture's clear parts
+		return
 	end
 	if p:IsA("MeshPart") then
 		p.TextureID = ""
 	end
-	for _, c in p:GetChildren() do
-		if c:IsA("SurfaceAppearance") then
-			c:Destroy()
-		end
-	end
-	p.Material = Enum.Material.SmoothPlastic
-	if kind == "Team" then
-		table.insert(teamParts, p)
-	elseif kind == "White" then
-		p.Color = L.White
+	if kind == "Skin" then
+		p.Color = L.Skin
 	elseif kind == "Dark" then
 		p.Color = L.Dark
-	elseif kind == "Skin" then
-		p.Color = L.Skin
+	elseif kind == "Metal" then
+		p.Color = L.Metal
+		p.Material = Enum.Material.Metal
 	elseif kind == "Glass" then
 		p.Color = L.GlassColor
 		p.Material = Enum.Material.Glass
 		p.Transparency = L.GlassTransparency
+	else
+		table.insert(kitParts, p)
 	end
 end
 
@@ -108,14 +108,14 @@ local function build(skater: Model, root: BasePart): Look
 	model.Name = skater.Name
 	local origin = (template.PrimaryPart :: BasePart).CFrame
 	local pieces: { Piece } = {}
-	local teamParts: { BasePart } = {}
+	local kitParts: { BasePart } = {}
 	local top = 0 -- highest point of the body above the Root's center (for the name tag)
 	local head: BasePart? = nil
 	for _, src in template:GetChildren() do
 		if src:IsA("BasePart") and src ~= template.PrimaryPart then
 			local p = src:Clone()
 			lookOnly(p)
-			paint(p, teamParts)
+			paint(p, kitParts)
 			local offset = origin:ToObjectSpace(src.CFrame)
 			top = math.max(top, offset.Position.Y + src.Size.Y / 2)
 			if src:GetAttribute("Slot") == "Head" then
@@ -177,19 +177,21 @@ local function build(skater: Model, root: BasePart): Look
 		model = model,
 		root = root,
 		pieces = pieces,
-		teamParts = teamParts,
+		kitParts = kitParts,
 		shadow = shadow,
 		smoother = CorrectionSmoothing.new(L.MaxSmoothOffset),
 		conns = {},
 	}
-	-- Team color comes from the Root's color (MatchServer paints it on team changes).
+	-- The kit comes from the skater's team (MatchServer sets the "Team" attribute).
 	local function recolor()
-		for _, p in teamParts do
-			p.Color = root.Color
+		local team = skater:GetAttribute("Team")
+		local kit = L.Kits[if typeof(team) == "string" and L.Kits[team] then team else L.DefaultKit]
+		for _, p in kitParts do
+			p.Color = kit[p:GetAttribute("Paint") :: string] or kit.Jersey
 		end
 	end
 	recolor()
-	table.insert(look.conns, root:GetPropertyChangedSignal("Color"):Connect(recolor))
+	table.insert(look.conns, skater:GetAttributeChangedSignal("Team"):Connect(recolor))
 	return look
 end
 

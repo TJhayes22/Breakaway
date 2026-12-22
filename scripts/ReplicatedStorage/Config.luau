@@ -500,12 +500,37 @@ Config.Smoothing = {
 -- draws a body on every screen from ReplicatedStorage.SkaterParts and hides the physics box.
 Config.Look = {
 	Enabled = true,
-	-- Piece colors by their "Paint" attribute (Team = the skater's team color, from its Root).
-	White = Color3.fromRGB(240, 240, 240),
-	Dark = Color3.fromRGB(30, 30, 35),
-	Skin = Color3.fromRGB(224, 172, 130), -- default skin tone (a cosmetic slot later)
-	GlassColor = Color3.fromRGB(200, 215, 225),
-	GlassTransparency = 0.5,
+	-- Piece colors by their "Paint" attribute (docs/CHARACTER_PLAN.md §17). Kit pieces (Jersey,
+	-- Pants, Hem, Wide, Thin, Collar, Shell, Trim) take the skater's team kit below; the
+	-- rest are the same for everyone.
+	Kits = {
+		Home = { -- blue jersey, white stripes, blue pants
+			Jersey = Color3.fromRGB(0, 48, 150),
+			Pants = Color3.fromRGB(0, 48, 150),
+			Hem = Color3.fromRGB(0, 48, 150),
+			Wide = Color3.fromRGB(245, 245, 245),
+			Thin = Color3.fromRGB(245, 245, 245),
+			Collar = Color3.fromRGB(245, 245, 245),
+			Shell = Color3.fromRGB(0, 48, 150), -- helmet shell in the team color
+			Trim = Color3.fromRGB(245, 245, 245), -- helmet rim + chin strap
+		},
+		Away = { -- red on red, dark and white stripes
+			Jersey = Color3.fromRGB(200, 16, 46),
+			Pants = Color3.fromRGB(200, 16, 46),
+			Hem = Color3.fromRGB(245, 245, 245),
+			Wide = Color3.fromRGB(24, 24, 28),
+			Thin = Color3.fromRGB(245, 245, 245),
+			Collar = Color3.fromRGB(24, 24, 28),
+			Shell = Color3.fromRGB(200, 16, 46),
+			Trim = Color3.fromRGB(24, 24, 28),
+		},
+	},
+	DefaultKit = "Home", -- a skater with no team yet
+	Dark = Color3.fromRGB(24, 24, 28), -- helmet vents
+	Metal = Color3.fromRGB(190, 195, 205), -- helmet rivets
+	Skin = Color3.fromRGB(255, 214, 170), -- default skin tone (a free cosmetic choice later)
+	GlassColor = Color3.fromRGB(215, 235, 255), -- clear visor (tints are cosmetics later)
+	GlassTransparency = 0.8,
 	MaxSmoothOffset = 3, -- body corrections bigger than this (studs) are drawn as is (teleports)
 	-- A soft round shadow on the ice under each player, so the space under the floating body
 	-- (where lifted pucks still hit the hitbox) reads as part of the player (Q79).
