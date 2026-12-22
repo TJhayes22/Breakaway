@@ -19,8 +19,9 @@
 --   Boards      straight runs + CornerSegments flat pieces per corner, inner face on the wall
 --   Glass       the same on top of the boards
 --   Markings    center line, center dot, blue lines, goal lines, creases
---   Goals       GoalEast / GoalWest: posts, crossbar, invisible net walls, strand netting,
---               base tubes
+--   Goals       GoalEast / GoalWest: invisible posts, crossbar and net walls (what skaters
+--               bump into) plus "Look", a copy of ServerStorage.GoalModel (what you see:
+--               tools/blender/build_goal.py, docs/RINK_LOOK_PLAN.md)
 --
 -- Creases only (after changing Config.Goalie.CreaseRadius), without rebuilding the rest:
 --   print(require(game.ServerStorage.RinkBuilder:Clone()).buildCreases(cfg))
@@ -34,7 +35,6 @@ local GLASS_COLOR = Color3.fromRGB(200, 230, 255)
 local ICE_COLOR = Color3.fromRGB(235, 245, 255)
 local RED = Color3.fromRGB(200, 30, 30)
 local BLUE = Color3.fromRGB(30, 70, 200)
-local NET_COLOR = Color3.fromRGB(240, 240, 240)
 local CREASE_COLOR = Color3.fromRGB(150, 200, 245)
 local CREASE_STRIP = 0.25 -- width of the strips the crease half circle is painted with
 local ICE_MARGIN = 1 -- the visible ice reaches this far under the boards
@@ -163,87 +163,6 @@ function RinkBuilder.buildCreases(Config: any): string
 	return string.format("%d crease strips", buildCreases(Config, marks))
 end
 
--- The net's look: a grid of thin white strands over the top, the sloped back and both sides,
--- about NET_MESH apart. Look only (no collision, no raycasts). wp maps goal space (x behind
--- the goal line, y up, z across) to world. Returns how many strands it made.
-local NET_MESH = 0.35 -- studs between strands
-local NET_STRAND = 0.05 -- strand thickness
-local function buildNetting(parent: Instance, wp: (number, number, number) -> Vector3, BAR: number, W: number, TOP: number, DT: number, DB: number): number
-	local folder = Instance.new("Folder")
-	folder.Name = "Netting"
-	local count = 0
-	local function strand(a: Vector3, b: Vector3)
-		local len = (b - a).Magnitude
-		if len < 0.05 then
-			return
-		end
-		local p = Instance.new("Part")
-		p.Name = "Strand"
-		p.Anchored = true
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.CastShadow = false
-		p.Material = Enum.Material.SmoothPlastic
-		p.Color = NET_COLOR
-		p.Size = Vector3.new(NET_STRAND, NET_STRAND, len)
-		p.CFrame = CFrame.lookAt((a + b) / 2, b)
-		p.Parent = folder
-		count += 1
-	end
-	-- n equal gaps over a length, about NET_MESH each.
-	local function gaps(len: number): number
-		return math.max(1, math.round(len / NET_MESH))
-	end
-	local nz = gaps(2 * W)
-	local function acrossZ(i: number): number
-		return -W + 2 * W * i / nz
-	end
-
-	-- Top: from the crossbar (x = BAR) back to x = DT. Lines running back at each z (the
-	-- outer two are the sides' top edges), and lines across at each x (DT = the top-back seam).
-	local nTop = gaps(DT - BAR)
-	for i = 0, nz do
-		strand(wp(BAR, TOP, acrossZ(i)), wp(DT, TOP, acrossZ(i)))
-	end
-	for i = 1, nTop do
-		local x = BAR + (DT - BAR) * i / nTop
-		strand(wp(x, TOP, -W), wp(x, TOP, W))
-	end
-
-	-- Back: slopes from (DT, TOP) down to (DB, 0). Lines down the slope at each z (the outer
-	-- two are the sides' sloped edges), lines across along it (the bottom one is BaseBack).
-	local slope = math.sqrt((DB - DT) ^ 2 + TOP ^ 2)
-	local nBack = gaps(slope)
-	for i = 0, nz do
-		strand(wp(DT, TOP, acrossZ(i)), wp(DB, 0, acrossZ(i)))
-	end
-	for i = 1, nBack - 1 do
-		local t = i / nBack
-		local x, y = DT + (DB - DT) * t, TOP * (1 - t)
-		strand(wp(x, y, -W), wp(x, y, W))
-	end
-
-	-- Sides (z = +-W): from the post (x = BAR) back, under the top and the back slope.
-	local function height(x: number): number
-		return if x <= DT then TOP else TOP * (DB - x) / (DB - DT)
-	end
-	local nx = gaps(DB - BAR)
-	local ny = gaps(TOP)
-	for _, zs in { -W, W } do
-		for i = 1, nx - 1 do
-			local x = BAR + (DB - BAR) * i / nx
-			strand(wp(x, 0, zs), wp(x, height(x), zs))
-		end
-		for i = 1, ny - 1 do
-			local y = TOP * i / ny
-			strand(wp(BAR, y, zs), wp(DT + (DB - DT) * (1 - y / TOP), y, zs))
-		end
-	end
-	folder.Parent = parent
-	return count
-end
-
 local function buildGoals(Config: any, rink: Instance): { string }
 	local G, R = Config.Goal, Config.Rink
 	local BAR = G.BarRadius
@@ -251,6 +170,8 @@ local function buildGoals(Config: any, rink: Instance): { string }
 	local TOP = G.Height + BAR
 	local DT, DB = G.TopDepth, G.BaseDepth
 	local NT = G.NetThickness
+	local look = game:GetService("ServerStorage"):FindFirstChild("GoalModel")
+	assert(look, "ServerStorage.GoalModel is missing (docs/RINK_LOOK_PLAN.md)")
 	local goals = Instance.new("Folder")
 	goals.Name = "Goals"
 	goals.Parent = rink
@@ -270,8 +191,8 @@ local function buildGoals(Config: any, rink: Instance): { string }
 			p.Shape = Enum.PartType.Cylinder
 			p.Size = size
 			p.CFrame = cf
-			p.Color = RED
-			p.Material = Enum.Material.SmoothPlastic
+			p.Transparency = 1 -- the look model draws it
+			p.CastShadow = false
 			p.CollisionGroup = "Rink"
 		end
 		for _, zs in { -W, W } do
@@ -279,7 +200,7 @@ local function buildGoals(Config: any, rink: Instance): { string }
 		end
 		frame("Crossbar", Vector3.new(2 * W + 2 * BAR, 2 * BAR, 2 * BAR), CFrame.new(wp(0, TOP, 0)) * CFrame.Angles(0, math.pi / 2, 0))
 		-- The net's panels are invisible walls that skaters and sticks bump into. What you see
-		-- is the strand netting below. (They used to be see-through panels, but overlapping
+		-- is the look model's strands. (They used to be see-through panels, but overlapping
 		-- transparent parts draw badly: flicker and wrong order; 2026-11-29 playtest.)
 		local function net(className: string, name: string): BasePart
 			local p = newPart(className, name, m)
@@ -319,21 +240,11 @@ local function buildGoals(Config: any, rink: Instance): { string }
 			end
 			table.insert(report, string.format("%s %s net side: %.2f high near the top net, %.2f near the base", info.name, tag, heightAt(DT + 0.1), heightAt(DB - 0.1)))
 		end
-		-- Base frame on the ice: looks only.
-		local function tube(name: string, a: Vector3, b: Vector3)
-			local p = newPart("Part", name, m) :: Part
-			p.Shape = Enum.PartType.Cylinder
-			p.Size = Vector3.new((b - a).Magnitude, 0.12, 0.12)
-			p.CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0)
-			p.Color = NET_COLOR
-			p.CanCollide = false
-			p.CanQuery = false
-			p.CanTouch = false
-		end
-		tube("BaseLeft", wp(0, 0.06, -W), wp(DB, 0.06, -W))
-		tube("BaseRight", wp(0, 0.06, W), wp(DB, 0.06, W))
-		tube("BaseBack", wp(DB, 0.06, -W), wp(DB, 0.06, W))
-		table.insert(report, string.format("%s %d net strands", info.name, buildNetting(m, wp, BAR, W, TOP, DT, DB)))
+		-- The look: its pivot is the middle of the goal line on the ice, -Z into the net.
+		local model = look:Clone()
+		model.Name = "Look"
+		model:PivotTo(CFrame.new(wp(0, 0, 0)) * CFrame.Angles(0, -s * math.pi / 2, 0))
+		model.Parent = m
 	end
 	return report
 end
