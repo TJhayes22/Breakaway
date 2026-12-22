@@ -232,3 +232,11 @@ Each ends with measured checks, then your playtest.
 - ~~Q17.~~ **Decided: the puck always stays in the rink.** No drop at center ice. The boards-and-glass wall in our rink math extends upward with no top. It is not a Roblox part, so it gets the same no-tunneling and client/server agreement as the boards. (This replaces "a puck above that is out of play" in §4.)
 - ~~Q18.~~ **Decided: build the physical goals this milestone,** 6 × 4 studs, 11 in from each end. Because the puck is 2× size, the stage 3 playtest should check whether the goal feels too small.
 - ~~Q19.~~ **Decided: always flat, no rolling.** The puck still bounces off the ice, boards, glass and goals, and flies when lifted.
+
+## Landing marker (2026-12-22, asked for by the user: like Rocket League's ball marker)
+
+- While the puck is in the air, a solid orange spot on the ice shows where it will first come down, and a ring closes on it as it gets there. Look only (`PuckLanding.client.luau`); everyone sees the same thing. Settings: `Config.PuckLanding`.
+- `Simulation.PuckFlight` predicts the landing with the same rules as `PuckRink` and `PuckSim`, including board bounces and the goals. It ignores players, sticks and goalies: a touch moves the marker once it happens. **If the puck's flight or bounce rules change, change them there too.**
+- Shows only when the puck gets at least `MinPeak` (1 stud) high. Hidden in goal replays.
+- Checked live, predicted vs real first touch: open ice 0.08 studs off, off the side boards 0.14, corner 0.25, hard shot 0.15, into the net 0.00, over the net 0.01. Cost about 0.05 ms per frame, only while the puck is up.
+- Test note: at 20 fps a script samples every third physics step, so find the first touch by the vertical speed turning up, not by height.

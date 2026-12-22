@@ -649,6 +649,21 @@ Config.Input = {
 	SendFrames = 10, -- frames in each message (the newest + 9 repeats for lost messages)
 }
 
+-- Landing marker (PuckLanding.client.luau, look only): while the puck is in the air, a spot on
+-- the ice where it will come down, with a ring that closes on it as the puck gets there.
+Config.PuckLanding = {
+	Enabled = true,
+	MinPeak = 1, -- studs above the ice the puck must reach for the marker to show (skips small hops)
+	Color = Color3.fromRGB(255, 122, 0),
+	SpotRadius = 0.5, -- the solid spot the ring closes on
+	LineWidth = 0.2, -- width of the closing ring. Was 0.3 (playtest: "a little thinner")
+	GrowPerSecond = 2.2, -- the closing ring's extra radius per second left in the air
+	MaxRadius = 4.5,
+	Transparency = 0.15,
+	FadeTime = 0.1, -- s to fade in and out
+	FollowTime = 0.05, -- s; eases small changes of the predicted spot
+}
+
 -- Goal replay (docs/MATCH_PLAN.md §14, Q54–Q57). Each client records what its own screen drew
 -- and plays it back (StarterPlayerScripts.ReplayController); the server only adds the Replay
 -- match state, Duration long, between the goal celebration and the faceoff.
