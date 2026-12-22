@@ -62,6 +62,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 RunService.RenderStepped:Connect(function()
+	-- A menu is open (the Jersey panel sets MenuOpen): free mouse, the stick stays put.
+	if player:GetAttribute("MenuOpen") == true then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
+		return
+	end
 	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	UserInputService.MouseIconEnabled = false
 

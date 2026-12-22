@@ -342,3 +342,71 @@ You gave the go-ahead to upload and to make the swap in the game.
 - No errors in the console.
 
 **Not yet:** name and number on the back (stage 4, with the letter sheet), crouch and jump motion (stage 5), goalies (stage 7). The faceoff-stance pose is unchanged.
+
+## 18. Stage 4 plan: names and numbers on the jersey (2026-12-21, for your OK)
+
+Order agreed: names and numbers, then crouch/jump, then goalies.
+
+**What you'd see:** every skater's jersey name across the upper back and their number below it, in Graduate, plus the number on both shoulders (the sleeves' outer faces), as in the renders. Away: white with a dark outline. Home: white, no outline (like the blue render). Long names fit by the §16 rule (narrower letters first, then smaller).
+
+**How it works:**
+1. **Letter sheets (2 image uploads).** A script (`tools/blender/make_letter_sheet.py`, Python with PIL) draws A–Z, 0–9, `-`, `.`, `'`, `#` in Graduate onto a 1024×1024 sheet twice:
+   - a **fill** sheet (white letters);
+   - an **outline** sheet (the same letters grown by a few pixels).
+   It also writes each letter's spot and width to a small Luau module (`ReplicatedStorage.JerseyGlyphs`). Then I upload both sheets.
+2. **Drawing (client, SkaterLooks).** Each body gets 4 invisible, look-only plates: back name, back number, and two shoulders. Each plate carries a SurfaceGui that builds the text from per-letter ImageLabels:
+   - the outline layer under the fill layer, each tinted by the kit (`Config.Look.Kits[team].Text` / `.Outline`);
+   - lit like the body (LightInfluence 1).
+   About 60 small images per skater, which is light. The plates move with the body like every other piece, so the goal replay shows them too.
+3. **Data (server, new `JerseyService`).** Each skater model gets `JerseyName` and `JerseyNumber` attributes, which SkaterLooks reads and redraws on change.
+   - The **default** name is the Roblox username in capitals, with `_` shown as a space. The default number comes from the user ID (1–98), so teammates rarely match.
+   - **Changing it:** a RemoteFunction `SetJersey(name, number)`. The server checks the rules from §16: 1–16 characters from the allowed set, number 0–99 or "00". It allows one change per 60 s, then filters the name with `TextService:FilterStringAsync` → `GetNonChatStringForBroadcastAsync`. If filtering fails, the name is blank.
+   - **Saving:** a new minimal **PlayerProfile** module saves `{ jerseyName, jerseyNumber }` in a DataStore under key `User_<UserId>`, with `{UserId}` passed for right-to-be-forgotten requests (see the setup steps below). It's loaded on join; saved names are filtered again on every join, as Roblox requires. Cosmetics, XP and coins (stage 6 and Phase 7) extend this same profile later.
+4. **Editing UI (temporary, until the locker room exists).** A small "Jersey" panel opened with **J**: a name box, a number box, a preview of how the name will fit, and Save. It shows the server's answer (saved / wait N s / not allowed).
+
+**Setup you'll need to do:**
+- Turn on **Enable Studio Access to API Services** (Game Settings → Security) so saving works in playtests.
+- Later, before launch, add the `User_{UserId}` template in Creator Hub → Data Stores Manager → RTBF Deletion.
+
+**Tests:**
+- Names of 1, 11, 16 characters, and characters that aren't allowed.
+- A number above 99, and "00".
+- The rate limit, filter failure (simulated), and a team switch recoloring the text.
+- Save, rejoin and load (in Studio with API access).
+- The text facing the right way on the back and shoulders, and the replay showing it.
+
+**Risks:**
+- Text on the rounded jersey back: the plate sits a hair off the flat part of the back. The bevel is 0.22, so the name stays inside the flat area.
+- Very thin letters can shimmer at a distance; mipmaps and the outline help.
+- In Studio, the filter often passes everything, so real filtering is only fully tested in a live server.
+
+### 18.1 Stage 4 built (2026-12-21)
+
+**Uploads:**
+- Letter sheets: fill **70984962878691** and outline **114968020864079**, both approved. Made by `tools/make_letter_sheet.py`, saved in `assets/jersey/`.
+- Graduate at 132 px: cap height 113 px; strokes 3 px for the fill and 10 px for the outline.
+
+**New:**
+- `ReplicatedStorage.JerseyGlyphs` (generated) and `ReplicatedStorage.JerseyRules`.
+- `ServerScriptService.PlayerProfile` (DataStore "PlayerProfiles", key `User_<UserId>`) and `ServerScriptService.JerseyService` (the `SetJersey` RemoteFunction).
+- `StarterPlayerScripts.JerseyLettering` and `StarterPlayerScripts.JerseyPanel` (J).
+
+**Changed:**
+- `Config.Look` gets `Kits.*.Text` / `.Outline` and a `Jersey` section.
+- `SkaterLooks` adds 4 plates per body.
+- `ReplayController` turns jersey text back on in its copies.
+- `StickInputController` frees the mouse while `MenuOpen` is set.
+
+**Tested (playtest, bots and the remote called from the client):**
+- **Jerseys:** BISCUIT 88 on the red kit, white with a dark outline. MACKENZIE-JONES 42 on the blue kit, no outline; the 15 letters are squeezed and fit. The shoulder number reads from the side (LI 12). Your own text is off on your screen.
+- **Rules:**
+  - `bad$name` → refused ("Letters, numbers…"). 25 characters → refused. Number 100 → refused.
+  - `"  sniper   kid "` / `07` → SNIPER KID 7.
+  - A second name within 60 s → "again in 60 s". A number-only change (00) is allowed.
+- **Panel:** J opens it with a preview in your kit, frees the mouse and turns off the skating controls; J closes it and restores both.
+- **Console:** no errors.
+
+**Not tested yet:**
+- Saving and loading across a rejoin. **Studio access to API Services is off**, so loading fails 3 times (about 3 s), then falls back to the default name; changes say "couldn't save".
+- The goal replay showing the text.
+- Real filtering, which only fully happens on a live server.

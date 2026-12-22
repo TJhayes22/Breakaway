@@ -21,6 +21,11 @@
 -- the cosmetic slot it belongs to (Jersey, Pants, Head, Face, Helmet); later cosmetics swap a
 -- slot's pieces or colors.
 --
+-- Name and numbers (docs/CHARACTER_PLAN.md §18): four invisible plates ride with the body
+-- (back name, back number, both shoulders), each with a SurfaceGui that JerseyLettering fills
+-- from the skater's JerseyName / JerseyNumber attributes (set by JerseyService) in the kit's
+-- text colors. They're redrawn when those attributes or the team change.
+--
 -- Your own body is built too but hidden on your screen (the camera is inside it); the goal
 -- replay records it and shows it. Goalies keep their box for now (their pieces come later,
 -- SKATER_LOOK_PLAN.md stage 5), so their pads stay readable.
@@ -31,8 +36,10 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Config)
 local CorrectionSmoothing = require(script.Parent:WaitForChild("CorrectionSmoothing"))
+local JerseyLettering = require(script.Parent:WaitForChild("JerseyLettering"))
 
 local L = Config.Look
+local J = L.Jersey
 local ICE_Y = Config.Rink.IceY
 local localPlayer = Players.LocalPlayer
 local skaterFolder = workspace:WaitForChild("Skaters")
@@ -43,11 +50,13 @@ lookFolder.Name = "SkaterLooks"
 lookFolder.Parent = workspace
 
 type Piece = { part: BasePart, offset: CFrame }
+type Plate = { gui: SurfaceGui, area: Vector2, field: "Name" | "Number", height: number, maxWidth: number }
 type Look = {
 	model: Model,
 	root: BasePart,
 	pieces: { Piece },
 	kitParts: { BasePart },
+	plates: { Plate },
 	shadow: BasePart,
 	smoother: CorrectionSmoothing.Smoother,
 	conns: { RBXScriptConnection },
@@ -91,6 +100,27 @@ local function paint(p: BasePart, kitParts: { BasePart })
 	end
 end
 
+-- An invisible plate for jersey text: `center` is above the ice / from the body's center,
+-- `size` its width and height in studs, `face` the side the text is on.
+local function makePlate(name: string, center: Vector3, size: Vector2, face: Enum.NormalId, rootY: number, mine: boolean): (BasePart, CFrame, SurfaceGui)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Transparency = 1
+	p.CastShadow = false
+	-- Thin along the side the text faces.
+	p.Size = if face == Enum.NormalId.Back then Vector3.new(size.X, size.Y, 0.02) else Vector3.new(0.02, size.Y, size.X)
+	lookOnly(p)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = J.PixelsPerStud
+	gui.LightInfluence = 1
+	gui.ClipsDescendants = false
+	gui.Enabled = not mine -- your own body is hidden (the replay's copies turn it back on)
+	gui.Parent = p
+	return p, CFrame.new(center.X, center.Y - rootY, center.Z), gui
+end
+
 local function displayName(skater: Model): string
 	local userId = skater:GetAttribute("UserId")
 	if typeof(userId) == "number" then
@@ -124,6 +154,29 @@ local function build(skater: Model, root: BasePart): Look
 			p.Parent = model
 			table.insert(pieces, { part = p, offset = offset })
 		end
+	end
+
+	-- Name and number plates, centered on the surface they show on (text 0.01 stud off it).
+	local plates: { Plate } = {}
+	local rootY = origin.Position.Y - ICE_Y
+	local back = J.BackZ -- a 0.02-thick plate centered on the surface: its Back face (+Z) is 0.01 out
+	local specs = {
+		{ "NamePlate", Vector3.new(0, J.NameY, back), Vector2.new(J.NameMaxWidth + 0.1, J.NameHeight * 2), Enum.NormalId.Back, "Name", J.NameHeight, J.NameMaxWidth },
+		{ "NumberPlate", Vector3.new(0, J.NumberY, back), Vector2.new(J.NumberMaxWidth + 0.1, J.NumberHeight * 1.5), Enum.NormalId.Back, "Number", J.NumberHeight, J.NumberMaxWidth },
+		{ "ShoulderRight", Vector3.new(J.ShoulderX, J.ShoulderY, 0), Vector2.new(J.ShoulderMaxWidth + 0.1, J.ShoulderHeight * 1.6), Enum.NormalId.Right, "Number", J.ShoulderHeight, J.ShoulderMaxWidth },
+		{ "ShoulderLeft", Vector3.new(-J.ShoulderX, J.ShoulderY, 0), Vector2.new(J.ShoulderMaxWidth + 0.1, J.ShoulderHeight * 1.6), Enum.NormalId.Left, "Number", J.ShoulderHeight, J.ShoulderMaxWidth },
+	}
+	for _, spec in specs do
+		local part, offset, gui = makePlate(spec[1], spec[2], spec[3], spec[4], rootY, mine)
+		part.Parent = model
+		table.insert(pieces, { part = part, offset = offset })
+		table.insert(plates, {
+			gui = gui,
+			area = spec[3] * J.PixelsPerStud,
+			field = spec[5],
+			height = spec[6] * J.PixelsPerStud,
+			maxWidth = spec[7] * J.PixelsPerStud,
+		})
 	end
 
 	-- Soft round shadow on the ice (moved under the Root every frame).
@@ -178,20 +231,43 @@ local function build(skater: Model, root: BasePart): Look
 		root = root,
 		pieces = pieces,
 		kitParts = kitParts,
+		plates = plates,
 		shadow = shadow,
 		smoother = CorrectionSmoothing.new(L.MaxSmoothOffset),
 		conns = {},
 	}
-	-- The kit comes from the skater's team (MatchServer sets the "Team" attribute).
-	local function recolor()
+	-- The kit comes from the skater's team (MatchServer sets the "Team" attribute); the text
+	-- from JerseyName / JerseyNumber (JerseyService).
+	local function kitOf(): { [string]: any }
 		local team = skater:GetAttribute("Team")
-		local kit = L.Kits[if typeof(team) == "string" and L.Kits[team] then team else L.DefaultKit]
+		return L.Kits[if typeof(team) == "string" and L.Kits[team] then team else L.DefaultKit]
+	end
+	local function letter()
+		local kit = kitOf()
+		local name = skater:GetAttribute("JerseyName")
+		local number = skater:GetAttribute("JerseyNumber")
+		for _, plate in plates do
+			local text = if plate.field == "Name" then name else number
+			JerseyLettering.draw(plate.gui, plate.area, if typeof(text) == "string" then text else "", {
+				capHeight = plate.height,
+				maxWidth = plate.maxWidth,
+				squeezeMin = J.NameSqueezeMin,
+				fill = kit.Text,
+				outline = kit.Outline,
+			})
+		end
+	end
+	local function recolor()
+		local kit = kitOf()
 		for _, p in kitParts do
 			p.Color = kit[p:GetAttribute("Paint") :: string] or kit.Jersey
 		end
+		letter()
 	end
 	recolor()
 	table.insert(look.conns, skater:GetAttributeChangedSignal("Team"):Connect(recolor))
+	table.insert(look.conns, skater:GetAttributeChangedSignal("JerseyName"):Connect(letter))
+	table.insert(look.conns, skater:GetAttributeChangedSignal("JerseyNumber"):Connect(letter))
 	return look
 end
 

@@ -513,6 +513,8 @@ Config.Look = {
 			Collar = Color3.fromRGB(245, 245, 245),
 			Shell = Color3.fromRGB(0, 48, 150), -- helmet shell in the team color
 			Trim = Color3.fromRGB(245, 245, 245), -- helmet rim + chin strap
+			Text = Color3.fromRGB(245, 245, 245), -- name and numbers
+			Outline = nil :: Color3?, -- none on the blue kit
 		},
 		Away = { -- red on red, dark and white stripes
 			Jersey = Color3.fromRGB(200, 16, 46),
@@ -523,7 +525,27 @@ Config.Look = {
 			Collar = Color3.fromRGB(24, 24, 28),
 			Shell = Color3.fromRGB(200, 16, 46),
 			Trim = Color3.fromRGB(24, 24, 28),
+			Text = Color3.fromRGB(245, 245, 245),
+			Outline = Color3.fromRGB(24, 24, 28) :: Color3?,
 		},
+	},
+	-- Name and numbers on the jersey (§18; JerseyLettering). Heights are above the ice; sizes
+	-- are the letters' cap height. Long names get narrower letters down to NameSqueezeMin of
+	-- their width, then shrink (§16).
+	Jersey = {
+		NameY = 4.02,
+		NameHeight = 0.165,
+		NameMaxWidth = 1.30,
+		NameSqueezeMin = 0.65,
+		NumberY = 3.42,
+		NumberHeight = 0.60,
+		NumberMaxWidth = 1.20,
+		ShoulderY = 3.95,
+		ShoulderHeight = 0.225,
+		ShoulderMaxWidth = 0.80,
+		BackZ = 0.6, -- the jersey's back surface (behind the body's center)
+		ShoulderX = 1.21, -- the sleeves' outer faces
+		PixelsPerStud = 320,
 	},
 	DefaultKit = "Home", -- a skater with no team yet
 	Dark = Color3.fromRGB(24, 24, 28), -- helmet vents

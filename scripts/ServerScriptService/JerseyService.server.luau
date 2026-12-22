@@ -1,0 +1,183 @@
+--!strict
+-- JerseyService: each skater's jersey name and number (docs/CHARACTER_PLAN.md §16, §18).
+--
+-- The server decides what's on every jersey and puts it on the skater model as the
+-- JerseyName and JerseyNumber attributes; SkaterLooks draws them on every screen.
+--   * Players start with their username (in capitals) and a number from their user id, or
+--     what they saved (PlayerProfile). A saved name is filtered again on every join.
+--   * ReplicatedStorage.SetJersey(name, number) changes it: checked against JerseyRules,
+--     one name change per JerseyRules.ChangeCooldown seconds, filtered with TextService
+--     (FilterStringAsync -> GetNonChatStringForBroadcastAsync). If filtering fails, the
+--     change is refused (a saved name that fails to filter on join shows blank).
+--   * Bots get their model name in capitals (our own text, no filter needed). Goalies get
+--     nothing yet (they're drawn as boxes until the goalie stage).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
+
+local JerseyRules = require(ReplicatedStorage.JerseyRules)
+local PlayerProfile = require(script.Parent.PlayerProfile)
+
+local skaterFolder = workspace:WaitForChild("Skaters")
+
+type Jersey = { name: string, number: string }
+local jerseys: { [Player]: Jersey } = {}
+local lastNameChange: { [Player]: number } = {}
+
+-- The text everyone may see, or nil if filtering failed. Yields.
+local function filter(text: string, player: Player): string?
+	if text == "" then
+		return ""
+	end
+	local ok, result = pcall(function()
+		local r = TextService:FilterStringAsync(text, player.UserId, Enum.TextFilterContext.PublicChat)
+		return r:GetNonChatStringForBroadcastAsync()
+	end)
+	if not ok then
+		warn("[JerseyService] filter failed:", result)
+		return nil
+	end
+	return JerseyRules.normalizeName(result)
+end
+
+local function apply(model: Instance, jersey: Jersey)
+	model:SetAttribute("JerseyName", jersey.name)
+	model:SetAttribute("JerseyNumber", jersey.number)
+end
+
+local function skaterOf(player: Player): Model?
+	for _, m in skaterFolder:GetChildren() do
+		if m:IsA("Model") and m:GetAttribute("UserId") == player.UserId then
+			return m
+		end
+	end
+	return nil
+end
+
+local function botJersey(model: Model): Jersey
+	local name = string.upper(model.Name):gsub("[^A-Z0-9 %-%.']", "")
+	local h = 0
+	for i = 1, #model.Name do
+		h = (h * 31 + string.byte(model.Name, i)) % 9973
+	end
+	return { name = string.sub(name, 1, JerseyRules.MaxNameLength), number = tostring(1 + h % 98) }
+end
+
+local function onSkater(model: Instance)
+	if not model:IsA("Model") or model:GetAttribute("Goalie") == true then
+		return
+	end
+	if model:GetAttribute("Bot") == true then
+		apply(model, botJersey(model))
+		return
+	end
+	local userId = model:GetAttribute("UserId")
+	local player = if typeof(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+	local jersey = player and jerseys[player]
+	if jersey then
+		apply(model, jersey)
+	end
+end
+
+local function onPlayer(player: Player)
+	local profile = PlayerProfile.load(player)
+	if not player.Parent then
+		return
+	end
+	local number = JerseyRules.defaultNumber(player.UserId)
+	if profile.jersey.number then
+		local ok, n = JerseyRules.checkNumber(profile.jersey.number)
+		if ok then
+			number = n
+		end
+	end
+	local name = JerseyRules.defaultName(player.Name)
+	local saved = profile.jersey.name
+	if saved and JerseyRules.checkName(saved) then
+		name = filter(saved, player) or "" -- saved text is refiltered on every join
+	end
+	jerseys[player] = { name = name, number = number }
+	local model = skaterOf(player)
+	if model then
+		apply(model, jerseys[player])
+	end
+end
+
+-- Returns { ok, message, name?, number?, wait? } for the Jersey panel.
+local function setJersey(player: Player, rawName: any, rawNumber: any): { [string]: any }
+	local jersey = jerseys[player]
+	if not jersey then
+		return { ok = false, message = "Still loading, try again in a moment." }
+	end
+	if typeof(rawName) ~= "string" or typeof(rawNumber) ~= "string" or #rawName > 64 or #rawNumber > 8 then
+		return { ok = false, message = "That didn't work." }
+	end
+	local name = JerseyRules.normalizeName(rawName)
+	local okName, why = JerseyRules.checkName(name)
+	if not okName then
+		return { ok = false, message = why }
+	end
+	local okNumber, number = JerseyRules.checkNumber(rawNumber)
+	if not okNumber then
+		return { ok = false, message = "Numbers 0-99 or 00." }
+	end
+
+	local shown = jersey.name
+	local profile = PlayerProfile.get(player)
+	local savedName = profile and profile.jersey.name or JerseyRules.defaultName(player.Name)
+	if name ~= savedName then
+		local since = os.clock() - (lastNameChange[player] or -math.huge)
+		if since < JerseyRules.ChangeCooldown then
+			local wait = math.ceil(JerseyRules.ChangeCooldown - since)
+			return { ok = false, message = "You can change your name again in " .. wait .. " s.", wait = wait }
+		end
+		lastNameChange[player] = os.clock()
+		local filtered = filter(name, player)
+		if not filtered then
+			return { ok = false, message = "Couldn't check that name right now. Try again soon." }
+		end
+		shown = filtered
+		if profile then
+			profile.jersey.name = name
+		end
+	end
+	if profile then
+		profile.jersey.number = number
+	end
+
+	jersey.name, jersey.number = shown, number
+	local model = skaterOf(player)
+	if model then
+		apply(model, jersey)
+	end
+	local saved = PlayerProfile.save(player)
+	return {
+		ok = true,
+		message = if saved then "Saved." else "Changed for this session (couldn't save).",
+		name = shown,
+		number = number,
+	}
+end
+
+local remote = Instance.new("RemoteFunction")
+remote.Name = "SetJersey"
+remote.OnServerInvoke = setJersey
+remote.Parent = ReplicatedStorage
+
+skaterFolder.ChildAdded:Connect(function(child)
+	-- PlayerSetup/TestSpawnBot set the identity attributes before parenting.
+	onSkater(child)
+end)
+for _, child in skaterFolder:GetChildren() do
+	task.spawn(onSkater, child)
+end
+
+Players.PlayerAdded:Connect(onPlayer)
+for _, p in Players:GetPlayers() do
+	task.spawn(onPlayer, p)
+end
+Players.PlayerRemoving:Connect(function(player)
+	jerseys[player] = nil
+	lastNameChange[player] = nil
+end)

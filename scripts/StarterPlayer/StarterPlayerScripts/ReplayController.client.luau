@@ -150,6 +150,11 @@ local function lookCopy(part: BasePart): BasePart
 	c.Massless = true
 	c.CollisionGroup = "Default"
 	c.LocalTransparencyModifier = 0
+	for _, gui in c:GetChildren() do
+		if gui:IsA("SurfaceGui") then
+			gui.Enabled = true -- your own jersey text is off on your screen; the replay shows it
+		end
+	end
 	return c
 end
 
