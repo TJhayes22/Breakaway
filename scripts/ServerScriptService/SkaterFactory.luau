@@ -135,11 +135,13 @@ function SkaterFactory.build(name: string, spawnCFrame: CFrame, goalie: boolean?
 	-- above handles ice, boards and other skaters and no longer touches the puck.
 	-- One invisible puck-only part welded to the root, spanning local x from x0 to x1 and
 	-- local y from y0 to y1 (root space: X = the skater's right, Y = up).
-	local function hitboxPart(name: string, x0: number, x1: number, y0: number, y1: number)
+	-- z0/z1 (front/back, -Z is forward) default to the root's own depth.
+	local function hitboxPart(name: string, x0: number, x1: number, y0: number, y1: number, z0: number?, z1: number?)
+		local zf, zb = z0 or -K.BodySize.Z / 2, z1 or K.BodySize.Z / 2
 		local part = Instance.new("Part")
 		part.Name = name
-		part.Size = Vector3.new(x1 - x0, y1 - y0, K.BodySize.Z)
-		part.CFrame = root.CFrame * CFrame.new((x0 + x1) / 2, (y0 + y1) / 2, 0)
+		part.Size = Vector3.new(x1 - x0, y1 - y0, zb - zf)
+		part.CFrame = root.CFrame * CFrame.new((x0 + x1) / 2, (y0 + y1) / 2, (zf + zb) / 2)
 		part.Massless = true
 		part.Transparency = 1
 		part.CanTouch = false
@@ -153,7 +155,8 @@ function SkaterFactory.build(name: string, spawnCFrame: CFrame, goalie: boolean?
 	end
 	local top = K.BodySize.Y / 2
 	if goalie then
-		-- Goalie shape (Q53 A). Heights from the ice, which is this far below the root's center.
+		-- Goalie shape (Config.Goalie, fitted to the look). Heights from the ice, which is this
+		-- far below the root's center.
 		local G = Config.Goalie
 		local ice = -(spawnCFrame.Position.Y - Config.Rink.IceY)
 		local floor = ice - 0.05 -- reach just into the ice: nothing slides under the pads
@@ -161,8 +164,9 @@ function SkaterFactory.build(name: string, spawnCFrame: CFrame, goalie: boolean?
 		local gap = G.FiveHoleWidth / 2
 		hitboxPart("PadLeft", -span, -gap, floor, ice + G.PadHeight)
 		hitboxPart("PadRight", gap, span, floor, ice + G.PadHeight)
-		local body = K.BodySize.X * G.BodyWidthScale / 2
-		hitboxPart("Hitbox", -body, body, ice + G.FiveHoleHeight, top)
+		for _, box in G.BodyBoxes do
+			hitboxPart(box.Name, -box.HalfWidth, box.HalfWidth, ice + box.Bottom, ice + box.Top, box.Front, box.Back)
+		end
 	else
 		hitboxPart("Hitbox", -K.BodySize.X / 2, K.BodySize.X / 2, -top + K.HitboxClearance, top)
 	end

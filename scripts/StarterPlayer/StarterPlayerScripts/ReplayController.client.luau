@@ -2,7 +2,7 @@
 -- ReplayController (client only): the goal replay (docs/MATCH_PLAN.md §14).
 --
 -- Every frame, after all the look scripts have drawn, it records the pose of what this screen
--- shows: each skater body look (SkaterLooks; a goalie's Root box), each stick look piece
+-- shows: each skater and goalie body look (SkaterLooks), each stick look piece
 -- (StickLooks) and the puck look (PuckLook). It keeps the last Config.Replay.BufferSeconds in
 -- a ring buffer.
 --
@@ -59,13 +59,7 @@ end
 
 -- Finds parts that appeared since the last scan (new skaters, rebuilt stick looks).
 local function rescan()
-	-- Skater bodies: the drawn bodies (SkaterLooks). Goalies still show their box.
-	for _, model in skaterFolder:GetChildren() do
-		local root = model:FindFirstChild("Root")
-		if root and root:IsA("BasePart") and model:GetAttribute("Goalie") == true then
-			track(root, false)
-		end
-	end
+	-- Skater and goalie bodies: the drawn bodies (SkaterLooks).
 	local bodies = workspace:FindFirstChild("SkaterLooks")
 	if bodies then
 		for _, d in bodies:GetDescendants() do
@@ -203,11 +197,17 @@ end
 -- Playback
 
 local hidden: { [BasePart]: number } = {} -- real look parts hidden during playback -> old value
+-- Their GUIs (jersey name and number, name tags) aren't hidden by the part's transparency, so
+-- they're switched off too, or they'd float where the real bodies stand -> old Enabled.
+local hiddenGuis: { [LayerCollector]: boolean } = {}
 
 local function hide(inst: Instance)
 	if inst:IsA("BasePart") and hidden[inst] == nil then
 		hidden[inst] = inst.LocalTransparencyModifier
 		inst.LocalTransparencyModifier = 1
+	elseif inst:IsA("LayerCollector") and hiddenGuis[inst] == nil then
+		hiddenGuis[inst] = inst.Enabled
+		inst.Enabled = false
 	end
 end
 
@@ -236,6 +236,12 @@ local function showReal()
 		end
 	end
 	table.clear(hidden)
+	for gui, enabled in hiddenGuis do
+		if gui.Parent then
+			gui.Enabled = enabled
+		end
+	end
+	table.clear(hiddenGuis)
 end
 
 local replayTime = 0 -- position in the clip (os.clock time of the recording)

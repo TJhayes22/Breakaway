@@ -17,3 +17,9 @@ desktop.ini
 reference_images
 # Blender backup files
 *.blend1
+# Goalie option-comparison renders (rebuild with BREAKAWAY_TAG etc., tools/blender/build_goalie.py)
+assets/goalie/render_*_A.png
+assets/goalie/render_*_B.png
+assets/goalie/render_*_crouch.png
+assets/goalie/render_*_long.png
+assets/goalie/render_*_skater.png

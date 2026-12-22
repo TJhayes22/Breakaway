@@ -460,20 +460,29 @@ Config.Goalie = {
 	ShotMargin = 1,
 	RetargetDistance = 1, -- a deflection moving the crossing point this far restarts the reaction
 	StoppingGain = 12, -- 1/s: eases into its spot instead of overshooting
-	-- Puck collider (Q48, Q53 shape A), in skater widths (Config.Skater.BodySize.X):
-	--   * two pads from the ice up to PadHeight, PadSpanScale wide across both, with a
-	--     five-hole gap FiveHoleWidth wide between them up to FiveHoleHeight;
-	--   * above that the body, BodyWidthScale wide, so the upper corners are open.
-	-- Low shots can still go five-hole or into the low corners; lifted ones find the top.
-	PadSpanScale = 1.3, -- was 1.5 (Q39); at 1.5 low corners never scored
-	PadHeight = 1.5,
+	-- Puck collider, fitted to the goalie look (docs/CHARACTER_PLAN.md §21: what a shooter
+	-- sees is what blocks):
+	--   * two pads from the ice up to PadHeight, PadSpanScale skater widths
+	--     (Config.Skater.BodySize.X) across both, with a five-hole FiveHoleWidth wide between
+	--     them, open up to the bottom of the first body box;
+	--   * the body as boxes stacked above (BodyBoxes), each matching the drawn crouched body:
+	--     narrow at the waist, wide across the chest and arms, the head on top. Heights are
+	--     from the ice; Front/Back in the goalie's own space (-Z is its front: the upper body
+	--     leans forward). The 0.15 between the pads and the waist is under the puck's 0.17.
+	-- Low shots are mostly the pads' (wide and low, §21 option B); the open space is the mid
+	-- corners beside the waist, the five-hole, and high beside the head.
+	PadSpanScale = 1.7, -- was 1.3 (1.5 before Q39)
+	PadHeight = 1.0, -- was 1.5
 	FiveHoleWidth = 0.6, -- the puck is 0.5 across; at 0.7 it went in 8 times out of 10
-	FiveHoleHeight = 0.9,
-	BodyWidthScale = 1.0,
+	BodyBoxes = {
+		{ Name = "Waist", HalfWidth = 0.75, Bottom = 1.15, Top = 2.72, Front = -0.65, Back = 0.45 },
+		{ Name = "Chest", HalfWidth = 1.21, Bottom = 2.72, Top = 3.67, Front = -0.92, Back = 0.45 },
+		{ Name = "Head", HalfWidth = 0.58, Bottom = 3.67, Top = 4.67, Front = -1.38, Back = 0.13 },
+	},
 	-- The body is far heavier than a skater (0.7) and sets its own speed every step, so
 	-- skaters can't push it.
 	BodyDensity = 100,
-	BodyShade = 0.65, -- body color = team color x this (darker); the real goalie look comes later
+	BodyShade = 0.65, -- Root box color = team color x this (darker); only seen with the look off (SkaterLooks draws goalies)
 	-- Fixed stick: blade low in front of the right pad, pulled in. It leaves the five-hole open
 	-- (at 0.2 the blade sat right across it).
 	StickAim = Vector2.new(0.45, 0),
@@ -515,6 +524,8 @@ Config.Look = {
 			Trim = Color3.fromRGB(245, 245, 245), -- helmet rim + chin strap
 			Text = Color3.fromRGB(245, 245, 245), -- name and numbers
 			Outline = nil :: Color3?, -- none on the blue kit
+			PadBase = Color3.fromRGB(245, 245, 245), -- goalie leg pads (the goalie's mask is Shell)
+			PadTrim = Color3.fromRGB(0, 48, 150), -- pad knee blocks, outer rolls, stripes
 		},
 		Away = { -- red on red, dark and white stripes
 			Jersey = Color3.fromRGB(200, 16, 46),
@@ -527,6 +538,8 @@ Config.Look = {
 			Trim = Color3.fromRGB(24, 24, 28),
 			Text = Color3.fromRGB(245, 245, 245),
 			Outline = Color3.fromRGB(24, 24, 28) :: Color3?,
+			PadBase = Color3.fromRGB(245, 245, 245),
+			PadTrim = Color3.fromRGB(200, 16, 46),
 		},
 	},
 	-- Name and numbers on the jersey (§18; JerseyLettering). Heights are above the ice; sizes
@@ -567,6 +580,10 @@ Config.Look = {
 		LandTime = 0.12,
 		MaxSink = 0.40, -- the upper body never sinks more than this (crouch + landing)
 	},
+	-- The goalie's crouch is baked into its pieces (tools/blender/build_goalie.py CROUCH_*):
+	-- the whole body sits Drop lower and the upper body leans Lean degrees forward around
+	-- Pose.HipY (dropped too). Here it places the jersey lettering on that leaned back.
+	GoalieCrouch = { Drop = 0.60, Lean = 15 },
 	DefaultKit = "Home", -- a skater with no team yet
 	Dark = Color3.fromRGB(24, 24, 28), -- helmet vents
 	Metal = Color3.fromRGB(190, 195, 205), -- helmet rivets

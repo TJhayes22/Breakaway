@@ -9,8 +9,10 @@
 --     one name change per JerseyRules.ChangeCooldown seconds, filtered with TextService
 --     (FilterStringAsync -> GetNonChatStringForBroadcastAsync). If filtering fails, the
 --     change is refused (a saved name that fails to filter on join shows blank).
---   * Bots get their model name in capitals (our own text, no filter needed). Goalies get
---     nothing yet (they're drawn as boxes until the goalie stage).
+--   * Bots get their model name in capitals (our own text, no filter needed).
+--   * AI goalies (§21) get a made-up surname from GOALIE_NAMES and a classic goalie number,
+--     picked when the goalie is created (MatchServer builds them for each match), the two
+--     goalies never the same.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,8 +66,45 @@ local function botJersey(model: Model): Jersey
 	return { name = string.sub(name, 1, JerseyRules.MaxNameLength), number = tostring(1 + h % 98) }
 end
 
+-- Invented surnames for the AI goalies (our own text, no filter needed).
+local GOALIE_NAMES = {
+	"ARVELIN", "BECKSTRAND", "CALDERWOOD", "DUNMORE", "ELLSWORTH", "FAIRHOLM", "GRANVIK",
+	"HALVORSEN", "IVERSHOLT", "KORVALD", "LARCHMONT", "MOREAU", "NORDAHL", "OSTRANDER",
+	"PELLETON", "QUILLAN", "ROSSWELL", "STRANDVIK", "THORNBURY", "VANDERLOO", "WESTHOLM",
+	"YARDLEY",
+}
+local GOALIE_NUMBERS = { "1", "30", "31", "35" }
+local goalieRandom = Random.new()
+
+local function goalieJersey(model: Model): Jersey
+	-- Not the other goalie's name or number.
+	local taken: { [string]: boolean } = {}
+	for _, m in skaterFolder:GetChildren() do
+		if m ~= model and m:GetAttribute("Goalie") == true then
+			for _, key in { "JerseyName", "JerseyNumber" } do
+				local v = m:GetAttribute(key)
+				if typeof(v) == "string" then
+					taken[v] = true
+				end
+			end
+		end
+	end
+	local function pick(list: { string }): string
+		local choice
+		repeat
+			choice = list[goalieRandom:NextInteger(1, #list)]
+		until not taken[choice]
+		return choice
+	end
+	return { name = pick(GOALIE_NAMES), number = pick(GOALIE_NUMBERS) }
+end
+
 local function onSkater(model: Instance)
-	if not model:IsA("Model") or model:GetAttribute("Goalie") == true then
+	if not model:IsA("Model") then
+		return
+	end
+	if model:GetAttribute("Goalie") == true then
+		apply(model, goalieJersey(model))
 		return
 	end
 	if model:GetAttribute("Bot") == true then

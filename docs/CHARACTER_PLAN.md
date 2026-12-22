@@ -511,3 +511,165 @@ You confirmed the crouch is the carve, and asked for the slight lean while sprin
 - A second real player watching you, which needs a 2-player local server.
 
 **Noticed (not new):** on a bot's takeoff, the drawn body lags the hitbox by about 1 stud for about 0.1 s. The body smoothing treats the jump's sudden rise like a correction. This was already there before this stage.
+
+## 21. Stage 7 plan: goalie model (2026-12-21, proposed)
+
+### The rule: what a shooter sees is what blocks
+The goalie's puck collider (`SkaterFactory`, `Config.Goalie`) is fixed gameplay, tuned in playtests. Seen from the front:
+- **Pads:** two boxes from the ice to 1.5 high, 2.86 across together (PadSpanScale 1.3 × 2.2).
+- **Five-hole:** a gap 0.6 wide and 0.9 high between the pads.
+- **Body:** 2.2 wide from 0.9 up to 5.65.
+- **Upper corners:** open beside the body above the pads. The net is 6 × 4, so a shooter beats the goalie there or low beside the pads.
+
+The model is drawn to fill exactly that shape:
+- the pads' front faces sit on the front of the pad colliders;
+- the five-hole is a real visible gap;
+- **nothing sticks out where the collider isn't** (gloves included), and nothing is missing where it is.
+
+Above the crossbar (4) the collider barely matters; the head and mask sit there. `G` (goalie boxes) still overlays the colliders, which is how the match gets checked.
+
+### What it looks like (same style as the skaters, team kits)
+- **Stance:** a wide ready crouch: knees bent, pads square to the shooter on the ice, chest slightly forward, head up at about 4.6.
+- **Leg pads:** tall, white with team-color stripes, knee rolls and an outer roll, 1.13 wide each.
+- **Goalie pants:** wide; their bottom edge closes the top of the five-hole at 0.9.
+- **Chest and arms:** a jersey over a bulky chest protector with big shoulder caps, all inside the 2.2 body width.
+- **Glove and blocker:** held at the sides of the chest, also inside 2.2. The catching glove opens toward the shooter; the blocker faces out.
+- **Mask:** a goalie mask (rounded shell with a wire cage) in the team color, with the face visible behind the cage. Masks are an obvious later cosmetic slot.
+- **Stick:** the normal drawn stick, because the goalie's physics stick is the normal one. A bigger goalie paddle would show blocking that doesn't happen.
+
+### How it's built (the same pipeline as the skaters)
+1. **Blender renders** (`tools/blender/build_goalie.py`, sharing the skater's parts and style): front, side and back in both kits, with the collider boxes drawn as wireframes over them to show the match. **No uploads.** You approve or adjust.
+2. **Import and swap:** export one mesh per paint slot, upload (one new asset), and build `ReplicatedStorage.SkaterParts.Goalie`. SkaterLooks builds goalies from it (today it skips them and they keep the box); kit colors come from the team.
+3. **In game:** check the match with `G`, shots on every pad, the five-hole and the corners, replays (the goalie box gets swapped for the look), and the cost with 2 goalies.
+
+### Motion (small; part of step 3)
+The goalie only slides, so the pose stays the ready crouch, plus a slight lean in the slide direction when moving fast. A save "flinch" or butterfly would change where it blocks, so those are out unless the collider changes with them.
+
+### Limitations
+- **Static pose:** the collider is a fixed shape, so no butterfly, splits or diving.
+- **Goalie sticks** stay normal size unless we later change the physics stick for goalies (gameplay).
+
+### Your answers (2026-12-21)
+- **No glove or blocker.** Goalies just have the stick, like the skaters (no gloves). The pads do most of the saving, then the body, and the stick sometimes. The arms end in short sleeve caps holding the stick, like the skaters.
+- **Mask:** very modern. You'll send reference images, used for shape only.
+- **Jersey:** name and number, like the skaters. Proposal:
+  - a short list of made-up goalie surnames;
+  - one picked per match for each team, the same on every screen;
+  - a classic goalie number (1, 30, 31, 35…);
+  - set as JerseyName / JerseyNumber by JerseyService, which skips goalies today.
+- **"Widen":** to be confirmed (see the question below). The collider is gameplay, so it only changes on your call.
+
+### Step 1, round 1: style renders (2026-12-22)
+- **Your choices:**
+  - option 3, slightly wider leg pads (height maybe later);
+  - mask references sent (a modern one-piece mask with a cage), used for shape only.
+- **New script:** `tools/blender/build_goalie.py`. It loads build_character.py's helpers and writes `assets/goalie/goalie.blend` and `render_*.png`. Nothing is uploaded.
+- **Pads:** PadSpanScale 1.3 → **1.4** (`BREAKAWAY_PAD_SPAN`). Each pad is 1.24 wide (was 1.13); the five-hole stays 0.6 × 0.9. The game's `Config.Goalie.PadSpanScale` changes at the swap (step 2), with a scoring check.
+- **Body:**
+  - Padded arms hang at the sides (no gloves), so the 2.2 width reads as shoulders and arms instead of one block.
+  - The torso is 1.50 wide.
+  - The pants run from 0.90 to 2.30; their bottom closes the five-hole.
+  - The upper body leans 8° forward in a ready stance.
+- **Mask:**
+  - a longer team-color shell with a ridge on top;
+  - cheeks that wrap forward around the cage;
+  - a chin that drops and juts out below the cage;
+  - a lower back plate, ear holes and top vents;
+  - a cage that sticks out and narrows toward the chin.
+- **Collider check** (`render_goalie_collider.png`, orange wireframes): pads and five-hole match, and the body fills the 2.2 width up past the crossbar. The collider runs higher (to 5.65) than the head, but that's above the net.
+- **Size:** about 20,400 tris per goalie (two on the ice). The cage tubes and mask shell can be trimmed at export if needed.
+- **Names in the renders** (HALVORSEN 30, MOREAU 1) are made-up stand-ins.
+
+### Step 1, round 2: pads B and the skater body (2026-12-22)
+- **Pads:** you picked option B, low and wide. `PadSpanScale` 1.7 (3.74 across both pads, 1.57 each) and `PadHeight` 1.0; the five-hole stays 0.6 × 0.9. These are the build_goalie.py defaults now; `BREAKAWAY_PAD_SPAN`/`BREAKAWAY_PAD_HEIGHT` override them.
+- **Body:** you asked for the same look as the skaters, just with pads. The goalie now uses the skater's own torso, sleeves, bands, collar, V taper, depth and head size (constants from build_character.py). The mask moved up 0.30 onto the skater's head.
+- **Two pants styles rendered** (`BREAKAWAY_GOALIE_PANTS`):
+  - 1 `skater`: the skater's pants; the body floats above the pads, like Puck.
+  - 2 `long`: skater-width pants down to the pads.
+- **Open:** the hit box (2.2 wide from 0.9 up) no longer matches the drawn body. It blocks empty air beside the waist and, in style 1, in the gap between the pads and the pants.
+
+### Step 1, round 3: floating body, crouched (2026-12-22)
+- **Your choice:** pants style 1 (skater pants, floating), with the body brought down close to the pads in a goalie crouch.
+- **Crouch, baked into the look** (build_goalie.py `CROUCH_*`):
+  - the body drops 0.60, so the pants bottom goes from 1.75 to 1.15 (pads top at 1.0);
+  - the torso leans 15° forward around the hips;
+  - the head counter-leans 60% of that to stay up.
+- **Measured** (Roblox studs, ice = 0):
+
+  | Piece | Height |
+  |---|---|
+  | pads | 0 to 1.0 (±1.86 wide) |
+  | pants | 1.15 to 1.70 (±0.60) |
+  | jersey | 1.57 to 3.67 (±0.85) |
+  | arms | 2.72 to 3.63 (±1.21) |
+  | mask top | 4.67 |
+
+  The goal is 4.0 to the underside of the crossbar, so the shoulders sit just below the bar and the mask reaches about 0.67 above it (`render_goal_height*_crouch.png`).
+- **Open:** the hit box still has to be fitted to this look (it's 2.2 wide from 0.9 to 5.65 now).
+
+### Step 2a: hit box fitted to the look (2026-12-22)
+- **Your answer:** fit the hit box to the drawn body.
+- **Built** (Studio and /scripts identical, by hash):
+  - `Config.Goalie`: `PadSpanScale` 1.7, `PadHeight` 1.0, `FiveHoleWidth` 0.6. `FiveHoleHeight` and `BodyWidthScale` are replaced by `BodyBoxes`:
+
+    | Box | Half-width | Height | Front / back |
+    |---|---|---|---|
+    | Waist | ±0.75 | 1.15 to 2.72 | −0.65 / 0.45 |
+    | Chest | ±1.21 | 2.72 to 3.67 | −0.92 / 0.45 |
+    | Head | ±0.58 | 3.67 to 4.67 | −1.38 / 0.13 |
+
+  - `SkaterFactory`: `hitboxPart` takes an optional front/back; goalies get PadLeft, PadRight, Waist, Chest, Head.
+  - `GoalieSim`: "low shot" now means under `PadHeight`.
+  - `DebugOverlay` G shows the three body boxes in cyan.
+- **Found and fixed while testing:** the goalie kept turning to face the puck *during* a shot (up to 60° at 540°/s). On the glove side that swung the near pad back toward the goal line, and it steered low shots in (one side 8/8 saved, the other 1/8, in both the old and new shapes). The goalie now **holds its facing during a shot** (squared to where the shot came from).
+- **Shot set:** 60 shots, Normal, 45 studs/s, from 12 out straight in front:
+  - 16 low corners (aimed 2.0–2.7 from the middle at the goal line);
+  - 8 five-hole;
+  - 16 mid corners (1.8–2.6 out, 1.3 and 2.4 high);
+  - 12 high (1.5–2.7 out, 2.8 and 3.6 high);
+  - 8 body.
+
+  Saves:
+
+  | | Total | Low | Five-hole | Mid | High | Body |
+  |---|---|---|---|---|---|---|
+  | Old shape (1.3 × 1.5 pads, one 2.2 box) | 32/60 (53%) | 8/16 | 7/8 | 5/16 | 4/12 | 8/8 |
+  | Fitted boxes | 31/60 (52%) | 9/16 | 8/8 | 4/16 | 2/12 | 8/8 |
+  | Fitted + held facing | **36/60 (60%)** | 14/16 | 6/8 | 5/16 | 3/12 | 8/8 |
+
+- **Reading it:** low corners are now mostly the pads' (as in Puck). Goals come from mid and high corners beside the narrow waist and the head. This set is harsher than the §13 mix (§13 Normal was 75% there), so the difficulty presets may need a look after a playtest.
+
+### Step 2b: goalie look swapped into the game (2026-12-22)
+- **Export:** `tools/blender/export_goalie.py` → `assets/export/GoalieBody.glb` + `GoalieBody_pieces.json`. 14 paint slots, 20,416 tris; the crouch is baked in.
+- **Upload:** model 134417553276542 "Breakaway Goalie Body" (approved), inserted as `ServerStorage.GoalieBodyImport`.
+- **Template:** `ReplicatedStorage.SkaterParts.Goalie`, built like the skater one (Origin at the root's center, each piece at its exported center, size error < 0.0001). Paint / Slot per piece:
+
+  | Piece | Paint | Slot |
+  |---|---|---|
+  | Jersey, Hem, Wide, Thin, Collar | kit | Jersey |
+  | Pants | Pants | Pants |
+  | Head | Skin | Head |
+  | Face | Face (+ the skater's SurfaceAppearance) | Face |
+  | Mask | Shell | Mask |
+  | Cage | Metal | Mask |
+  | MaskVents | Dark | Mask |
+  | PadBase | PadBase | Pads |
+  | PadTrim | PadTrim | Pads |
+  | PadBoot | Dark | Pads |
+
+- **Code** (Studio and /scripts identical, by hash):
+  - `Config.Look.Kits` gain `PadBase` (white) and `PadTrim` (team color). `Config.Look.GoalieCrouch` = { Drop 0.60, Lean 15 }.
+  - `SkaterLooks` draws goalies from the goalie template:
+    - no SkaterPose motion (the crouch is baked in);
+    - lettering plates ride the crouch;
+    - no name tag.
+  - `ReplayController` records the goalie's drawn body (it used to record the Root box).
+  - `JerseyService` gives each goalie a made-up surname (22 invented names) and a number (1, 30, 31 or 35) when it's built for a match. The two goalies never share a name or number.
+- **Checked in a playtest:**
+  - Both goalies are drawn in team colors, and their Root boxes are hidden.
+  - Names: OSTRANDER 30 and FAIRHOLM 31.
+  - Front close-up: mask, cage, face, shoulder number and pads. Back: number on the leaned jersey.
+  - The hit boxes, made visible on the client, sit right over the drawn body.
+  - A match goal replay copies both goalie looks and hides the real ones.
+  - Console: only the expected DataStore warnings.
+- **Fix (your report): names and numbers floating in replays.** During a replay the real bodies are hidden through their parts' transparency, but that doesn't hide their GUIs. The jersey plates and the name tag over other skaters kept showing where the real goalie and opponent stood, away from the replayed bodies (this was already true for skaters before the goalie work). `ReplayController` now also switches off every GUI under the real looks during playback and restores it after. Checked: during a replay 17/17 real GUIs were off and the replay copies showed their own lettering; afterwards the same 13 were back on (your own 4 stay off as before).

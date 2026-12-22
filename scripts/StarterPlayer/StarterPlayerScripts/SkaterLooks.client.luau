@@ -30,8 +30,12 @@
 -- it in the air and squashes it on landing, from the Root's attributes.
 --
 -- Your own body is built too but hidden on your screen (the camera is inside it); the goal
--- replay records it and shows it. Goalies keep their box for now (their pieces come later,
--- SKATER_LOOK_PLAN.md stage 5), so their pads stay readable.
+-- replay records it and shows it.
+--
+-- Goalies (§21) are drawn from ReplicatedStorage.SkaterParts.Goalie: the skater's body
+-- crouched low over wide leg pads, with a caged mask. The crouch is baked into the pieces,
+-- so goalies get no SkaterPose motion; their lettering is placed on the leaned back
+-- (Config.Look.GoalieCrouch), and they have no name tag.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -47,7 +51,9 @@ local J = L.Jersey
 local ICE_Y = Config.Rink.IceY
 local localPlayer = Players.LocalPlayer
 local skaterFolder = workspace:WaitForChild("Skaters")
-local template = ReplicatedStorage:WaitForChild("SkaterParts"):WaitForChild("Skater") :: Model
+local skaterParts = ReplicatedStorage:WaitForChild("SkaterParts")
+local skaterTemplate = skaterParts:WaitForChild("Skater") :: Model
+local goalieTemplate = skaterParts:WaitForChild("Goalie") :: Model
 
 local lookFolder = Instance.new("Folder")
 lookFolder.Name = "SkaterLooks"
@@ -63,7 +69,7 @@ type Look = {
 	plates: { Plate },
 	shadow: BasePart,
 	smoother: CorrectionSmoothing.Smoother,
-	pose: SkaterPose.State,
+	pose: SkaterPose.State?, -- nil for goalies (crouch baked in)
 	conns: { RBXScriptConnection },
 }
 
@@ -139,6 +145,8 @@ end
 
 local function build(skater: Model, root: BasePart): Look
 	local mine = skater:GetAttribute("UserId") == localPlayer.UserId
+	local goalie = skater:GetAttribute("Goalie") == true
+	local template = if goalie then goalieTemplate else skaterTemplate
 	local model = Instance.new("Model")
 	model.Name = skater.Name
 	local origin = (template.PrimaryPart :: BasePart).CFrame
@@ -164,6 +172,12 @@ local function build(skater: Model, root: BasePart): Look
 	-- Name and number plates, centered on the surface they show on (text 0.01 stud off it).
 	local plates: { Plate } = {}
 	local rootY = origin.Position.Y - ICE_Y
+	-- Goalies: the plates ride the baked crouch (dropped, then leaned around the dropped hip).
+	local crouch = CFrame.identity
+	if goalie then
+		local hip = L.Pose.HipY - L.GoalieCrouch.Drop - rootY
+		crouch = CFrame.new(0, hip, 0) * CFrame.Angles(-math.rad(L.GoalieCrouch.Lean), 0, 0) * CFrame.new(0, -hip - L.GoalieCrouch.Drop, 0)
+	end
 	local back = J.BackZ -- a 0.02-thick plate centered on the surface: its Back face (+Z) is 0.01 out
 	local specs = {
 		{ "NamePlate", Vector3.new(0, J.NameY, back), Vector2.new(J.NameMaxWidth + 0.1, J.NameHeight * 2), Enum.NormalId.Back, "Name", J.NameHeight, J.NameMaxWidth },
@@ -174,7 +188,7 @@ local function build(skater: Model, root: BasePart): Look
 	for _, spec in specs do
 		local part, offset, gui = makePlate(spec[1], spec[2], spec[3], spec[4], rootY, mine)
 		part.Parent = model
-		table.insert(pieces, { part = part, offset = offset, group = "Torso" })
+		table.insert(pieces, { part = part, offset = crouch * offset, group = "Torso" })
 		table.insert(plates, {
 			gui = gui,
 			area = spec[3] * J.PixelsPerStud,
@@ -196,8 +210,8 @@ local function build(skater: Model, root: BasePart): Look
 	lookOnly(shadow)
 	shadow.Parent = model
 
-	-- Name tag over other skaters (never your own).
-	if not mine and head then
+	-- Name tag over other skaters (never your own, never a goalie).
+	if not mine and not goalie and head then
 		local tag = Instance.new("BillboardGui")
 		tag.Name = "NameTag"
 		tag.Size = UDim2.fromOffset(160, 24)
@@ -239,7 +253,7 @@ local function build(skater: Model, root: BasePart): Look
 		plates = plates,
 		shadow = shadow,
 		smoother = CorrectionSmoothing.new(L.MaxSmoothOffset),
-		pose = SkaterPose.new(rootY),
+		pose = if goalie then nil else SkaterPose.new(rootY),
 		conns = {},
 	}
 	-- The kit comes from the skater's team (MatchServer sets the "Team" attribute); the text
@@ -295,9 +309,6 @@ local function track(skater: Instance)
 	if not (L.Enabled and skater:IsA("Model")) then
 		return
 	end
-	if skater:GetAttribute("Goalie") == true then
-		return -- goalies keep their box for now
-	end
 	local root = skater:WaitForChild("Root", 10)
 	if not (root and root:IsA("BasePart") and skater.Parent) or looks[skater] then
 		return
@@ -326,8 +337,11 @@ RunService:BindToRenderStep("SkaterLooks", Enum.RenderPriority.Last.Value, funct
 	for _, look in looks do
 		local root = look.root
 		local drawn = look.smoother:update(root.CFrame, root.AssemblyLinearVelocity, root.AssemblyAngularVelocity, dt)
-		local legs, torso, head = SkaterPose.step(look.pose, root, dt)
-		legs, torso, head = drawn * legs, drawn * torso, drawn * head
+		local legs, torso, head = drawn, drawn, drawn
+		if look.pose then
+			legs, torso, head = SkaterPose.step(look.pose, root, dt)
+			legs, torso, head = drawn * legs, drawn * torso, drawn * head
+		end
 		for _, piece in look.pieces do
 			local group = piece.group
 			table.insert(parts, piece.part)

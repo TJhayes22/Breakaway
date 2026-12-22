@@ -23,12 +23,13 @@
 --   * Shot: when a shot is seen, the goalie is "set": it stops where it is (angle play would
 --     otherwise follow the moving puck with no delay at all). After ReactionTicks steps it
 --     moves to block where the puck's path crosses its own depth line: a low shot (under
---     FiveHoleHeight there) on the nearer pad, a higher one on the middle of its body. So
+--     PadHeight there) on the nearer pad, a higher one on the middle of its body. So
 --     closing the five-hole takes a slide too. Speed and acceleration are capped, so a quick
 --     shot beats it to the corners or through the legs.
 --   * Movement: slides in any direction toward that spot (no skating), facing the puck
---     (at most FacingMaxAngle from straight out). Following the puck (angle play) is capped
---     at TrackSpeed; reacting to a shot (stopping, then blocking) uses MaxSpeed.
+--     (at most FacingMaxAngle from straight out; held still during a shot). Following the
+--     puck (angle play) is capped at TrackSpeed; reacting to a shot (stopping, then
+--     blocking) uses MaxSpeed.
 --   * Stick: fixed, blade square and low in front (StickInput).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -98,6 +99,10 @@ function GoalieSim.step(rec: any, puck: BasePart?, dt: number)
 	local tOut, tLat = G.MinDepth, 0
 	local speedCap = P.TrackSpeed
 	local face = out
+	-- Facing is held during a shot: the goalie stays squared to where the shot came from.
+	-- Turning after a puck that's already flying past swung the far pad back toward the goal
+	-- line and steered glove-side low shots in (docs/CHARACTER_PLAN.md §21).
+	local holdFacing = false
 	if puck then
 		local pp = puck.Position
 		local pv = puck.AssemblyLinearVelocity
@@ -135,7 +140,7 @@ function GoalieSim.step(rec: any, puck: BasePart?, dt: number)
 			local crossLat = pLat + pv.Z * t
 			local crossHeight = pp.Y + pv.Y * t - 0.5 * GRAVITY * t * t - R.IceY
 			local aim = 0
-			if crossHeight < G.FiveHoleHeight then
+			if crossHeight < G.PadHeight then
 				aim = if crossLat >= pos.Z - center.Z then PAD_MID else -PAD_MID
 			end
 			tOut, tLat = depth, crossLat - aim
@@ -148,6 +153,7 @@ function GoalieSim.step(rec: any, puck: BasePart?, dt: number)
 			tOut, tLat = angleSpot(pOut, pLat, P.MaxDepth)
 		end
 		face = Vector3.new(pp.X - pos.X, 0, pp.Z - pos.Z)
+		holdFacing = shotCross ~= nil
 	end
 	tLat = math.clamp(tLat, -POST_LATERAL, POST_LATERAL)
 
@@ -166,12 +172,13 @@ function GoalieSim.step(rec: any, puck: BasePart?, dt: number)
 	vh += dv
 	root.AssemblyLinearVelocity = Vector3.new(vh.X, v0.Y, vh.Z)
 
-	-- Face the puck, at most FacingMaxAngle from straight out, turning at TurnRate.
+	-- Face the puck, at most FacingMaxAngle from straight out, turning at TurnRate (not
+	-- during a shot: see holdFacing).
 	local hOut = headingOf(out)
 	local rel = if face.Magnitude > 0.1 then wrap(headingOf(face) - hOut) else 0
 	rel = math.clamp(rel, -G.FacingMaxAngle, G.FacingMaxAngle)
 	local heading = (root:GetAttribute("Heading") :: number?) or hOut
-	local turn = math.clamp(wrap(hOut + rel - heading), -G.TurnRate * dt, G.TurnRate * dt)
+	local turn = if holdFacing then 0 else math.clamp(wrap(hOut + rel - heading), -G.TurnRate * dt, G.TurnRate * dt)
 	heading = hOut + wrap(heading + turn - hOut) -- stays within half a turn of straight out
 	root:SetAttribute("Heading", heading)
 	rec.upright.CFrame = CFrame.Angles(0, heading, 0)

@@ -80,7 +80,9 @@ end
 local GOALIE_BOX_COLORS = {
 	PadLeft = Color3.fromRGB(255, 140, 0),
 	PadRight = Color3.fromRGB(255, 140, 0),
-	Hitbox = Color3.fromRGB(0, 200, 255),
+	Waist = Color3.fromRGB(0, 200, 255),
+	Chest = Color3.fromRGB(0, 200, 255),
+	Head = Color3.fromRGB(0, 200, 255),
 }
 local showGoalieBoxes = false
 
