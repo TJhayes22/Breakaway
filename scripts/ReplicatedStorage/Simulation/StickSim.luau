@@ -570,6 +570,7 @@ function StickSim.plan(rec: any, input: any, dt: number)
 	plan.pose = pose
 	plan.bladeSteps = input.bladeSteps
 	plan.pushed = false
+	plan.letGo = false
 	if C.DriveMode == "Velocity" then
 		local blade: BasePart = rec.blade
 		local bladeVel, omega = driveByVelocity(blade, target, dt)
@@ -577,16 +578,21 @@ function StickSim.plan(rec: any, input: any, dt: number)
 		-- Boards, glass, ice and goals (STICK_DESIGN.md §14): if the move runs into one, end
 		-- where it stops instead, and move the blade there. The velocity the puck contact
 		-- sees is then the real one (a blade held against the boards pushes with speed 0).
-		local fixed = StickObstacles.resolve(blade.CFrame, bladeNext)
-		-- A puck pinned on the boards stops the blade too (§14.4).
-		local onPuck = StickPuckContact.holdOffPinned(pieces[1], blade.CFrame, fixed or bladeNext)
-		if onPuck then
-			fixed = onPuck
-		end
-		-- A blade coming down on top of a loose puck rests on it (§14.17).
-		local onTop = StickPuckContact.restOnPuck(pieces[1], blade.CFrame, fixed or bladeNext)
-		if onTop then
-			fixed = onTop
+		-- A blade caught in a net is let through it, and can't touch the puck meanwhile
+		-- (§14.20; Simulation leaves its pieces out of the puck contact).
+		local fixed, letGo = StickObstacles.resolveOrLetGo(blade.CFrame, bladeNext, target.Position, root.Position)
+		plan.letGo = letGo
+		if not letGo then
+			-- A puck pinned on the boards stops the blade too (§14.4).
+			local onPuck = StickPuckContact.holdOffPinned(pieces[1], blade.CFrame, fixed or bladeNext)
+			if onPuck then
+				fixed = onPuck
+			end
+			-- A blade coming down on top of a loose puck rests on it (§14.17).
+			local onTop = StickPuckContact.restOnPuck(pieces[1], blade.CFrame, fixed or bladeNext)
+			if onTop then
+				fixed = onTop
+			end
 		end
 		if fixed then
 			bladeNext = fixed
@@ -639,8 +645,10 @@ function StickSim.finish(rec: any, dt: number)
 		if plan.pushed then
 			-- Pushed by another stick: keep it out of the boards and ice, then move at
 			-- exactly the speed (and turn) that lands it there.
-			local fixed = StickObstacles.resolve(blade.CFrame, plan.bladeNext)
-			fixed = StickPuckContact.restOnPuck(pieces[1], blade.CFrame, fixed or plan.bladeNext) or fixed
+			local fixed = StickObstacles.resolve(blade.CFrame, plan.bladeNext, plan.letGo)
+			if not plan.letGo then
+				fixed = StickPuckContact.restOnPuck(pieces[1], blade.CFrame, fixed or plan.bladeNext) or fixed
+			end
 			if fixed then
 				plan.towardNext += fixed.Position - plan.bladeNext.Position
 				plan.bladeNext = fixed

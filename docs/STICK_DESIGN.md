@@ -1667,3 +1667,33 @@ Knobs: a lower `CoverDrag` or `CoverDragSpeed` makes it come off sooner.
 | 0.6 s (14–18 studs/s) | lost after 2.1 | lost after 2.8 |
 | 0.4 s (21–27 studs/s) | lost after 1.9 | lost after 2.1 |
 | 0.2 s (38 studs/s, a yank) | lost after 0.8 | lost after 0.8 |
+
+### 14.20 The net lets go of a caught stick, and goalie sticks give way (2026-12-22)
+
+**Your report:** the stick sometimes gets stuck in the goal and only eventually comes back. Also: make the goalie's stick somewhat movable, because it gets in the way of close-up swings.
+
+**Cause:** the net's panels are one-way (§14.11) and the stick is pulled straight at its target. A blade in the net whose player skated or swept past a post pressed on the inside of the net until that straight line happened to run out through the open front.
+
+**Built, net** (`StickObstacles.resolveOrLetGo`, called from `StickSim.plan`): the goals stop blocking the blade for a step when
+- it's in the net (or wrapped around a post) and its target is outside, more than `LetGoGap` (0.75) away. Straight out through the front, the posts still count unless the blade makes no progress (`LetGoProgress`);
+- or it's outside with more than `LetGoDepth` (1) of net between it and the player, and the target is back on the player's side;
+- or it's already partly through a panel.
+
+Never when the player is beside or behind the net and aims into it. While it slips through, the stick can't touch the puck. Nothing is kept between steps. A fast sweep past a post goes through the net at once.
+
+**Built, goalie sticks** (`StickStick`): they take `Config.Stick.GoalieStickShare` (0.5) of a sideways push and swing back. They still can't be lifted (Q102). 0 = the old immovable stick.
+
+**Measured:**
+
+| Check | Result |
+|---|---|
+| Still caught after 1.5 s; blade starting in, behind or beside the net, random body and aim (real stick code, no live match) | 0 of 5,517 (about half before, starting in the net). Slowest free 0.33 s |
+| Random sweeps from behind or beside: blade inside the net and able to touch the puck | 13 of 1,006 players, 35 steps (before: 22 of 970, 787 steps) |
+| Random sweeps in front of the net | let go in 2 of 54,000 steps (measured just before the last rule was added) |
+| Live, bot sweeps out past a post, both sides | blade back within 0.6 s |
+| Live, sweeps into the goalie's stick | pushed 0 to 1.5 studs, up at most 0.09, back to rest once clear |
+| Live, blades held together | no client corrections during the hold |
+
+**Playtested 2026-12-22:** "feels good".
+
+**Not tested:** your own stick through a live client (bots only), goalie save rates with a stick that can be knocked aside.

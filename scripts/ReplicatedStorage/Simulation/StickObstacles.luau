@@ -314,11 +314,114 @@ local function resolveRink(cf: CFrame): Vector3
 	return offset
 end
 
+-- ===== Letting go of the net (§14.20) =====
+-- The panels are one-way, and the stick is pulled straight at its target, so a blade in the
+-- net would stay there when its player skates or sweeps past a post. When it's caught like
+-- that, the goals stop blocking it until it's through.
+
+-- How many studs of the segment p0-p1 (goal space) lie in the space inside the net.
+local function lengthInNet(p0: Vector3, p1: Vector3): number
+	local t0, t1 = 0, 1
+	local function clip(s0: number, s1: number): boolean -- signed distances, inside = negative
+		if s0 > 0 and s1 > 0 then
+			return false
+		end
+		if s0 > 0 then
+			t0 = math.max(t0, s0 / (s0 - s1))
+		elseif s1 > 0 then
+			t1 = math.min(t1, s0 / (s0 - s1))
+		end
+		return t0 < t1
+	end
+	if not clip(-p0.X, -p1.X) then
+		return 0
+	end
+	for _, panel in PANELS do
+		if not clip(panel.n:Dot(p0) - panel.off, panel.n:Dot(p1) - panel.off) then
+			return 0
+		end
+	end
+	return (t1 - t0) * (p1 - p0).Magnitude
+end
+
+local function inNet(p: Vector3): boolean
+	if p.X <= 0 then
+		return false
+	end
+	for _, panel in PANELS do
+		if panel.n:Dot(p) >= panel.off then
+			return false
+		end
+	end
+	return true
+end
+
+-- blade = where it is now, stopped = where the goals would stop it this step.
+local function caught(goal: any, blade: CFrame, stopped: CFrame, target: Vector3, body: Vector3): boolean
+	local p, q, b = toGoal(goal, blade.Position), toGoal(goal, target), toGoal(goal, body)
+	-- Reaching into the net from beside or behind it: never let through.
+	if b.X > 0 and inNet(q) then
+		return false
+	end
+	-- In the net: a corner is, or the blade runs through it (wrapped around a post, with the
+	-- heel in front of the goal line and the toe outside).
+	local heel = toGoal(goal, blade:PointToWorldSpace(Vector3.new(-HX, 0, 0)))
+	local toe = toGoal(goal, blade:PointToWorldSpace(Vector3.new(HX, 0, 0)))
+	local anyIn = lengthInNet(heel, toe) > 0.05
+	fill(goal, blade, CORNERS, nowC, Vector3.zero)
+	for i = 1, NCORNERS do
+		anyIn = anyIn or inNet(nowC[i])
+	end
+	-- Already partly through a panel: finish going through.
+	for _, panel in PANELS do
+		local out, into = false, false
+		for i = 1, NCORNERS do
+			if panel.covers(nowC[i]) then
+				if panel.n:Dot(nowC[i]) >= panel.off then
+					out = true
+				else
+					into = true
+				end
+			end
+		end
+		if out and into then
+			return true
+		end
+	end
+	local gap = (target - blade.Position).Magnitude
+	if gap <= O.LetGoGap then
+		return false
+	end
+	if anyIn then
+		if inNet(q) then
+			return false
+		end
+		-- Straight out through the open front: the posts still count, unless the toe is hooked
+		-- behind one (the blade gets no closer to its target).
+		if q.X < 0 then
+			local m = if p.X > 0 then p:Lerp(q, p.X / (p.X - q.X)) else p
+			if math.abs(m.Z) < W and m.Y < TOP then
+				return (target - stopped.Position).Magnitude > gap - O.LetGoProgress
+			end
+		end
+		return true
+	end
+	-- Outside: only when the net is between the player and the blade, and the blade is wanted
+	-- back on the player's own side. A blade poked at the net stays blocked, so nobody reaches
+	-- through it.
+	if inNet(q) then
+		return false
+	end
+	return lengthInNet(Vector3.new(b.X, p.Y, b.Z), p) > O.LetGoDepth
+		and lengthInNet(Vector3.new(b.X, q.Y, b.Z), q) < 0.1
+end
+
 local StickObstacles = {}
 
 -- The blade moves from cf0 (now) to cf1 (end of the step) unless something is in the way.
--- Returns the end pose to use instead, or nil if the move is clear.
-function StickObstacles.resolve(cf0: CFrame, cf1: CFrame): CFrame?
+-- Returns the end pose to use instead, or nil if the move is clear. noGoals: only the boards,
+-- glass and ice (the net is letting go of the blade, see resolveOrLetGo).
+function StickObstacles.resolve(cf0: CFrame, cf1: CFrame, noGoals: boolean?): CFrame?
 	if not O.Enabled then
 		return nil
 	end
@@ -327,7 +430,7 @@ function StickObstacles.resolve(cf0: CFrame, cf1: CFrame): CFrame?
 	-- well away from the boards).
 	local offset = resolveRink(cf1)
 	for _, goal in GOALS do
-		if nearGoal(goal, cf0.Position) or nearGoal(goal, cf1.Position) then
+		if not noGoals and (nearGoal(goal, cf0.Position) or nearGoal(goal, cf1.Position)) then
 			offset += resolveGoal(goal, cf0, cf1 + offset)
 		end
 	end
@@ -336,6 +439,21 @@ function StickObstacles.resolve(cf0: CFrame, cf1: CFrame): CFrame?
 		return nil
 	end
 	return cf1 + offset
+end
+
+-- resolve, for a blade pulled toward `target` by a player at `body`: if it's caught in or
+-- behind a net, the net lets it through this step (second result true). Looks only at this
+-- step's poses: nothing is kept between steps (rollback-safe).
+function StickObstacles.resolveOrLetGo(cf0: CFrame, cf1: CFrame, target: Vector3, body: Vector3): (CFrame?, boolean)
+	local fixed = StickObstacles.resolve(cf0, cf1)
+	if O.Enabled and O.LetGo then
+		for _, goal in GOALS do
+			if nearGoal(goal, cf0.Position) and caught(goal, cf0, fixed or cf1, target, body) then
+				return StickObstacles.resolve(cf0, cf1, true), true
+			end
+		end
+	end
+	return fixed, false
 end
 
 StickObstacles.POINTS = POINTS -- tests and debug tools

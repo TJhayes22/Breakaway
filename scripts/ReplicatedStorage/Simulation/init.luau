@@ -235,9 +235,10 @@ local function step(dt: number)
 	StickStick.resolve(order)
 	for _, rec in order do
 		StickSim.finish(rec, dt)
-		-- A parked or knocked-down skater's stick can't touch the puck.
+		-- A parked or knocked-down skater's stick can't touch the puck, nor one slipping out
+		-- through a net (STICK_DESIGN.md §14.20).
 		local parked = not rec.goalie and shootout and rec.model.Name ~= shooter
-		if rec.pieces and not parked and not Checking.isDown(rec.root) then
+		if rec.pieces and not parked and not rec.plan.letGo and not Checking.isDown(rec.root) then
 			for _, piece in rec.pieces do
 				table.insert(stickPieces, piece)
 				pieceOwner[piece] = rec.model

@@ -8,7 +8,8 @@
 --     push and the one under it the rest, so the lifted player still pushes back;
 --   * a lifted stick's blade never goes higher than LiftMaxHeight above the ice, and a
 --     stick pushed into the ice stops there; the other stick then takes the rest;
---   * goalie sticks never move; the skater's stick takes all of it.
+--   * a goalie's stick gives way sideways only (GoalieStickShare) and swings back by itself;
+--     it can't be lifted: the skater's stick takes all of a push from underneath.
 -- A push moves the whole stick as one piece, turning it around its hands (the part along
 -- the stick moves it straight), so blade and shaft never come apart. Bodies never move.
 --
@@ -114,7 +115,7 @@ end
 -- Per-stick working data, reused every step (overwritten before it's read).
 type Stick = {
 	rec: any,
-	movable: boolean,
+	movable: boolean, -- false = a goalie's: only its GoalieStickShare of a sideways push
 	start: Bars, -- where the stick is now
 	finish: Bars, -- its planned end pose (updated as it's pushed)
 	hands: Vector3,
@@ -165,7 +166,7 @@ end
 -- stops LiftMaxHeight above it. Returns the share of d that was made (0..1).
 local function push(st: Stick, p: Vector3, d: Vector3): number
 	local dd = d:Dot(d)
-	if not st.movable or dd < 1e-12 then
+	if dd < 1e-12 then
 		return 0
 	end
 	local plan = st.rec.plan
@@ -173,7 +174,8 @@ local function push(st: Stick, p: Vector3, d: Vector3): number
 	local m = moveFor(st, p, d)
 	local low1 = lowest(m * plan.bladeNext)
 	local floor = ICE_Y + Config.StickObstacles.Margin
-	local cap = math.max(ICE_Y + S.LiftMaxHeight, low0)
+	-- A goalie's stick can't be lifted at all.
+	local cap = if st.movable then math.max(ICE_Y + S.LiftMaxHeight, low0) else math.max(low0, floor)
 	if low1 < floor then
 		m = CFrame.new(0, floor - low1, 0) * m
 	elseif low1 > cap then
@@ -301,14 +303,15 @@ local function resolvePair(A: Stick, B: Stick)
 		return
 	end
 	-- Who gives way: half each sideways; from underneath the stick on top takes
-	-- LiftPushShare, blending in up to LiftUpAngle above flat. Goalies never move.
+	-- LiftPushShare, blending in up to LiftUpAngle above flat. A goalie's stick takes
+	-- GoalieStickShare sideways, fading to nothing from above or underneath.
 	local up = math.clamp(math.abs(n.Y) / math.sin(math.rad(S.LiftUpAngle)), 0, 1)
 	local top = 0.5 + (S.LiftPushShare - 0.5) * up
 	local shareA = if n.Y >= 0 then top else 1 - top
 	if not A.movable then
-		shareA = 0
+		shareA = S.GoalieStickShare * (1 - up)
 	elseif not B.movable then
-		shareA = 1
+		shareA = 1 - S.GoalieStickShare * (1 - up)
 	end
 	if DEBUG_ON() then
 		print(string.format("[stick] %s (shape %d) vs %s (shape %d): normal (%.2f, %.2f, %.2f) depth %.3f, %s takes %.2f",

@@ -171,9 +171,10 @@ Config.Stick = {
 
 	-- Stick against stick (STICK_DESIGN.md §14.15, Simulation/StickStick): sticks push each
 	-- other apart, the whole stick at once. From underneath it's a lift: physics, no timer, and
-	-- the lifted player keeps pushing back. Goalie sticks never move.
+	-- the lifted player keeps pushing back. Goalie sticks can be pushed aside, not lifted.
 	StickContactEnabled = true, -- false = sticks pass through each other
 	LiftPushShare = 0.7, -- share of a push from underneath the stick on top takes (0.5 = even; try 0.5-0.8)
+	GoalieStickShare = 0.5, -- share of a sideways push a goalie's stick takes (0 = never moves, 0.5 = like a skater's, 1 = no resistance)
 	LiftMaxHeight = 2, -- studs: a stick lifted by another never has its blade higher than this above the ice
 	LiftUpAngle = 30, -- degrees above flat where a contact counts fully as from underneath (sideways = half each)
 	StickContactRadius = 0.07, -- studs: the shaft and handle as a rounded bar (the blade uses its own thickness)
@@ -277,6 +278,11 @@ Config.StickObstacles = {
 	PanelSubstepTravel = 0.5, -- goals, away from the bars: the net panels' test works at any step size
 	MaxSubsteps = 16,
 	PointSpacing = 0.14, -- goals only: test points along the blade's length (posts are 0.2 across)
+	-- A blade caught in a net slips out through it (STICK_DESIGN.md §14.20).
+	LetGo = true, -- false = the net never lets go (a blade can get stuck in it)
+	LetGoGap = 0.75, -- studs the aim must be past the caught blade first; lower lets go sooner
+	LetGoDepth = 1, -- studs of net that must lie between the player and a blade caught on its outside
+	LetGoProgress = 0.02, -- studs per step: a toe hooked behind a post that gets closer to the aim by less than this is caught
 }
 
 -- Puck-vs-rink contact, computed by Simulation.PuckRink instead of Roblox's collision
