@@ -1,6 +1,6 @@
 # Rink and goals: the look
 
-**Status (2026-12-22): stage 1 (goals) done and playtested ("looking great"). Stage 2 (ice and markings) in progress. No center-ice logo: it is a neutral community arena.
+**Status (2026-12-22):** stages 1 (goals), 2 (ice), 3 (boards, glass, ads) and 4a (building, lights) are done and approved. 4b (scoreboards) is done and approved at its current size. In progress: 4c (benches, penalty boxes, bleachers, banners; user undecided on banners). No center-ice logo: it is a neutral community arena.
 
 ## 1. Direction
 - A small **community rink**, like the reference photo. More rinks may come in later updates.
@@ -55,3 +55,6 @@ The net is real strands in one opaque mesh. See-through panels flickered and dre
 - Known: a very high lob (31 studs in a test) passes through the trusses and lamps, since they are look only.
 - **4b plan:** a black scoreboard with glowing numbers on each end wall, showing the match's shared score, period and clock.
 - **4c plan:** empty metal bleachers, players' and penalty benches, small extras. Banner ideas pitched: Participants 1994; 4th Place (of 4) 2003; Most Improved Parking Lot 2011; Roof Fixed 2008/2009/2012; Lost & Found Champions: 41 Left Gloves.
+- **4b as built:** `ArenaBuilder` makes a scoreboard on each end wall (7-segment digits from Frames, no uploads); `ArenaScoreboard.client.luau` runs them from the same `ReplicatedStorage.Match` attributes as `MatchHud`. The scoring team's number blinks during `Goal`. In a shootout the clock is the attempt timer and PERIOD becomes ROUND (not tested live yet).
+- **4c layout, picked by the user (real rink layout):** players' benches on the replay camera's side (-Z), one each side of center; penalty boxes with the scorer's table between them on the far side (+Z, by the referee crease), bleachers behind them. Boards and glass stay solid; doors are drawn only. No penalties in the game: the boxes are for looks.
+- **Frame rate, 2026-12-22, laptop on battery:** a steady 20 fps with the building, without the scoreboards and without the building at all, so the building is not the cause there. Compare again plugged in, and on a weak device before release.

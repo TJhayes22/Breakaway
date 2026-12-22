@@ -24,6 +24,10 @@ local TUBE_COLOR = Color3.fromRGB(255, 252, 244)
 local TRUSS_GAP = 16 -- studs between roof trusses, along the rink
 local TRUSS_BOTTOM, TRUSS_TOP = 27.5, 31.5
 local LIGHT_ROWS = { -27, 0, 27 }
+local SCOREBOARD_Y = 21.5 -- middle of the scoreboards on the end walls
+local SEGMENT_OFF = Color3.fromRGB(34, 30, 30) -- unlit bars (also in ArenaScoreboard.client.luau)
+local SCORE_LIT = Color3.fromRGB(255, 62, 44)
+local CLOCK_LIT = Color3.fromRGB(255, 205, 60)
 
 local function part(name: string, parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
 	local p = Instance.new("Part")
@@ -54,6 +58,107 @@ local function finishUnion(u: PartOperation, name: string, color: Color3, materi
 	u.CanTouch = false
 	u.CastShadow = false
 	u.RenderFidelity = Enum.RenderFidelity.Precise
+end
+
+-- One 7-segment digit: bars named A to G (top, upper right, lower right, bottom, lower left,
+-- upper left, middle). ArenaScoreboard.client.luau lights them.
+local function digit(name: string, parent: Instance, x: number, y: number, w: number, h: number, lit: Color3)
+	local d = Instance.new("Frame")
+	d.Name = name
+	d.Position = UDim2.fromOffset(x, y)
+	d.Size = UDim2.fromOffset(w, h)
+	d.BackgroundTransparency = 1
+	d:SetAttribute("Lit", lit)
+	d.Parent = parent
+	local t = math.round(w * 0.17)
+	local g = 2 -- gap between bars
+	local half = (h - t) / 2
+	local bars: { [string]: { number } } = {
+		A = { t / 2 + g, 0, w - t - 2 * g, t },
+		G = { t / 2 + g, half, w - t - 2 * g, t },
+		D = { t / 2 + g, h - t, w - t - 2 * g, t },
+		F = { 0, t / 2 + g, t, half - 2 * g },
+		B = { w - t, t / 2 + g, t, half - 2 * g },
+		E = { 0, half + t / 2 + g, t, half - 2 * g },
+		C = { w - t, half + t / 2 + g, t, half - 2 * g },
+	}
+	for id, b in bars do
+		local bar = Instance.new("Frame")
+		bar.Name = id
+		bar.Position = UDim2.fromOffset(b[1], b[2])
+		bar.Size = UDim2.fromOffset(b[3], b[4])
+		bar.BorderSizePixel = 0
+		bar.BackgroundColor3 = SEGMENT_OFF
+		bar.Parent = d
+	end
+end
+
+local function boardText(name: string, parent: Instance, text: string, x: number, y: number, w: number, h: number, color: Color3): TextLabel
+	local l = Instance.new("TextLabel")
+	l.Name = name
+	l.Position = UDim2.fromOffset(x, y)
+	l.Size = UDim2.fromOffset(w, h)
+	l.BackgroundTransparency = 1
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = h
+	l.TextColor3 = color
+	l.Text = text
+	l.Parent = parent
+	return l
+end
+
+local function boardGui(p: Part): SurfaceGui
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	gui.Parent = p
+	return gui
+end
+
+-- A scoreboard on one end wall (side = 1 or -1), facing the ice.
+local function scoreboard(arena: Instance, at: (number, number, number) -> CFrame, side: number, wallX: number, colors: any)
+	local PLASTIC = Enum.Material.SmoothPlastic
+	local function facing(y: number, out: number): CFrame
+		return at(side * (wallX - out), y, 0) * CFrame.Angles(0, side * math.pi / 2, 0)
+	end
+	local y = SCOREBOARD_Y
+	part("ScoreboardCase", arena, Vector3.new(23, 10, 1), facing(y, 0.5), Color3.fromRGB(48, 52, 58), PLASTIC)
+	local face = part("Scoreboard", arena, Vector3.new(22, 9, 0.2), facing(y, 1.1), Color3.fromRGB(14, 15, 18), PLASTIC)
+	local gui = boardGui(face)
+	local white = Color3.fromRGB(235, 235, 230)
+	for i, team in { "Home", "Away" } do
+		local x = if i == 1 then 40 else 640
+		boardText(team .. "Name", gui, string.upper(team), x, 28, 200, 46, white)
+		local stripe = Instance.new("Frame")
+		stripe.Name = team .. "Stripe"
+		stripe.Position = UDim2.fromOffset(x + 10, 84)
+		stripe.Size = UDim2.fromOffset(180, 10)
+		stripe.BorderSizePixel = 0
+		stripe.BackgroundColor3 = colors[team]
+		stripe.Parent = gui
+		digit(team .. "1", gui, x + 5, 120, 88, 190, SCORE_LIT)
+		digit(team .. "2", gui, x + 107, 120, 88, 190, SCORE_LIT)
+	end
+	digit("Clock1", gui, 290, 32, 80, 150, CLOCK_LIT)
+	for i, dy in { 70, 124 } do
+		local dot = Instance.new("Frame")
+		dot.Name = "Colon" .. i
+		dot.Position = UDim2.fromOffset(389, dy)
+		dot.Size = UDim2.fromOffset(16, 16)
+		dot.BorderSizePixel = 0
+		dot.BackgroundColor3 = CLOCK_LIT
+		dot.Parent = gui
+	end
+	digit("Clock2", gui, 424, 32, 80, 150, CLOCK_LIT)
+	digit("Clock3", gui, 520, 32, 80, 150, CLOCK_LIT)
+	boardText("PeriodName", gui, "PERIOD", 340, 204, 200, 28, white)
+	digit("Period", gui, 412, 242, 56, 96, SCORE_LIT)
+
+	local sign = part("ScoreboardSign", arena, Vector3.new(23, 1.6, 0.6), facing(y - 5.8, 0.6), Color3.fromRGB(86, 52, 36), PLASTIC)
+	local signText = boardText("Text", boardGui(sign), "SCOREBOARD PAID FOR BY LUKEWARM COCOA CO.  (MOSTLY)", 0, 14, 920, 32, Color3.fromRGB(245, 230, 205))
+	signText.Font = Enum.Font.Merriweather
 end
 
 function ArenaBuilder.lighting()
@@ -160,6 +265,9 @@ function ArenaBuilder.build(Config: any): string
 			part("Tube", arena, Vector3.new(9.6, 0.15, 1.8), at(x, TRUSS_BOTTOM - 0.3, z), TUBE_COLOR, Enum.Material.Neon)
 			lamps += 1
 		end
+	end
+	for _, sideX in { -1, 1 } do
+		scoreboard(arena, at, sideX, X, Config.Match.TeamColors)
 	end
 	tmp:Destroy()
 	arena.Parent = workspace
