@@ -1,6 +1,6 @@
 # Rink and goals: the look
 
-**Status (2026-12-22):** stages 1 (goals), 2 (ice), 3 (boards, glass, ads) and 4a (building, lights) are done and approved. 4b (scoreboards) is done and approved at its current size. In progress: 4c (benches, penalty boxes, bleachers, banners; user undecided on banners). No center-ice logo: it is a neutral community arena.
+**Status (2026-12-22):** stages 1 (goals), 2 (ice), 3 (boards, glass, ads) and 4a (building, lights) are done and approved. 4b (scoreboards) and 4c (benches, penalty boxes, bleachers, snack bar, banners, wall decor) are done and approved. The rink look is finished. No center-ice logo: it is a neutral community arena.
 
 ## 1. Direction
 - A small **community rink**, like the reference photo. More rinks may come in later updates.
@@ -58,3 +58,6 @@ The net is real strands in one opaque mesh. See-through panels flickered and dre
 - **4b as built:** `ArenaBuilder` makes a scoreboard on each end wall (7-segment digits from Frames, no uploads); `ArenaScoreboard.client.luau` runs them from the same `ReplicatedStorage.Match` attributes as `MatchHud`. The scoring team's number blinks during `Goal`. In a shootout the clock is the attempt timer and PERIOD becomes ROUND (not tested live yet).
 - **4c layout, picked by the user (real rink layout):** players' benches on the replay camera's side (-Z), one each side of center; penalty boxes with the scorer's table between them on the far side (+Z, by the referee crease), bleachers behind them. Boards and glass stay solid; doors are drawn only. No penalties in the game: the boxes are for looks.
 - **Frame rate, 2026-12-22, laptop on battery:** a steady 20 fps with the building, without the scoreboards and without the building at all, so the building is not the cause there. Compare again plugged in, and on a weak device before release.
+- **4c as built:** `ServerStorage.ArenaProps.build(cfg)` makes `Workspace.ArenaProps` (about 340 parts, look only). Jokes: penalty box signs "Think about what you did", "Official scorer (best guess)", snack bar menu, lost and found (left gloves only), a bucket on the bleachers with a "Seat taken" sign.
+- **Banners** (user: a made-up team with winning years, plus a Home and Away rivalry joke): the Damp Otters, champions 1987, 1988, 1996 ("their bus broke down") and 2009 ("only team that signed up"); "The Great Rivalry" over center ice: Home never lost on the road, Away never won at home. Text is in `TEAM_BANNERS` at the top of `ArenaProps`.
+- **Changes the user asked for:** the bleachers are one stand of six rows, front row right at the glass beside the penalty boxes, upper rows behind them. The boxes have solid side walls up to the boards' height with framed windows above. Wall decor by the snack bar: the rink's name (Puddle Creek Community Ice Arena, "mostly frozen since 1974"; `RINK_NAME`, approved by the user), rink rules, a trophy case, employee of the month (the bucket).
