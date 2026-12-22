@@ -1166,7 +1166,7 @@ Top of the stick on screen (scroll 0; x −1 left … +1 right, y −1 bottom �
 
 ## 14. Plan: stick collisions (2026-12-21)
 
-**Status: plan agreed 2026-12-21 (all recommendations taken, §14.7). Stage 1 built and measured (§14.11), waiting on your playtest.** Stage 4 gets its own short plan (Q92 answered, §14.6).
+**Status: plan agreed 2026-12-21 (all recommendations taken, §14.7). Stage 1 playtested and committed (ea52df6, §14.11). Stage 2 + chip playtested ("everything else feels good"), chip made easier (§14.13). Chip height now follows tilt and swing (§14.13, second update). Stage 3 (stick against stick, physics lift) built and measured (§14.16), waiting on your playtest.** Stage 4 gets its own short plan (Q92 answered, §14.6).
 
 ### 14.1 Your request
 
@@ -1322,7 +1322,7 @@ Each stage is measured, then playtested by you, before the next one starts.
 
 ### 14.11 Stage 1 results: boards, glass, goal frame (2026-12-21)
 
-**Built** (uncommitted, Studio = /scripts):
+**Built** (committed ea52df6 after your playtest):
 - New `Simulation/StickObstacles.luau`. `StickObstacles.resolve(now, next)` returns where the blade should end the step instead of `next`, or nil if the move is clear. It only moves the blade (no turn), and only by what's needed, so the blade slides along walls and posts.
   - Boards and glass: the rink outline from `PuckRink`, no top, tested on the blade's 8 corners at the end pose.
   - Ice: no corner below the ice.
@@ -1348,3 +1348,220 @@ Each stage is measured, then playtested by you, before the next one starts.
 **Known limit:** at the stick's top twist speed (25 rad/s), Roblox's physics turns the long, thin blade slightly differently from the steady spin we predict, so for one frame a corner can end up to 0.013 below the ice (or that far into a board). The next step pushes it straight back out. It's invisible, and the puck contact doesn't use those corners. Before stage 1, the ice part caught it.
 
 **Not tested:** AI goalies' sticks near their own posts (they share the code; an effect would be the same on every machine), your own stick through a live client (bots only, but it's the same pure function).
+
+### 14.12 Stage 2 results: the pinned puck (2026-12-21)
+
+**Built** (uncommitted, Studio = /scripts):
+- `StickPuckContact` owns the pinned puck, so the blade's stopping shape is exactly the contact's own footprint (a first version in `StickObstacles` used the blade's box corners, which stop 0.06 short of the contact's rounded toe; the toe kept nudging the puck out).
+  - `setPinnedPuck(puck)`, called by Simulation each step before the sticks move: is the puck lying flat within `PinGap` (0.05) of the boards?
+  - `holdOffPinned(piece, now, next)`, called by `StickSim` after `StickObstacles`: if the blade would move into a pinned puck, it stops on the puck's surface instead (moved straight back off the boards). It only holds a blade pushing into the boards: contact normal within 60° of the boards' normal (`PinNormalMin`), or that part of the blade moving that way. A blade sweeping along the boards into the puck's side is not stopped and hits it as usual.
+  - While a blade is held on it, the puck moves along the boards at `PinDrag` × the blade's speed along them, never into them, plus a squeeze out past the toe or heel. Friction holds it near square on: the squeeze starts when the sideways part of the contact normal passes `PinFriction` (0.5, 30° off square) and reaches `PinSqueezeSpeed` (4) at 90°. Without that dead zone a centered toe press was unstable: any tiny offset grew until the puck slid out at 4 studs/s.
+  - `PinLiftScale` (0.4) scales an open face's lift while held.
+- Config.Contact: `PinEnabled`, `PinGap` 0.05, `PinDrag` **1** (see Q93), `PinSqueezeSpeed` 4, `PinFriction` 0.5, `PinNormalMin` 0.5, `PinTouch` 0.03, `PinLiftScale` 0.4.
+- Our blade points almost straight out from the skater (within ~10° at every aim), so facing the boards you press with the toe. A face pressed flat along the boards would need your body inside the boards. The tests below are mostly toe presses for that reason.
+
+**Measured** (bots, server; corrections with the network simulator 55 ms ±10):
+
+| Check | Result |
+|---|---|
+| 8. Pressed straight in | ✅ Toe press centered, 2 s: puck moved 0.00, no hop (max speed 0.1). Same for a slam (aim jump to full reach): 0.01. Pinning switched off (`TestConfig`): squirts out at 9.5 studs/s and leaves the boards. |
+| 9. Pressed and dragged along the boards | ✅ at `PinDrag` 1: the puck moves 100% with the toe, fast (2.3 studs in 0.4 s) or slow (2.4 in 1.6 s), and stays on the boards. ❌ at the planned 0.7: the puck falls behind the toe and the wedge pops it out backward. It kept 17% of the toe's travel, and on a slow drag it moved the wrong way (−39%). 0.85 is no better. See Q93. |
+| 10. Pressed with the toe off-center | ✅ 0.15–0.25 off-center: slips out at ≤ 3.9 studs/s (limit 4). Closed blade 3.7. |
+| 11. Open blade | ⚠️ The pop is gone, not reduced: 0.000 in every pinned case (toe press, slam, maximum open, angled face hits). With pinning off an open slam popped it **10 studs**. A held blade arrives with almost no closing speed, and toe contacts never lift. The old 2.1-stud chip came from the blade moving into the puck. See Q94. |
+| 12. Corrections | ✅ 0 corrections during held contact in 5 scenarios (hold, slam, squeeze, drag, open). All 67 came within 0.4 s of a bot input change, as usual. Bots only, not your own stick through a live client. |
+| Regression: sweep along the boards into the puck's side | Not stopped, hits it as before. A full-speed (70) sweep sends it at 98 studs/s with a 2.9 pop, the same as the identical sweep in open ice (100), so it's the normal contact. |
+
+**Cost:** 0.6 µs per blade per step while pressing a pinned puck, about 0.02 µs otherwise.
+
+**Questions (answered 2026-12-21):**
+- Q93: keep 1 ("dragging the puck the wrong way is worse than a pin that's a little sticky"), keep it tunable. Slip-out re-measured at 1: below.
+- Q94: yes, a deliberate chip as a new rule; accidental pops stay off. Built as §14.13.
+
+Slip-out at `PinDrag` 1 (flat blade, toe press held 2 s, puck placed off the toe): 0.15–0.25 off on either side squirts loose (moved 1.3–2.5 studs, at most 3.3 studs/s, under the 4 cap); within 0.08 it holds (moved 0.08, speed 0.1).
+
+The questions as asked:
+- **Q93, PinDrag.** The plan said 0.7. With our toe-first blade anything below 1 loses the puck backward within about 0.15 stud of slip. I set it to **1** (the puck moves with the toe while you press). You lose it by easing off, lifting, or angling more than 30° off square. Keep 1?
+- **Q94, chip off the boards.** Pressed pucks never pop now, where Q89 asked for at most about half a stud. Is no chip fine, or do you want a deliberate small chip? That would be a new rule, for example a held open face giving the puck a fixed small upward speed.
+
+### 14.13 Rule: chip off the boards (added 2026-12-21, your Q94 answer)
+
+**What you asked for:** pressing never lifts a pinned puck. It chips only when you mean it: the puck is pinned on the boards under your blade, the blade is opened past a threshold, and you flick faster than a threshold, all three at once. It pops up and away from the boards, roughly in the flick's direction, about 0.5–1 stud high (over a stick, not over everyone), a little higher for a faster flick, capped. A closed blade or a slow move behaves like before (pin, slide, slip out). Every value is in `Config.Stick`.
+
+**The rule as built** (`StickPuckContact`, all in the shared simulation, no state kept between steps):
+- **Trigger** at the start of a step, all of:
+  - the puck is pinned: flat on the ice within `PinGap` of the boards (the same test as §14.12);
+  - a blade is on it: within touching distance of the blade's footprint (+ `PinTouch`);
+  - that blade, where it touches, moves faster than `ChipMinFlickSpeed` (18 studs/s), and not away from the puck;
+  - the face leading that move leans open at least `ChipMinBladeOpen` (15°). Two scroll steps lean it about 19°, one about 9°, so two or more steps chip. Scrolling opens one face and closes the other, so the flick has to go the way the open face looks.
+- **Result:** the puck rises `ChipHeightMin` (0.5) at the threshold speed up to `ChipHeightMax` (1.0) at `ChipFullSpeed` (45) and faster, never more. Off the boards it takes the flick's own speed along them × `ChipCarry` (1), and moves off them at at least `ChipAwaySpeed` (6 studs/s).
+- **Keeping the height inside the range:** a flick that is still speeding up catches the rising puck again a frame later. Near the boards (`ChipZone` 0.6) and below the cap, a fast open hit on the airborne chipped puck sets its chip again instead of the usual open-face lift, and a slow touch neither lifts nor knocks it down. Without this, 2 of 7 chips went to 1.35–1.72, and one near the threshold stopped at 0.3.
+- **No accidental pops:** on a pinned puck, a blade slower than `ChipMinFlickSpeed` never lifts it (the usual open-face lift is skipped). A fast open-face hit from the side, when the blade wasn't on the puck, is unchanged: it's the normal lifted shot.
+- `ChipEnabled = false` turns it all off.
+
+**Measured** (bot facing the boards, toe pressed on the puck, open 4 steps, flick along the boards; times are how long the mouse move takes):
+
+| Flick | Rise (studs) | Puck speed |
+|---|---|---|
+| snap (toe at 83 studs/s) | 0.98, every run | 83 along, 6 off |
+| 0.06 s | 0.84 | 37 |
+| 0.10 s | 0.74 | 25 |
+| 0.15 s | 0.67 | 18–19 |
+| 0.20 s | 0.62–0.63 | 16 |
+| 0.25 s | 0.53 | 13 |
+| 0.30 s | 0 (no chip) | 10 |
+| open 2 steps, snap | 0.98 | 84 |
+| mirror (+4 steps opens the other face), flick the other way | 0.98 | 84 |
+| open 1 step, flat, closed face leading, slow 1.6 s drag, press only | 0 (no chip) | ≤ 8 |
+| open face swept in from the side (not on the puck) | 29 (normal lifted shot, unchanged) | 52 |
+
+Corrections (network simulator 55 ms): 0 during any chip's flight and landing, in 6 chips from snap to 0.25 s. All of them came within 0.4 s of the bot's flick input, as usual for a bot.
+
+**Things to know:**
+- With `ChipCarry` 1 a snap flick sends the puck along the boards at 80+ studs/s (only about 1 stud high). Lower values don't cause re-hits: 0.4 gave 34 studs/s and still 0.98 high. Your call after playing it.
+- A plain puck that fast along the boards gets client corrections when it reaches the end of the rink, with or without the chip. It's pre-existing; logged in BACKLOG.md.
+- Your own stick through a live client is untested (bots only).
+
+**Update after your playtest (2026-12-21): the chip was too hard ("nothing pops").** Answers:
+- Q95, what to ease: either open face works (any scroll direction, any flick direction), one scroll step is enough, a lower flick speed. The blade must still be touching the puck.
+- Q96, what went wrong: nothing popped.
+
+Changed: the tilt counts either way (`|face lean|`, so the flick no longer has to go toward the open face), `ChipMinBladeOpen` 15 → 7° (one step tilts about 9°), `ChipMinFlickSpeed` 18 → 12 studs/s.
+
+| Flick (bot, toe on the puck) | Rise |
+|---|---|
+| 1 step, either scroll direction, either flick direction, 0.1 s | 0.65–0.80 |
+| 4 steps flicked toward the closed face (was no chip) | 0.71–0.77 |
+| 1 step, snap | 0.98 |
+| 1 step, 0.3 s or slower (blade ~10 studs/s) | no chip |
+| flat blade (0.1 s and snap), slow drag, press only | no chip |
+
+**Second update after your playtest (2026-12-21): still not easy enough, not enough height.** You suspected it's tied to how the stick angle lifts the puck on harder swings. It was: the chip had a fixed height (0.5–1 stud) whatever the tilt or swing, while a normal shot goes up by the face's tilt times the swing speed. Now the chip does the same as a shot:
+- up speed = (1 + `Restitution`) × flick speed × sin(tilt) × `ChipLiftScale` (1), the same as an open-face hit;
+- at least `ChipHeightMin` (0.5), at most `ChipHeightMax` (now 4; was 1). `ChipFullSpeed` is gone.
+- `ChipDebug` (on for now) prints a `[chip]` line in the server output for every flick on a pinned puck: either the chip's speed, tilt and height, or which condition failed.
+
+| Bot flick (toe on the puck) | 0.2 s | 0.1 s | snap |
+|---|---|---|---|
+| 1 step | 0.50 | 0.62 | 3.97 |
+| 2 steps | 1.85 | 2.49 | 3.97 |
+| 3 steps | 4.06 | 3.97 | 3.97 |
+| 4 steps | 4.06 | 3.97 | 3.97 |
+
+No chip, unchanged: flat blade snap, 1 step at 0.4 s, press only. A flick still speeding up catches the puck again, which counts as the same chip at the new speed, so slow flicks land a bit above the formula but never above the cap.
+
+### 14.14 Plan: stage 3 again, stick against stick with stick lifting (2026-12-21)
+
+**Why now.** In your playtest the stick bends when two sticks meet. Cause (checked in the place): Roblox still collides sticks with sticks (`Sticks × Sticks`, `Sticks × Shafts`, `Shafts × Shafts` are on). When two blades meet, Roblox shoves your blade aside, but your shaft is placed where the blade was meant to go, so the drawn hosel bends to join them. Stage 3 (our own stick contact, then those pairs off) removes the shove, and with it the bend.
+
+**Your answers:**
+- Q97: a stick is lifted when an opponent's blade comes up under it. No button.
+- Q98: the lifted blade goes up for a short fixed time, then you control it again.
+
+**How it works:**
+1. **The step splits in two.** Today each stick finishes its whole step before the next one starts. Stage 3 needs every stick's planned move at once:
+   - Plan: each stick works out where its blade will go this step (target, boards, goals, pinned puck: everything from stages 1–2).
+   - New: a stick-against-stick pass over all planned moves (new `Simulation/StickStick.luau`).
+   - Finish: each stick sets its real velocity, places its shaft and hands its pieces to the puck contact.
+   - Same order on every machine, so everyone gets the same result.
+2. **Contact shapes.** Each stick is its blade, lower shaft and handle, each tested as a rounded bar (the blade at its top and bottom edges, since it's tall and thin). The whole move during the step is tested, so a fast sweep can't pass through another stick.
+3. **Block.** Two sticks that would overlap are pushed apart along the contact, half each. Pushing moves the whole stick (blade and shaft together, so nothing bends). Bodies never move from a stick contact.
+4. **Lift.** At a contact, if one stick is underneath the other and moving up into it:
+   - the contact normal points up into the other stick at least `LiftNormalMin` (about 30° above flat);
+   - the lower stick moves up relative to the other faster than `LiftMinSpeed`.
+
+   Then the upper player is lifted:
+   - a root attribute `LiftFrames` counts down, like knockdowns already do, so it survives rollback the same way;
+   - while lifted, that player's blade target is raised by `LiftHeight`. It eases up over a few frames, stays up, then eases back down. The blade's bottom is then above the puck, so it can't play a puck on the ice;
+   - after a lift there's a short `LiftCooldown` (Q100) so you can't be kept up forever;
+   - the lifter's own stick isn't slowed; the lifted stick gives way upward.
+
+   You raise your blade today by pushing the mouse past full reach (it swings up toe-first), so getting your blade under their shaft and pushing forward lifts them.
+5. **Turn off** `Sticks × Sticks`, `Sticks × Shafts` and `Shafts × Shafts` in the place.
+
+**Network, honestly:** when your stick touches a remote player's stick, your stick's motion depends on their input, which reaches you late. A block or a lift from them causes a small correction on your own stick, the same kind the puck gets when two players fight for it. Against bots and goalies: no extra corrections.
+
+**Checks:**
+- 13. Slow and full-speed (70) sweeps through a still blade, a shaft, and a moving blade: never through, 20/20 each.
+- 14. Neither body moves or turns.
+- 15. Corrections: own stick against a bot 0; against a remote input change at most one small correction per change.
+- 16. Bend gone: two sticks pressed together, the drawn hosel bend stays within 1° of a free stick's.
+- 17. Lift: a blade raised up under an opponent's shaft lifts their blade at least `LiftHeight` × 0.8 within 2 frames, keeps it up for `LiftTime` (±1 frame), then it comes back down and responds normally.
+- 18. No lift from a sideways hit, a hit from above, or a slow upward drift.
+- 19. No re-lift during `LiftCooldown`.
+- 20. Teammates and goalies as decided in Q101–Q102.
+- 21. Cost per step with 6 skaters crowded together.
+
+**Questions:**
+- **Q99, lift numbers.** I'd start with `LiftTime` 0.4 s, `LiftHeight` 0.75 stud (enough that the blade can't touch a puck on the ice), and `LiftMinSpeed` 6 studs/s. OK to start there?
+- **Q100, cooldown.** After a lift, you can't be lifted again for `LiftCooldown` 0.5 s. I recommend yes, so one player can't pin your stick in the air.
+- **Q101, teammates.** I recommend teammates' sticks block each other but can't lift each other (you said opposing player).
+- **Q102, goalies.** I recommend goalie sticks block skater sticks but can't be lifted. A lifted goalie stick would open the net with no way to answer, since the AI can't react to it.
+
+**Files (expected):** new `Simulation/StickStick.luau`; `Simulation/StickSim.luau` (step split into plan and finish, lift raise); `Simulation/init.luau` (the three passes); `Config.luau` (`Config.StickStick`: `Enabled`, radii, `LiftNormalMin`, `LiftMinSpeed`, `LiftTime`, `LiftHeight`, `LiftCooldown`); the place (three collision pairs off).
+
+**Not in this stage:** stick against bodies (Q91, later), stick checks/slashes, blade on top of the puck (stage 4, own plan).
+
+### 14.15 Plan revised: physics-based stick lift (2026-12-21, replaces the lift in §14.14)
+
+**Your answers:** the lift should be physics, not a stun: you can fight it and bring your stick back down. Goalie sticks can't be lifted. Teammates can lift each other too (same rules for everyone). Q99–Q102 in §14.14 are replaced by this.
+
+**How it works** (the step split, contact shapes and order from §14.14 stay):
+1. **No timer, no stored lift state.** Every step, each stick's planned move (where your mouse puts it) is compared with the others. Where two would overlap, they're pushed apart along the contact, the same in every direction: sideways it's a block, upward it's a lift.
+2. **The fight.** Both sticks pull toward where their players want them with the same strength, so two sticks pressing together settle between the two wishes: `LiftShare` (0.5) of the overlap goes to each. When an opponent brings their blade up under your shaft, the push points up and your stick rises. It only rises as far as they keep pushing into it, and only half of how far they push past where you want your stick.
+3. **Fighting back.** Your stick never stops following your mouse. Pull back or sideways to slide off their blade and it drops straight back onto the ice, at its normal follow speed (about 0.1 s for a big lift). Pushing your blade down against theirs is half of the push, so a lift is a fight, not a win.
+4. **Whole stick moves.** A push on the shaft turns the whole stick around your hands, blade and shaft together, so nothing bends. Your body never moves from a stick contact.
+5. **Goalies:** their sticks don't move from a contact; the skater's stick takes all of the push.
+6. **Ice and boards:** a stick pushed down into the ice (or into the boards) stops there, and the other stick takes the rest of the push.
+7. Turn off `Sticks × Sticks`, `Sticks × Shafts`, `Shafts × Shafts` in the place (this is what bends the stick today).
+
+**Limits, honestly:**
+- Our stick has no weight or momentum: it follows your mouse directly. So a hard upward swing doesn't throw a stick into the air and let it fall back. It lifts it exactly as far as the lifter's blade goes. Adding momentum would change how the stick feels everywhere (stickhandling, shooting), so not in this stage.
+- Network: against a real player, their push reaches you late, so a block or a lift causes a small correction on your own stick (as in §14.14). No extra cost against bots and goalies.
+
+**Checks:** 13, 14, 15, 16 and 21 from §14.14, plus:
+- 17. A blade raised under an opponent's shaft lifts it by `LiftShare` × the overlap (±0.05), the same every run; it comes back down within 0.15 s of the push ending.
+- 18. You can fight it: both pushing settles at the halfway point and doesn't jitter (blade height changes < 0.02 per frame while held).
+- 19. Goalie sticks never move; teammates lift like opponents.
+
+**Questions:**
+- **Q103, who's stronger in a push.** Even (`LiftShare` 0.5), so a lift only half-wins against a player pushing back? Or should the stick on top give way more easily (say 0.7 to the lifted stick), so lifts work but you can still push back down?
+- **Q104, how high a lift can go.** No limit beyond what the lifter's stick reaches (a full raise is several studs), or a cap (say 2 studs above the ice) so a lift takes you off the puck but doesn't throw your stick over your head?
+
+**Files (expected):** as §14.14, with `Config.StickStick`: `Enabled`, contact radii, `LiftShare`, `LiftMaxHeight` (if Q104 says cap). No `LiftTime`, `LiftHeight`, `LiftCooldown`.
+
+### 14.16 Stage 3 results: stick against stick with lifting (2026-12-21)
+
+**Your answers:** Q103: the stick on top gives way more easily, about 70% (`LiftPushShare` 0.7, try 0.5–0.8). Q104: a lift never takes a blade more than 2 studs above the ice (`LiftMaxHeight` 2). Both are in `Config.Stick`.
+
+**What was built:**
+- `Simulation/StickStick.luau` (new), the contact. `StickSim.step` is now `plan` and `finish`, with `StickStick.resolve` between them for all sticks at once (`Simulation/init.luau`). A stick that touches nothing goes through exactly the same math as before.
+- Each stick is two rounded shapes: the blade as a slab (its height and thickness) and the shaft from heel to butt. Every pass follows both sticks through the whole step in slices of `StickContactSlice` (0.08 stud), so neither a fast nor a turning stick can pass through another between frames.
+- A push moves the whole stick, turning it around its hands, so blade and shaft never come apart (the bend you saw is gone: the place's `Sticks × Sticks`, `Sticks × Shafts`, `Shafts × Shafts` collisions are off).
+- Who gives way: sideways half each; when one piece is under the other, the one on top takes `LiftPushShare`, blended in up to `LiftUpAngle` (30°) above flat. The ice and the lift cap stop only the up-down part of a push; what one stick can't take, the other takes; a stick wedged between the ice and a goalie's stick slides out sideways.
+- Two fixes found in testing:
+  - Two blades side by side push only sideways (`StickContactSideOn`). Without it, a hair of lean made one climb over the other.
+  - A blade edge against the sloped shaft pushes square to the shaft. Without it the push was too flat and the lift didn't happen.
+- Goalie sticks never move.
+- No timer and no stored lift state: rollback-safe.
+
+**Measured** (two bots, network simulator 55 ms):
+
+| Check | Result |
+|---|---|
+| 17. Lift: blade under the opponent's shaft, then raised (0.4 s / 0.1 s) | their blade up to 1.97 / 1.49 studs off the ice (cap 2), then back on the ice as soon as the lifter's blade passes above |
+| 17. Same, blade 0.3 further up the shaft | 0.30 / 1.44 |
+| 14. Bodies | moved 0.000 in every run |
+| 19. Goalie stick | moved 0.000 under every sweep |
+| 15. Corrections | 0 later than 0.4 s after a bot's input, in lifts and sweeps (the ones right after a bot input are normal for bots) |
+| Lone stick unchanged | chips 2.53 / 0.50 (before 2.49 / 0.50), flat snap on the boards 0.00, open-ice snap shot 86.6 studs/s with contact on or off |
+| 21. Cost | about 37 µs per step with two sticks pressed together, close to nothing when no sticks are near |
+
+**Not met, for your playtest:** check 13 (sweeps never get through, 20/20) fails in many runs, because the block is a push, not a wall:
+- Both sticks pull equally, so a blade swept hard into a still one shoves it 0.5–2 studs. Neither passes straight through, but the pushed stick turns and the sweeping blade often slides round its toe or heel, or under its low shaft near the heel (which lifts it).
+- In the end-on test (blades lined up tip to tip) one direction blocked every time and the other got past every time.
+
+Whether this feels right (sticks that fight and slip) or too soft (you want a firmer block) is your call. The knobs: `LiftPushShare` for lifts, and a "stiffer still stick" option would be new (e.g. a stick that isn't moving gives way less).
+
+**Still open:**
+- Your own stick against a real player hasn't been tested (bots only).
+- `ChipDebug` is on. `[stick]` lines can be printed with the workspace attribute `StickContactDebug`. Both are test aids, to turn off before release.

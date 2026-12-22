@@ -9,6 +9,7 @@ Ideas and small features agreed for later, not scheduled yet. Each one still nee
   - Background: the live lag in MATCH_PLAN.md §24 turned out to be bad wifi (§24.5).
 
 ## Puck
+- **Fast puck along the boards mispredicts at the end of the rink** (added 2026-12-21, found while testing the chip). A puck fired along the boards at 83 studs/s, with no stick involved, got 13 client corrections up to 7 studs when it reached the end boards and corner (network simulator 55 ms). Slower pucks (25 studs/s) and the same puck with a little lift got 0. Pre-existing, not caused by stage 2. Look at how PuckRink handles the corner at high speed on client vs server.
 - **Puck tumbling in the air** (added 2026-12-21). In Puck the puck rotates freely in the air; ours always stays a flat disc (`PuckRink` keeps it level, RINK_PUCK_PLAN.md Q19).
   - Real tumbling is a big job: puck-vs-ice, boards, goals and the stick would all need a tilted cylinder instead of a flat disc, plus landing on an edge, and it adds prediction risk (a puck tumbling off the boards at 80+ already mispredicts).
   - Cheaper first step to consider: tumble only the drawn puck (`PuckVisuals`) while it's in the air, physics stays flat.

@@ -18,6 +18,7 @@ local SkaterSim = require(script.SkaterSim)
 local StickSim = require(script.StickSim)
 local PuckSim = require(script.PuckSim)
 local StickPuckContact = require(script.StickPuckContact)
+local StickStick = require(script.StickStick)
 local PuckRink = require(script.PuckRink)
 local SkaterInput = require(script.SkaterInput)
 local InputNet = require(script.InputNet)
@@ -187,12 +188,13 @@ local function stepSkater(rec: SkaterRecord, dt: number, frozen: boolean, practi
 		input = frozenInput(input)
 	end
 	-- Knocked down (Simulation.Checking): no skating control, and no puck reset.
+	-- The stick is only planned here; it's finished after the sticks meet (step below).
 	if Checking.stepDown(rec, dt) then
-		StickSim.step(rec, input, dt)
+		StickSim.plan(rec, input, dt)
 		return
 	end
 	SkaterSim.step(rec, input, dt)
-	StickSim.step(rec, input, dt)
+	StickSim.plan(rec, input, dt)
 	handlePuckReset(rec, input, practice)
 end
 
@@ -215,18 +217,26 @@ local function step(dt: number)
 		end
 		Checking.detect(hitCandidates, dt)
 	end
+	-- The puck as the sticks find it this step (a puck on the boards stops a blade pressing
+	-- it, STICK_DESIGN.md §14.4).
+	StickPuckContact.setPinnedPuck(puck)
 	for _, rec in order do
-		local parked = false
 		if rec.goalie then
 			-- AI goalie: every machine runs the same goalie step from the simulated puck, so
 			-- it's predicted exactly; its stick holds one fixed pose.
 			GoalieSim.step(rec, puck, dt)
-			StickSim.step(rec, GoalieSim.StickInput, dt)
+			StickSim.plan(rec, GoalieSim.StickInput, dt)
 		else
-			parked = shootout and rec.model.Name ~= shooter
-			stepSkater(rec, dt, frozen or parked, practice)
+			stepSkater(rec, dt, frozen or (shootout and rec.model.Name ~= shooter), practice)
 		end
+	end
+	-- Sticks against sticks, on every planned move at once (STICK_DESIGN.md §14.15), then each
+	-- stick finishes its step where it really ends up.
+	StickStick.resolve(order)
+	for _, rec in order do
+		StickSim.finish(rec, dt)
 		-- A parked or knocked-down skater's stick can't touch the puck.
+		local parked = not rec.goalie and shootout and rec.model.Name ~= shooter
 		if rec.pieces and not parked and not Checking.isDown(rec.root) then
 			for _, piece in rec.pieces do
 				table.insert(stickPieces, piece)

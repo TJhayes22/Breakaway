@@ -153,6 +153,34 @@ Config.Stick = {
 	PositionGain = 30,
 	RotationGain = 30,
 	IceClearance = 0.02,
+
+	-- Chip off the boards (STICK_DESIGN.md §14.13): a puck pinned on the boards pops up and out
+	-- only when all three hold at once: the blade is on it, the face is tilted past
+	-- ChipMinBladeOpen (either scroll direction, any flick direction), and the blade moves
+	-- faster than ChipMinFlickSpeed. Pressing never lifts it.
+	ChipEnabled = true, -- false turns the chip off (pinned pucks then only pin, slide and slip out)
+	ChipMinBladeOpen = 7, -- degrees the face must be tilted, either way (1 scroll step tilts it ~9)
+	ChipMinFlickSpeed = 12, -- studs/s of the blade where it touches the puck; slower = no chip
+	ChipLiftScale = 1, -- height like an open-face shot (face tilt x flick speed); 1 = the same, 2 = twice the up speed
+	ChipHeightMin = 0.5, -- studs the puck rises at least, even on a gentle chip
+	ChipHeightMax = 4, -- studs the puck rises at most (the cap)
+	ChipDebug = true, -- print [chip] lines in the server output: why a flick on a pinned puck did or didn't chip
+	ChipCarry = 1, -- share of the flick's own speed the puck takes, along and away from the boards
+	ChipAwaySpeed = 6, -- studs/s away from the boards at least, so it pops off them, not along them
+	ChipZone = 0.6, -- studs from the boards where a chipped puck still in the air can be chipped again
+
+	-- Stick against stick (STICK_DESIGN.md §14.15, Simulation/StickStick): sticks push each
+	-- other apart, the whole stick at once. From underneath it's a lift: physics, no timer, and
+	-- the lifted player keeps pushing back. Goalie sticks never move.
+	StickContactEnabled = true, -- false = sticks pass through each other
+	LiftPushShare = 0.7, -- share of a push from underneath the stick on top takes (0.5 = even; try 0.5-0.8)
+	LiftMaxHeight = 2, -- studs: a stick lifted by another never has its blade higher than this above the ice
+	LiftUpAngle = 30, -- degrees above flat where a contact counts fully as from underneath (sideways = half each)
+	StickContactRadius = 0.07, -- studs: the shaft and handle as a rounded bar (the blade uses its own thickness)
+	StickContactSlice = 0.08, -- studs: the first pass follows both sticks in slices this small, so fast sweeps can't pass through
+	StickContactSideOn = 0.5, -- two blades overlapping over more than this share of their height push only sideways (else up or down)
+	StickContactPasses = 3, -- passes over all pairs per step (three sticks pressed together settle in a few)
+	StickContactMaxTurn = math.rad(20), -- most one push can turn a stick around its hands in one step
 }
 
 Config.World = {
@@ -205,6 +233,26 @@ Config.Contact = {
 	-- Also set the puck's position on contact so it ends the step exactly on the surface.
 	-- false = velocity only (the puck ends up to one step of travel ahead; never inside).
 	WritePosition = true,
+	-- The pinned puck (STICK_DESIGN.md §14.4). A puck lying flat within PinGap studs of the
+	-- boards is pinned when a blade pushes it into them: the blade stops on the puck instead
+	-- of moving into its space (it pushes into the boards when the contact normal is within
+	-- ~60 deg of their normal, PinNormalMin = cos, or the blade moves that way). While held,
+	-- the puck moves along the boards at PinDrag x the blade's speed along them, plus a
+	-- squeeze of up to PinSqueezeSpeed out past the toe or heel. Friction holds it while the
+	-- press is near square on: the squeeze starts when the sideways part of the contact
+	-- normal passes PinFriction (0.5 = 30 deg off square) and is full at 90 deg.
+	-- An open face lifts it PinLiftScale as much as in open ice (Q89: was a 2.1-stud pop).
+	PinEnabled = true,
+	PinGap = 0.05,
+	-- 1 = moves with the blade. Below 1 the puck falls behind the toe (our blade presses with
+	-- its toe when you face the boards) and the wedge pops it out backward: at 0.7 a drag
+	-- kept 17% of the blade's travel, a slow one sent the puck the wrong way (§14.12).
+	PinDrag = 1,
+	PinSqueezeSpeed = 4,
+	PinFriction = 0.5,
+	PinNormalMin = 0.5,
+	PinTouch = 0.03, -- a held blade counts as pressing within this gap (studs)
+	PinLiftScale = 0.4,
 }
 
 -- The blade against the boards, glass, ice and goals, computed by Simulation.StickObstacles

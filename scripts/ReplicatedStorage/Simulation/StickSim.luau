@@ -37,6 +37,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
 local StickObstacles = require(script.Parent.StickObstacles)
+local StickPuckContact = require(script.Parent.StickPuckContact)
 
 local C = Config.Stick
 local R = C.Reach
@@ -549,50 +550,124 @@ local function setPiece(piece: any, part: BasePart, vel: Vector3, omega: Vector3
 	piece.omega = omega
 end
 
-function StickSim.step(rec: any, input: any, dt: number)
+-- One step is split in two so sticks can meet (STICK_DESIGN.md §14.15):
+--   plan: where the blade goes this step (target, boards, goals, a pinned puck), kept in
+--         rec.plan. Written fresh every step and only read within it, so nothing carries
+--         over between steps (rollback-safe).
+--   StickStick.resolve may then move the planned stick (another stick in the way).
+--   finish: write the real velocities, place the shaft, publish the pieces to the puck.
+function StickSim.plan(rec: any, input: any, dt: number)
 	local root: BasePart = rec.root
 	local heading = (root:GetAttribute("Heading") :: number?) or 0
 	local pose = StickSim.computePose(root.Position, heading, input.aim, input.bladeSteps)
 	local target = pose.blade
 	local pieces = contactPieces(rec)
-	local bladeNext: CFrame
+	local plan = rec.plan
+	if not plan then
+		plan = {}
+		rec.plan = plan
+	end
+	plan.pose = pose
+	plan.bladeSteps = input.bladeSteps
+	plan.pushed = false
 	if C.DriveMode == "Velocity" then
 		local blade: BasePart = rec.blade
 		local bladeVel, omega = driveByVelocity(blade, target, dt)
-		bladeNext = predictBlade(blade, bladeVel, omega, dt)
+		local bladeNext = predictBlade(blade, bladeVel, omega, dt)
 		-- Boards, glass, ice and goals (STICK_DESIGN.md §14): if the move runs into one, end
 		-- where it stops instead, and move the blade there. The velocity the puck contact
 		-- sees is then the real one (a blade held against the boards pushes with speed 0).
 		local fixed = StickObstacles.resolve(blade.CFrame, bladeNext)
+		-- A puck pinned on the boards stops the blade too (§14.4).
+		local onPuck = StickPuckContact.holdOffPinned(pieces[1], blade.CFrame, fixed or bladeNext)
+		if onPuck then
+			fixed = onPuck
+		end
 		if fixed then
 			bladeNext = fixed
 			bladeVel = (fixed.Position - blade.Position) / dt
-			local comVel = bladeVel - omega:Cross(blade.Position - blade.AssemblyCenterOfMass)
-			blade.AssemblyLinearVelocity = comVel + Vector3.new(0, Config.World.Gravity * dt, 0)
 		end
-		setPiece(pieces[1], blade, bladeVel, omega)
+		plan.velocity = true
+		plan.bladeNext, plan.bladeVel, plan.omega = bladeNext, bladeVel, omega
 	else
 		rec.drive.Position = target.Position
 		rec.aimAlign.CFrame = target.Rotation
-		bladeNext = rec.blade.CFrame
-		setPiece(pieces[1], rec.blade, rec.blade.AssemblyLinearVelocity, rec.blade.AssemblyAngularVelocity)
+		plan.velocity = false
+		plan.bladeNext = rec.blade.CFrame
 	end
-
 	-- Shaft: from where the blade will be at the end of this step toward where the hands
 	-- will be (the body moves during the step too), so it doesn't trail during sweeps.
 	-- One rigid stick (§13.10): the shaft follows the blade's actual, smoothly driven motion.
 	-- Its aim point keeps the place it has relative to the target blade, carried onto where
 	-- the blade will be, so a fast mouse move can't throw the top of the stick ahead of the
 	-- blade (it used to aim at the target hands directly and lurched).
-	local towardNext = bladeNext:PointToWorldSpace(target:PointToObjectSpace(pose.toward))
-	local shift = root.AssemblyLinearVelocity * dt
-	local shaftCF, gripCF = StickSim.shaftTargets(bladeNext, towardNext, pose.tilt, pose.free, pose.shoulder + shift)
+	plan.towardNext = plan.bladeNext:PointToWorldSpace(target:PointToObjectSpace(pose.toward))
+	plan.shoulder = pose.shoulder + root.AssemblyLinearVelocity * dt
+end
+
+-- The planned stick's shaft line at the end of the step: heel, unit direction to the butt,
+-- and the hands (StickStick tests and moves the stick with these).
+function StickSim.planLine(rec: any): (Vector3, Vector3, Vector3)
+	local plan = rec.plan
+	local shaftCF, _, hands =
+		StickSim.shaftTargets(plan.bladeNext, plan.towardNext, plan.pose.tilt, plan.pose.free, plan.shoulder)
+	local dir = shaftCF.LookVector
+	return shaftCF.Position - dir * (C.ShaftLength / 2), dir, hands
+end
+
+-- Moves the planned stick rigidly by the world transform m (StickStick: another stick
+-- pushed it).
+function StickSim.movePlan(rec: any, m: CFrame)
+	local plan = rec.plan
+	plan.bladeNext = m * plan.bladeNext
+	plan.towardNext = m * plan.towardNext
+	plan.pushed = true
+end
+
+function StickSim.finish(rec: any, dt: number)
+	local plan = rec.plan
+	local pose = plan.pose
+	local pieces = rec.pieces
+	if plan.velocity then
+		local blade: BasePart = rec.blade
+		local bladeVel, omega = plan.bladeVel, plan.omega
+		if plan.pushed then
+			-- Pushed by another stick: keep it out of the boards and ice, then move at
+			-- exactly the speed (and turn) that lands it there.
+			local fixed = StickObstacles.resolve(blade.CFrame, plan.bladeNext)
+			if fixed then
+				plan.towardNext += fixed.Position - plan.bladeNext.Position
+				plan.bladeNext = fixed
+			end
+			bladeVel = (plan.bladeNext.Position - blade.Position) / dt
+			local axis, angle = (plan.bladeNext.Rotation * blade.CFrame.Rotation:Inverse()):ToAxisAngle()
+			if angle > math.pi then
+				angle -= 2 * math.pi
+			end
+			omega = axis * (angle / dt)
+		end
+		-- The assembly velocity is at the center of mass; cancel the gravity the step adds.
+		local comVel = bladeVel - omega:Cross(blade.Position - blade.AssemblyCenterOfMass)
+		blade.AssemblyLinearVelocity = comVel + Vector3.new(0, Config.World.Gravity * dt, 0)
+		blade.AssemblyAngularVelocity = omega
+		setPiece(pieces[1], blade, bladeVel, omega)
+	else
+		setPiece(pieces[1], rec.blade, rec.blade.AssemblyLinearVelocity, rec.blade.AssemblyAngularVelocity)
+	end
+	local shaftCF, gripCF = StickSim.shaftTargets(plan.bladeNext, plan.towardNext, pose.tilt, pose.free, plan.shoulder)
 	setPiece(pieces[2], rec.shaft, driveShaft(rec.shaft, shaftCF, dt))
 	setPiece(pieces[3], rec.handle, driveShaft(rec.handle, gripCF, dt))
 	-- Published for rendering (viewmodel, HUD). Only written on change.
-	if root:GetAttribute("BladeSteps") ~= input.bladeSteps then
-		root:SetAttribute("BladeSteps", input.bladeSteps)
+	local root: BasePart = rec.root
+	if root:GetAttribute("BladeSteps") ~= plan.bladeSteps then
+		root:SetAttribute("BladeSteps", plan.bladeSteps)
 	end
+end
+
+-- Both halves at once, for a stick that meets no other (tests and tools).
+function StickSim.step(rec: any, input: any, dt: number)
+	StickSim.plan(rec, input, dt)
+	StickSim.finish(rec, dt)
 end
 
 return StickSim
