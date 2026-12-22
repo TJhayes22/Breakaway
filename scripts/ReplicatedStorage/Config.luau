@@ -547,6 +547,26 @@ Config.Look = {
 		ShoulderX = 1.21, -- the sleeves' outer faces
 		PixelsPerStud = 320,
 	},
+	-- Body motion (CHARACTER_PLAN.md §20; SkaterPose): look only, from the Root's Carving,
+	-- Sprinting and Airborne attributes. Angles in degrees, heights in studs above the ice,
+	-- times are easing time constants (s).
+	Pose = {
+		HipY = 2.30, -- the upper body leans around this height
+		NeckY = 4.25, -- the head tilts around this height
+		CrouchSink = 0.35, -- carving (Ctrl): the upper body sinks this much...
+		CrouchLean = 20, -- ...and leans forward this much
+		CrouchTime = 0.10,
+		SprintLean = 8, -- sprinting (Shift): a slight forward lean
+		SprintTime = 0.20,
+		HeadCounter = 0.6, -- the head tilts back this share of the lean, so the face looks ahead
+		TuckLift = 0.20, -- in the air: the pants pull up under the jersey...
+		TuckLean = 10, -- ...and the upper body leans forward a little
+		TuckTime = 0.08,
+		LandSink = 0.25, -- landing: a squash that springs back
+		LandLean = 8,
+		LandTime = 0.12,
+		MaxSink = 0.40, -- the upper body never sinks more than this (crouch + landing)
+	},
 	DefaultKit = "Home", -- a skater with no team yet
 	Dark = Color3.fromRGB(24, 24, 28), -- helmet vents
 	Metal = Color3.fromRGB(190, 195, 205), -- helmet rivets

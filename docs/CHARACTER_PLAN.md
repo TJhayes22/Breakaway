@@ -444,3 +444,70 @@ The hitbox doesn't change.
 - **Config:** `Config.Look.Jersey.BackZ` 0.6 → 0.48. The shoulder plates are unchanged.
 - **New sizes:** jersey 2.42 × 2.0 × 0.96, waist 1.19 wide; pants 1.20 × 0.55 × 0.80; head 0.85.
 - **Playtest:** all four bodies spawned with no console errors. Visual check passed: the V shape reads from the front, back and side; back name and number sit on the thinner back; shoulder numbers and the face are fine.
+
+## 20. Stage 5: crouch, sprint lean and jump motion (2026-12-21)
+
+### What it does
+Other players' bodies show what their skater is doing:
+- **Sprint lean** (your call): a slight 8° forward lean while sprinting (Shift), from the `Sprinting` attribute.
+- **Crouch** while carving (Ctrl), using the pose you picked in `render_pants_options.png` (bottom row). The upper body sinks 0.35 and leans forward 20° around the hips. It eases in and out (about 0.1 s).
+- **Jump:**
+  - a tuck in the air (pants pull up under the jersey, slight forward lean);
+  - a quick squash on landing that springs back (about 0.15 s).
+- **Knockdown:** unchanged. While down, the pose goes back to standing, so the tumble looks the same as today.
+
+### How it works
+- **Driven by state the simulation already has.** `Carving` and `Airborne` are attributes on each Root, set every step. Nothing new is sent over the network. Landing is the moment `Airborne` goes from true to false.
+- **New pure module `SkaterPose`** (StarterPlayerScripts). Each frame it takes a skater's state and `dt` and returns three CFrame offsets, one per group:
+  - **legs:** Pants;
+  - **torso:** Jersey, Hem, Wide, Thin, Collar and the 4 text plates;
+  - **head:** Head, Face, Shell, Trim, Vents, Rivets, Visor.
+- **Pose rules:**
+  - The torso rotates about the hips (2.30 above the ice) and sinks.
+  - The head rides on the torso, then tilts back about the neck (about 12° at full crouch), so the face still looks ahead instead of at the ice.
+  - The pants stay put while crouching: the jersey slides down over them, which reads as bent legs without changing any part sizes.
+- **SkaterLooks:** each piece gets a group when the body is built. The per-frame line changes from `drawn * offset` to `drawn * groupPose * offset`, so it stays a single BulkMoveTo with no new instances.
+- **Tunables** go in `Config.Look.Pose`: Sink 0.35, Lean 20°, HeadLift 12°, CrouchTime 0.10, TuckLift 0.20, TuckLean 10°, LandSink 0.25, LandLean 8°, LandTime 0.12.
+
+### What doesn't change
+- **Hitbox and gameplay.** This is look only. The Root, stick, puck and checking are untouched. (Puck lets the puck pass under a crouching player; we don't, because that would be a gameplay change.)
+- **Your own view.** Your body is hidden in first person. The camera already dips when you carve, and that stays as is.
+- **Replays.** They record the drawn pieces, so crouches and jumps show in goal replays automatically.
+
+### Limitations
+- **Rigid pieces:** no bending or real legs. Knees are implied by the jersey covering the pants.
+- **No squash before takeoff.** The jump leaves the ice on the key press; a wind-up would mean delaying the jump, which would hurt the feel. The tuck starts as the body leaves the ice instead.
+- **Timing for other players:** `Carving` and `Airborne` for them arrive with the same delay as their position, so the pose stays in sync with where they're drawn. To be checked in the playtest.
+
+### Testing
+- **Dev-only hook:** `ServerStorage.TestBotInput(name, {carve=, jump=}, seconds)` makes a bot carve or jump on demand.
+- **Captures:** a bot standing, crouched, mid-jump and landing, from the front and side. Then check that a knockdown during a crouch looks like today, that a replay shows the motion, that your own body stays hidden, and that the console is clean.
+- **Live test:** you carve and jump around a bot, and ideally a second player watches you (Studio local server with 2 players).
+
+### Files
+- **New:** `StarterPlayerScripts/SkaterPose.luau`.
+- **Changed:** `SkaterLooks.client.luau` (groups and the pose step), `Config.luau` (`Look.Pose`), `DevTestHarness.server.luau` (the test hook).
+
+### Built and tested (2026-12-21)
+You confirmed the crouch is the carve, and asked for the slight lean while sprinting. Built as planned, except that no test hook was needed: scripted bots already take Carve, Sprint and Jump through `CmdFlags`.
+- **New:** `StarterPlayerScripts/SkaterPose.luau`.
+- **Changed:**
+  - `SkaterLooks.client.luau`: each piece gets a group, and the per-frame pose is `drawn * groupPose * offset`.
+  - `Config.Look.Pose`.
+
+**Playtest (bots, drawn poses sampled every frame on the client):**
+- **Carve:**
+  - the torso sinks 0.35 and leans 20° toward the way the skater faces;
+  - the head tilts back 12° (8° net);
+  - the pants stay put;
+  - releasing eases back in about 0.3 s.
+- **Sprint:** eases to an 8° lean and back.
+- **Jump:** the pants tuck up 0.19 and the lean is about 10°. On landing the torso sinks about 0.18 with an 11° lean and is upright again about 0.3 s later.
+- **Knockdown:** with DownFrames set while carving, the body goes straight (the tumble is unchanged); the crouch comes back afterward.
+- **Other checks:** your own body stays hidden; the console shows no errors.
+
+**Not tested here:**
+- A goal replay. It records the drawn pieces, so it should show the poses.
+- A second real player watching you, which needs a 2-player local server.
+
+**Noticed (not new):** on a bot's takeoff, the drawn body lags the hitbox by about 1 stud for about 0.1 s. The body smoothing treats the jump's sudden rise like a correction. This was already there before this stage.

@@ -26,6 +26,9 @@
 -- from the skater's JerseyName / JerseyNumber attributes (set by JerseyService) in the kit's
 -- text colors. They're redrawn when those attributes or the team change.
 --
+-- Motion (§20): SkaterPose crouches the body while carving, leans it while sprinting, tucks
+-- it in the air and squashes it on landing, from the Root's attributes.
+--
 -- Your own body is built too but hidden on your screen (the camera is inside it); the goal
 -- replay records it and shows it. Goalies keep their box for now (their pieces come later,
 -- SKATER_LOOK_PLAN.md stage 5), so their pads stay readable.
@@ -37,6 +40,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Config)
 local CorrectionSmoothing = require(script.Parent:WaitForChild("CorrectionSmoothing"))
 local JerseyLettering = require(script.Parent:WaitForChild("JerseyLettering"))
+local SkaterPose = require(script.Parent:WaitForChild("SkaterPose"))
 
 local L = Config.Look
 local J = L.Jersey
@@ -49,7 +53,7 @@ local lookFolder = Instance.new("Folder")
 lookFolder.Name = "SkaterLooks"
 lookFolder.Parent = workspace
 
-type Piece = { part: BasePart, offset: CFrame }
+type Piece = { part: BasePart, offset: CFrame, group: SkaterPose.Group }
 type Plate = { gui: SurfaceGui, area: Vector2, field: "Name" | "Number", height: number, maxWidth: number }
 type Look = {
 	model: Model,
@@ -59,6 +63,7 @@ type Look = {
 	plates: { Plate },
 	shadow: BasePart,
 	smoother: CorrectionSmoothing.Smoother,
+	pose: SkaterPose.State,
 	conns: { RBXScriptConnection },
 }
 
@@ -152,7 +157,7 @@ local function build(skater: Model, root: BasePart): Look
 				head = p
 			end
 			p.Parent = model
-			table.insert(pieces, { part = p, offset = offset })
+			table.insert(pieces, { part = p, offset = offset, group = SkaterPose.groupOf(src.Name) })
 		end
 	end
 
@@ -169,7 +174,7 @@ local function build(skater: Model, root: BasePart): Look
 	for _, spec in specs do
 		local part, offset, gui = makePlate(spec[1], spec[2], spec[3], spec[4], rootY, mine)
 		part.Parent = model
-		table.insert(pieces, { part = part, offset = offset })
+		table.insert(pieces, { part = part, offset = offset, group = "Torso" })
 		table.insert(plates, {
 			gui = gui,
 			area = spec[3] * J.PixelsPerStud,
@@ -234,6 +239,7 @@ local function build(skater: Model, root: BasePart): Look
 		plates = plates,
 		shadow = shadow,
 		smoother = CorrectionSmoothing.new(L.MaxSmoothOffset),
+		pose = SkaterPose.new(rootY),
 		conns = {},
 	}
 	-- The kit comes from the skater's team (MatchServer sets the "Team" attribute); the text
@@ -309,7 +315,8 @@ for _, child in skaterFolder:GetChildren() do
 	task.spawn(track, child)
 end
 
--- Every frame: each body onto its Root's drawn pose, the shadow on the ice under it.
+-- Every frame: each body onto its Root's drawn pose, moved by its crouch / lean / jump pose
+-- (SkaterPose), the shadow on the ice under it.
 local parts: { BasePart } = {}
 local cframes: { CFrame } = {}
 local SHADOW_TILT = CFrame.Angles(0, 0, math.pi / 2) -- the cylinder's axis (X) points up
@@ -319,9 +326,12 @@ RunService:BindToRenderStep("SkaterLooks", Enum.RenderPriority.Last.Value, funct
 	for _, look in looks do
 		local root = look.root
 		local drawn = look.smoother:update(root.CFrame, root.AssemblyLinearVelocity, root.AssemblyAngularVelocity, dt)
+		local legs, torso, head = SkaterPose.step(look.pose, root, dt)
+		legs, torso, head = drawn * legs, drawn * torso, drawn * head
 		for _, piece in look.pieces do
+			local group = piece.group
 			table.insert(parts, piece.part)
-			table.insert(cframes, drawn * piece.offset)
+			table.insert(cframes, (if group == "Torso" then torso elseif group == "Head" then head else legs) * piece.offset)
 		end
 		local p = drawn.Position
 		table.insert(parts, look.shadow)
