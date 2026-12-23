@@ -772,6 +772,24 @@ Config.Sound = {
 			Softest = 0.25, -- share of the volume at MinPower
 			Gap = 0.3, -- s; the puck keeps touching the net as it drops
 		},
+		-- The puck stopped by a body: goalie saves, and shots blocked by skaters. A muffled thump
+		-- (Net.Thump) with a dull slap of the blade smack (Stick.Smack) on top.
+		Body = {
+			MinPower = 8,
+			FullPower = 80,
+			ThumpPart = { 0.025, 0.3 },
+			ThumpVolume = 0.5, -- at FullPower
+			ThumpPitch = 1.15,
+			ThumpTone = 900, -- Hz
+			SlapVolume = 0.14,
+			SlapPitch = 0.65,
+			SlapTone = 1400,
+			SlapDecay = 0.1, -- s
+			Softest = 0.25, -- share of the volume at MinPower
+			GoalieReach = 3.2, -- studs from the middle of a goalie the puck can be, and touch it
+			SkaterReach = 2.2,
+			Gap = 0.15,
+		},
 		SoftTone = 2500, -- Hz; weak hits are duller ...
 		HardTone = 14000, -- ... and strong ones crisp
 		PitchSpread = 0.07, -- each sound is up to this much higher or lower
@@ -783,15 +801,33 @@ Config.Sound = {
 	Match = {
 		Horn = {
 			Asset = "rbxassetid://134429090011410", -- "Goal horn"
-			Start = 0, -- s
+			Starts = { 0 }, -- s; one is picked at random
 			Volume = 0.35,
 			Pitch = 1,
 			Length = 3.2, -- s before it fades
 			Fade = 0.8, -- s
 		},
+		Cheer = { -- goals only, under the horn, dying down through the replay
+			Asset = "rbxassetid://9119562527", -- "Stadium Crowd 2 (SFX)"
+			Starts = { 0.7, 38.6 }, -- its two big swells
+			Volume = 0.8,
+			Pitch = 1,
+			Length = 7.5, -- the recording has mostly died down by itself by then
+			Fade = 2,
+			ShootoutLength = 2, -- a shootout goal that doesn't end it: the next attempt comes soon
+		},
+		Music = { -- the goal song: builds up under the horn, and its beat drops as the replay starts
+			Asset = "rbxassetid://85735197482652", -- "DRIFT NIGHT PHONK (Car Motion Edit)"
+			Drop = 12.3, -- s in the song where the beat drops
+			BuildUp = 2.3, -- s of the song heard before that
+			BuildUpFade = 1, -- s it takes to come in
+			Volume = 0.4,
+			FadeOut = 1.2, -- s, ending with the replay
+			CheerUnder = 0.4, -- share of the crowd left under it
+		},
 		Buzzer = { -- the end of each period
 			Asset = "rbxassetid://9119561249", -- "Stadium Buzzer 2 (SFX)"
-			Start = 0.36,
+			Starts = { 0.36 },
 			Volume = 0.9,
 			Pitch = 1,
 			Length = 2,
@@ -840,6 +876,25 @@ Config.Sound = {
 			LowPitch = 0.55, -- every skater has their own voice in this range
 			HighPitch = 0.72, -- (was 0.85 to 1.15, then 0.65 to 0.85: "lower")
 			PitchSpread = 0.04,
+		},
+		-- Stick on stick (Simulation.SetStickHook). Speeds are studs/s the two spots close at.
+		Clack = {
+			Asset = "rbxassetid://9120808574", -- "Wood Chopping Exterior Single Hits 12 (SFX)"
+			Part = { 0, 0.25 },
+			MinSpeed = 6,
+			FullSpeed = 60,
+			Volume = 0.4,
+			Softest = 0.25, -- share of the volume at MinSpeed
+			Pitch = 1.25,
+			PitchSpread = 0.1,
+			SoftTone = 2500, -- Hz; highs above this are softened: light touches ...
+			HardTone = 7000, -- ... and hard ones
+			-- Sticks held together stay in contact: only a new touch (none for Rest seconds), or
+			-- one Stronger times the last, clacks again.
+			Rest = 0.12,
+			Stronger = 2,
+			LateMax = 0.35, -- s; a touch found later than this by a correction is left out ...
+			LateMatch = 0.2, -- ... and so is one this close to a clack already heard
 		},
 		Gap = 0.35, -- s between thuds from the same skater
 		NearDistance = 12, -- studs; full volume within this

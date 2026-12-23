@@ -1,9 +1,10 @@
 --!strict
--- HitSounds (client only, sound only): bodies hitting things.
+-- HitSounds (client only, sound only): bodies hitting things, and sticks hitting sticks.
 --   * Check: a knockdown (the simulation's DownFrames). A deep thud, with a slam on top the
 --     harder it was, often a groan, then a softer thump as the body lands on the ice.
 --   * Bump: two bodies meeting without a knockdown.
 --   * Boards: a body running into them, a thud with a low rattle.
+--   * Clack: two sticks meeting, as hard as they were closing (Simulation.SetStickHook).
 -- Bumps and boards are spotted by the speed a skater suddenly loses next to a body or the
 -- boards. Only reads the skaters, so it can't affect the simulation. Silent during replays.
 -- Settings: Config.Sound.Hits.
@@ -13,6 +14,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Config)
+local Simulation = require(ReplicatedStorage.Simulation) :: any
 local PuckRink = require(ReplicatedStorage.Simulation.PuckRink)
 
 local C = Config.Sound.Hits
@@ -79,6 +81,7 @@ local thumps = pool("Thump", C.Thump, 6)
 local slams = pool("Slam", C.Slam, 2)
 local rattles = pool("Rattle", C.Boards, 3)
 local grunts = pool("Grunt", C.Grunt, 4)
+local clacks = pool("Clack", C.Clack.Asset, 4)
 
 local function play(from: Pool, clip: { number }, at: Vector3, volume: number, pitch: number, tone: number, spread: number?, decay: number?)
 	local v = from.voices[from.next]
@@ -206,10 +209,88 @@ local function suddenStop(b: Body, change: number, now: number)
 	end
 end
 
+-- ===== Sticks on sticks =====
+-- Touches reported since the last frame, one per pair and step (the fastest).
+type Touch = { at: Vector3, speed: number, frame: number, rerun: boolean }
+-- touched: the steps this pair is known to have touched in, lately. heard: the ones that clacked.
+type Pair = { waiting: { [number]: Touch }, touched: { [number]: boolean }, heard: { [number]: number } }
+local pairsOf: { [string]: Pair } = {}
+local newest = 0 -- latest simulation frame reported
+
+Simulation.SetStickHook(function(a: Model, b: Model, at: Vector3, speed: number, frame: number, rerun: boolean)
+	newest = math.max(newest, frame)
+	local key = a.Name .. "|" .. b.Name -- always in the fixed skater order
+	local pair = pairsOf[key]
+	if not pair then
+		pair = { waiting = {}, touched = {}, heard = {} }
+		pairsOf[key] = pair
+	end
+	local old = pair.waiting[frame]
+	if not old or speed > old.speed then
+		pair.waiting[frame] = { at = at, speed = speed, frame = frame, rerun = rerun }
+	end
+end)
+
+local function playClacks(quiet: boolean)
+	local K = C.Clack
+	for _, pair in pairsOf do
+		if next(pair.waiting) then
+			local touches = {}
+			for _, t in pair.waiting do
+				table.insert(touches, t)
+			end
+			table.clear(pair.waiting)
+			table.sort(touches, function(x, y)
+				return x.frame < y.frame
+			end)
+			for f in pair.touched do
+				if newest - f > 90 then
+					pair.touched[f] = nil
+				end
+			end
+			for f in pair.heard do
+				if newest - f > 90 then
+					pair.heard[f] = nil
+				end
+			end
+			for _, t in touches do
+				-- A new touch: apart for a while before it. Corrections re-run the same steps, so
+				-- nothing near a clack already heard counts again.
+				local fresh = true
+				for back = 1, math.round(K.Rest * 60) do
+					if pair.touched[t.frame - back] then
+						fresh = false
+						break
+					end
+				end
+				pair.touched[t.frame] = true
+				local gap = if t.rerun then K.LateMatch else K.Rest
+				local clear, last = true, 0
+				for f, speed in pair.heard do
+					if math.abs(t.frame - f) / 60 <= gap then
+						clear = false
+					end
+					last = math.max(last, speed)
+				end
+				local harder = not t.rerun and t.speed > last * K.Stronger
+				if t.speed >= K.MinSpeed and clear and (fresh or harder) and (newest - t.frame) / 60 <= K.LateMax then
+					pair.heard[t.frame] = t.speed
+					if not quiet then
+						local hard = range(t.speed, K.MinSpeed, K.FullSpeed)
+						local tone = K.SoftTone * (K.HardTone / K.SoftTone) ^ hard
+						play(clacks, K.Part, t.at, K.Volume * (K.Softest + (1 - K.Softest) * hard), K.Pitch, tone, K.PitchSpread)
+					end
+				end
+			end
+		end
+	end
+end
+
 RunService.PreRender:Connect(function()
 	local now = os.clock()
 	local state = match:GetAttribute("State")
 	local quiet = state == "Replay" or state == "Faceoff"
+	playClacks(state == "Replay")
 	for _, b in bodies do
 		local root = b.root
 		local v = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)

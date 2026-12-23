@@ -11,8 +11,9 @@
 -- Someone else's hit is often only found when this screen is corrected, so corrected steps
 -- count too; hits are matched by simulation frame so none plays twice. If the correction
 -- brings the puck already hit, the jump in its velocity next to a stick is used instead.
--- Sounds come from where the puck was. Silent during goal replays. Not here yet: the
--- puck hitting bodies.
+-- Goalie pads and bodies stop the puck through Roblox's own physics, between steps, so those
+-- hits are found the same way: a jump in velocity next to a body.
+-- Sounds come from where the puck was. Silent during goal replays.
 -- Settings: Config.Sound.Puck.
 
 local Players = game:GetService("Players")
@@ -150,7 +151,7 @@ local function pick(clips: { { number } }): { number }
 end
 
 -- ===== What the simulation reported since the last frame =====
-type Hit = { kind: "Stick" | "Boards" | "Ice" | "Post" | "Net", crossbar: boolean?, power: number, at: Vector3, mine: boolean, frame: number, rerun: boolean, guess: boolean? }
+type Hit = { kind: "Stick" | "Boards" | "Ice" | "Post" | "Net" | "Body", crossbar: boolean?, power: number, at: Vector3, mine: boolean, frame: number, rerun: boolean, guess: boolean? }
 local hits: { Hit } = {}
 local mySkater = "Skater_" .. localPlayer.Name
 local newest = 0 -- latest simulation frame reported
@@ -159,6 +160,23 @@ type Past = { frame: number, velocity: Vector3, at: Vector3 }
 local PAST = 64
 local past: { [number]: Past } = {}
 
+-- Whether a jump in the puck's velocity was a body stopping it: it was heading for one that's
+-- close enough, and got pushed away from it.
+local function bodyHit(at: Vector3, velocity: Vector3, jump: Vector3): boolean
+	for _, skater in workspace.Skaters:GetChildren() do
+		local root = skater:FindFirstChild("Root")
+		if root and root:IsA("BasePart") then
+			local away = (at - root.Position) * Vector3.new(1, 0, 1)
+			local reach = if skater:GetAttribute("Goalie") then C.Body.GoalieReach else C.Body.SkaterReach
+			local toward = (velocity - root.AssemblyLinearVelocity):Dot(away) < 0
+			if away.Magnitude < reach and toward and jump:Dot(away) > 0 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 Simulation.SetPuckHook(function(from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, goalPiece: string?, frame: number, rerun: boolean)
 	newest = math.max(newest, frame)
 	if #hits > 60 then
@@ -166,9 +184,12 @@ Simulation.SetPuckHook(function(from: Vector3, afterStick: Vector3, afterRink: V
 	end
 	local at = puck.Position
 	local before = past[(frame - 1) % PAST]
-	if rerun and before and before.frame == frame - 1 then
+	if before and before.frame == frame - 1 then
 		local jump = (from - before.velocity) * Vector3.new(1, 0, 1)
-		if jump.Magnitude >= C.JumpMin and (at - before.at).Magnitude < C.JumpReach * 2 then
+		local close = (at - before.at).Magnitude < C.JumpReach * 2
+		if close and jump.Magnitude >= C.Body.MinPower and bodyHit(at, before.velocity, jump) then
+			table.insert(hits, { kind = "Body", power = jump.Magnitude, at = at, mine = false, frame = frame, rerun = rerun })
+		elseif rerun and close and jump.Magnitude >= C.JumpMin then
 			table.insert(hits, { kind = "Stick", power = jump.Magnitude, at = before.at, mine = false, frame = frame, rerun = true, guess = true })
 		end
 	end
@@ -199,7 +220,7 @@ end)
 
 -- ===== Playing them =====
 type Heard = { frame: number, power: number }
-local played: { [string]: { Heard } } = { Stick = {}, Boards = {}, Ice = {}, Post = {}, Net = {} }
+local played: { [string]: { Heard } } = { Stick = {}, Boards = {}, Ice = {}, Post = {}, Net = {}, Body = {} }
 
 local function range(x: number, low: number, high: number): number
 	return math.clamp((x - low) / (high - low), 0, 1)
@@ -278,6 +299,11 @@ local function heard(h: Hit)
 		local size = if h.crossbar then P.CrossbarPitch else 1
 		play(posts, P.Part, h.at, P.RingVolume * loud, P.RingPitch * size, tone, P.PitchSpread)
 		play(posts, P.Part, h.at, P.TinkVolume * loud, P.TinkPitch * size, tone, P.PitchSpread)
+	elseif h.kind == "Body" then
+		local B = C.Body
+		local loud = B.Softest + (1 - B.Softest) * range(h.power, B.MinPower, B.FullPower)
+		play(lows, B.ThumpPart, h.at, B.ThumpVolume * loud, B.ThumpPitch, B.ThumpTone)
+		play(smacks, C.Stick.SmackPart, h.at, B.SlapVolume * loud, B.SlapPitch, B.SlapTone, nil, B.SlapDecay)
 	elseif h.kind == "Net" then
 		local N = C.Net
 		local t = range(h.power, N.MinPower, N.FullPower)

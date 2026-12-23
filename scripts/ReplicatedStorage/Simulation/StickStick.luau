@@ -262,7 +262,9 @@ end
 -- Separates one pair. Follows both sticks through the whole step (now -> planned end, with
 -- any pushes so far), so a fast or turning stick can't cross another between frames, even
 -- when the two were already pressed together.
-local function resolvePair(A: Stick, B: Stick)
+-- report (sounds): told who touched, where, and how fast the two spots were closing (studs/s).
+type Report = (a: Model, b: Model, at: Vector3, speed: number) -> ()
+local function resolvePair(A: Stick, B: Stick, report: Report?)
 	local d = A.center - B.center
 	local reach = A.reach + B.reach
 	if d:Dot(d) > reach * reach then
@@ -302,6 +304,11 @@ local function resolvePair(A: Stick, B: Stick)
 	if depth <= 1e-5 then
 		return
 	end
+	if report then
+		local moveA = pA - spotAt(A.start, A.finish, 0, i, u, ca)
+		local moveB = pB - spotAt(B.start, B.finish, 0, j, v, cb)
+		report(A.rec.model, B.rec.model, pA, (moveB - moveA):Dot(n) * 60)
+	end
 	-- Who gives way: half each sideways; from underneath the stick on top takes
 	-- LiftPushShare, blending in up to LiftUpAngle above flat. A goalie's stick takes
 	-- GoalieStickShare sideways, fading to nothing from above or underneath.
@@ -340,7 +347,7 @@ local function resolvePair(A: Stick, B: Stick)
 end
 
 -- recs: every skater in the fixed skater order, after StickSim.plan.
-function StickStick.resolve(recs: { any })
+function StickStick.resolve(recs: { any }, report: Report?)
 	if not S.StickContactEnabled then
 		return
 	end
@@ -372,7 +379,7 @@ function StickStick.resolve(recs: { any })
 			for b = a + 1, count do
 				local A, B = pool[a], pool[b]
 				if A.movable or B.movable then
-					resolvePair(A, B)
+					resolvePair(A, B, report)
 				end
 			end
 		end

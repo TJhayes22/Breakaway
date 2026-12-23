@@ -154,6 +154,13 @@ end
 local serverStepHook: ((puck: BasePart?, toucher: Model?) -> ())? = nil
 type PuckHook = (from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, goalPiece: string?, frame: number, rerun: boolean) -> ()
 local puckHook: PuckHook? = nil
+type StickHook = (a: Model, b: Model, at: Vector3, speed: number, frame: number, rerun: boolean) -> ()
+local stickHook: StickHook? = nil
+local function reportSticks(a: Model, b: Model, at: Vector3, speed: number)
+	if stickHook then
+		stickHook(a, b, at, speed, InputNet.frame(), RunService:IsResimulating())
+	end
+end
 
 -- A skater (player or test bot): read its inputs, skate, move its stick.
 local function stepSkater(rec: SkaterRecord, dt: number, frozen: boolean, practice: boolean)
@@ -234,7 +241,7 @@ local function step(dt: number)
 	end
 	-- Sticks against sticks, on every planned move at once (STICK_DESIGN.md §14.15), then each
 	-- stick finishes its step where it really ends up.
-	StickStick.resolve(order)
+	StickStick.resolve(order, if stickHook then reportSticks else nil)
 	for _, rec in order do
 		StickSim.finish(rec, dt)
 		-- A parked or knocked-down skater's stick can't touch the puck, nor one slipping out
@@ -291,6 +298,13 @@ end
 function Simulation.SetPuckHook(fn: PuckHook?)
 	assert(not isServer, "SetPuckHook is client only")
 	puckHook = fn
+end
+
+-- Client only, for sounds (HitSounds): called whenever two sticks touch in a step (possibly
+-- more than once), with how fast the touching spots were closing. The same rules apply.
+function Simulation.SetStickHook(fn: StickHook?)
+	assert(not isServer, "SetStickHook is client only")
+	stickHook = fn
 end
 
 -- Registration happens OUTSIDE the simulation (events + WaitForChild are not simulation-safe).

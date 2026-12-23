@@ -23,3 +23,9 @@ Ideas and small features agreed for later, not scheduled yet. Each one still nee
 - **First-person gloves** (added 2026-11-29). Your gloves on the stick in first person, maybe with lettering for style. For now first person shows only the stick (SKATER_LOOK_PLAN.md Q77).
 - **Arms on other players** (added 2026-11-29). For now bodies have no arms and sticks float in front of them.
 - Goalie mispredicts a little after bot test resets (2026-12-21): Goalie_Home's Root gets small corrections (up to 0.03 studs, 0.2 rad turn) 1–2 s after TestReset/TestPuck plus a fast stick move, with the stage 4 cover on or off. Probably the goalie reacting to a teleported puck; check with a real player before chasing it.
+
+## Customization
+- **Goal songs** (added 2026-12-22, user's idea). Each player picks a song that plays during the replay when they score; some earned, some for Robux. For now there's one default song for everyone (SOUND_PLAN.md).
+  - How: the choice saves in PlayerProfile like the jersey; the server checks ownership and publishes the scorer's song with the goal. Own goals use the default. Add a music on/off setting.
+  - Music rights: Roblox's terms bar charging users to listen to a specific track of Licensed Music, or building a music library in a game (seen in the Korean terms and quoted on the DevForum; check the current US terms first). So paid songs must be music we own or have the rights to sell.
+  - To decide: the scorer's song (recommended) or one per team. Custom goal horns could work the same way.
