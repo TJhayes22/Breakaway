@@ -290,10 +290,10 @@ RunService.RenderStepped:Connect(function()
 	teamText.Text = if team then "You: " .. string.upper(team) .. (if position then "  " .. position else "") else ""
 	teamText.TextColor3 = if team == "Away" then AWAY elseif team == "Home" then Color3.fromRGB(120, 170, 255) else Color3.new(1, 1, 1)
 
-	-- In the lobby only the score strip shows (docs/LOBBY_PLAN.md).
+	-- None of this shows in the lobby: the board over its window has the score (LobbyBoard).
 	local onIce = player:GetAttribute("OnIce") == true
 	local inMatch = state ~= "Waiting" and onIce
-	board.Visible = player:GetAttribute("OwnCamera") ~= true -- not over the Customize screen
+	board.Visible = onIce
 	setPlayerList(not inMatch)
 	statsButton.Visible = inMatch and UserInputService.TouchEnabled
 	if not inMatch then
@@ -379,7 +379,7 @@ RunService.RenderStepped:Connect(function()
 	replayTag.Text = if showBoard then "" else tag
 	replayTag.TextColor3 = color
 	replayAssists.Text = if showBoard then "" else tagAssists
-	soTally.Text = if inShootout and not showBoard then "HOME  " .. dots(soHome) .. "      " .. dots(soAway) .. "  AWAY" else ""
+	soTally.Text = if inShootout and onIce and not showBoard then "HOME  " .. dots(soHome) .. "      " .. dots(soAway) .. "  AWAY" else ""
 	soInfo.Text = if showBoard then "" else info
 	banner.TextColor3 = color
 	subBanner.Text = small

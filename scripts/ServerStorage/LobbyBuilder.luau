@@ -389,6 +389,9 @@ function LobbyBuilder.build(): string
 	rug(lobby, RUG_Z, 8)
 	arch(lobby)
 	hall(lobby)
+	-- The corners' sections. A fresh copy, so edits to the module always count.
+	local sections = (require :: any)(game.ServerStorage.LobbySections:Clone())
+	sections.build(lobby, { part = part, bar = bar, tube = tube, glow = glow, sheet = sheet, words = words })
 
 	-- Around the window, over the back of the arena's wall.
 	local z0, z1 = ROOM_Z0, ROOM_Z0 - 0.2

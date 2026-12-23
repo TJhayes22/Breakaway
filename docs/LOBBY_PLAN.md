@@ -116,13 +116,16 @@ References: `reference_images/lobby` (Ragdoll Soccer's lobby; not in git). Dark 
 - Brick's light mortar can't be colored, so a see-through dark skin covers the brick walls.
 - Checked in Studio: walking around, Customize, joining the ice, 60 fps in the lobby and on the ice.
 
-**Step 2, the sections (next):**
-| Where | Section | Does |
+**Step 2, the sections (layout agreed 2026-12-22, built one corner at a time in `LobbySections`):** left and right as seen from the start, facing the window. All open areas, no doorways.
+| Corner | Section | Does |
 |---|---|---|
-| Hall, left | Locker room (purple): stalls with jerseys and helmets | Pad opens Customize |
-| Window room, left | Sticks (white): our two sticks on stands | Pad opens Customize |
-| Hall, right | Practice (green): net, shooting tarp, pucks, cones | Display only, "Coming soon" until stage 4 |
-| Window room, right | Live game board (gold): score, clock, who's playing | Works right away |
-| Hall, back | Trophy case with Puddle Creek joke trophies | Decoration |
+| Front right | Locker room (purple): six stalls with made-up jerseys, helmets, a rack of plain wooden sticks. **Built** | Pad opens Customize |
+| Over the window | Small score board: score, clock, period (`LobbyBoard`); the HUD's score strip only shows on the ice. **Built** | Works right away |
+| Back left | Open; leaderboards once stats are saved | - |
+| Back right | Practice (green): the rink's goal with a shooting tarp, pucks, cones. **Built** | Pad says "Coming soon" until stage 4 |
+| Front left | Trophy case with Puddle Creek joke trophies; becomes the shop later | Decoration |
+
+- The stalls are only decoration. The pad does the same as the CUSTOMIZE button.
+- Pads are the parts in `Workspace.Lobby.Pads`. LobbyController opens the screen in a pad's `Opens` attribute, once per visit, so closing it while standing there doesn't reopen it.
 
 Left out until they exist: shop, packs, clubs, quests, stats, leaderboards. Later: seasonal decorations, and restyling the menu.
