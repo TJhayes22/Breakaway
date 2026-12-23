@@ -389,7 +389,7 @@ Order agreed: names and numbers, then crouch/jump, then goalies.
 **New:**
 - `ReplicatedStorage.JerseyGlyphs` (generated) and `ReplicatedStorage.JerseyRules`.
 - `ServerScriptService.PlayerProfile` (DataStore "PlayerProfiles", key `User_<UserId>`) and `ServerScriptService.JerseyService` (the `SetJersey` RemoteFunction).
-- `StarterPlayerScripts.JerseyLettering` and `StarterPlayerScripts.JerseyPanel` (J).
+- `StarterPlayerScripts.JerseyLettering` and `StarterPlayerScripts.JerseyPanel` (J). (Replaced by the Customize screen and `SaveLook` on 2026-12-22, see LOBBY_PLAN.md §12.)
 
 **Changed:**
 - `Config.Look` gets `Kits.*.Text` / `.Outline` and a `Jersey` section.

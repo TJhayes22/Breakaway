@@ -44,7 +44,11 @@ local function buildSkater(player: Player): Model
 	if root then
 		root:SetAttribute("OwnInput", Config.Input.OwnDelivery)
 	end
-	-- The stick skin is the factory default for now; later it comes from the saved loadout.
+	-- The stick look picked in Customize (JerseyService loads it; nil = the factory default).
+	local stick = player:GetAttribute("StickSkin")
+	if stick then
+		model:SetAttribute("StickSkin", stick)
+	end
 	return model
 end
 

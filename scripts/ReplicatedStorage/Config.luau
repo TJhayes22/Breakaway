@@ -572,6 +572,20 @@ Config.Look = {
 			PadBase = Color3.fromRGB(245, 245, 245),
 			PadTrim = Color3.fromRGB(200, 16, 46),
 		},
+		Plain = { -- the practice grey shown in Customize (no team)
+			Jersey = Color3.fromRGB(150, 155, 163),
+			Pants = Color3.fromRGB(62, 66, 74),
+			Hem = Color3.fromRGB(62, 66, 74),
+			Wide = Color3.fromRGB(222, 225, 230),
+			Thin = Color3.fromRGB(62, 66, 74),
+			Collar = Color3.fromRGB(62, 66, 74),
+			Shell = Color3.fromRGB(62, 66, 74),
+			Trim = Color3.fromRGB(222, 225, 230),
+			Text = Color3.fromRGB(250, 250, 250),
+			Outline = Color3.fromRGB(40, 43, 50) :: Color3?,
+			PadBase = Color3.fromRGB(222, 225, 230),
+			PadTrim = Color3.fromRGB(62, 66, 74),
+		},
 	},
 	-- Name and numbers on the jersey (§18; JerseyLettering). Heights are above the ice; sizes
 	-- are the letters' cap height. Long names get narrower letters down to NameSqueezeMin of

@@ -212,6 +212,10 @@ local function track(skater: Instance)
 	end)
 end
 
+-- The Customize screen's display-only skater is drawn the same way (CustomizeScreen).
+task.spawn(function()
+	workspace:WaitForChild("PreviewSkaters", math.huge).ChildAdded:Connect(track)
+end)
 skaterFolder.ChildAdded:Connect(track)
 for _, child in skaterFolder:GetChildren() do
 	task.spawn(track, child)

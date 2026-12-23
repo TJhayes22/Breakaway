@@ -1,5 +1,5 @@
 --!strict
--- SpotPicker (client only): the screen where you pick a team and a position before going on the
+-- SpotPicker (client only; the screen named "Spots" in Screens): the screen where you pick a team and a position before going on the
 -- ice (docs/LOBBY_PLAN.md). A small rink seen from above, with a button on each of the six spots
 -- where they line up for a faceoff. Used by LobbyController.
 -- The rules live in TeamSlots; the server checks the pick again (ReplicatedStorage.JoinIce).
@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
 local TeamSlots = require(ReplicatedStorage.TeamSlots)
+local Screens = require(script.Parent:WaitForChild("Screens"))
 
 local SpotPicker = {}
 
@@ -27,8 +28,6 @@ local ABOUT = { C = "Center: you take the faceoffs", LD = "Left defense", RD = "
 
 local player = Players.LocalPlayer
 local joinIce = ReplicatedStorage:WaitForChild("JoinIce") :: RemoteFunction
-local changed = Instance.new("BindableEvent")
-SpotPicker.Changed = changed.Event -- opened or closed
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "SpotPicker"
@@ -210,32 +209,17 @@ go.Activated:Connect(function()
 	end)
 	busy = false
 	if ok and typeof(result) == "table" and result.ok then
-		SpotPicker.close()
+		Screens.close("Spots")
 	else
 		message = if ok and typeof(result) == "table" then tostring(result.message or "") else "That didn't work. Try again."
 		refresh()
 	end
 end)
 
-function SpotPicker.isOpen(): boolean
-	return gui.Enabled
-end
-
-function SpotPicker.close()
-	if gui.Enabled then
-		gui.Enabled = false
-		changed:Fire()
-	end
-end
-
-function SpotPicker.open()
-	if gui.Enabled then
-		return
-	end
+local function show()
 	message = ""
 	refresh()
 	gui.Enabled = true
-	changed:Fire()
 	task.spawn(function()
 		while gui.Enabled do
 			local view = gui.AbsoluteSize
@@ -246,6 +230,11 @@ function SpotPicker.open()
 	end)
 end
 
-close.Activated:Connect(SpotPicker.close)
+Screens.register("Spots", show, function()
+	gui.Enabled = false
+end)
+close.Activated:Connect(function()
+	Screens.close("Spots")
+end)
 
 return SpotPicker

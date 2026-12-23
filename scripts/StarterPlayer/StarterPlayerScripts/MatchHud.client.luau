@@ -293,6 +293,7 @@ RunService.RenderStepped:Connect(function()
 	-- In the lobby only the score strip shows (docs/LOBBY_PLAN.md).
 	local onIce = player:GetAttribute("OnIce") == true
 	local inMatch = state ~= "Waiting" and onIce
+	board.Visible = player:GetAttribute("OwnCamera") ~= true -- not over the Customize screen
 	setPlayerList(not inMatch)
 	statsButton.Visible = inMatch and UserInputService.TouchEnabled
 	if not inMatch then

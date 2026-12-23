@@ -1,12 +1,13 @@
 --!strict
 -- LobbyController (client only): moving between the lobby and the ice (docs/LOBBY_PLAN.md).
---   * In the lobby: the JUMP IN button and how many are on the ice. The button, or stepping on
---     the glowing floor spot, opens the team and position picker (SpotPicker). Once a spot is
---     picked, the big number counts down and the button cancels.
---   * On the ice: a small reminder that L goes back (a button on touch screens).
+--   * In the lobby: the buttons along the bottom, each opening a screen (Screens): PLAY
+--     (PlayScreen), CUSTOMIZE (CustomizeScreen) and CONTROLS (ControlsScreen). Stepping on the
+--     glowing floor spot goes straight to the team and position picker (SpotPicker). Once a spot
+--     is picked, the big number counts down and PLAY becomes CANCEL.
+--   * On the ice: a small reminder of the H and L keys (a button on touch screens).
 --   * The screen dips to black while the lobby character and the skater swap.
 -- The server decides (PlayerSetup): this asks with JoinIce and LeaveIce, and follows the player's OnIce
--- attribute. It also turns the skating controls off in the lobby. The PLAY menu is stage 2.
+-- attribute. It also turns the skating controls off in the lobby.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -15,7 +16,12 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Config)
-local SpotPicker = require(script.Parent:WaitForChild("SpotPicker"))
+local Screens = require(script.Parent:WaitForChild("Screens"))
+for _, name in { "PlayScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen" } do
+	task.spawn(function()
+		(require :: any)(script.Parent:WaitForChild(name))
+	end)
+end
 
 local LEAVE_KEY = Enum.KeyCode.L
 local FADE_OUT, FADE_IN = 0.18, 0.35
@@ -51,8 +57,17 @@ local function button(name: string, text: string, color: Color3, size: UDim2, te
 end
 
 local JOIN_COLOR, CANCEL_COLOR = Color3.fromRGB(38, 120, 235), Color3.fromRGB(70, 78, 92)
-local join = button("JumpIn", "JUMP IN", JOIN_COLOR, UDim2.fromOffset(240, 64), 28)
+local join = button("JumpIn", "PLAY", JOIN_COLOR, UDim2.fromOffset(240, 64), 28)
 join.Position = UDim2.new(0.5, 0, 1, -58)
+local side: { TextButton } = {}
+for i, spec in { { "Customize", "CUSTOMIZE" }, { "Controls", "CONTROLS" } } do
+	local b = button(spec[1], spec[2], CANCEL_COLOR, UDim2.fromOffset(150, 48), 17)
+	b.Position = UDim2.new(0.5, if i == 1 then -209 else 209, 1, -66)
+	b.Activated:Connect(function()
+		Screens.open(spec[1])
+	end)
+	table.insert(side, b)
+end
 
 local function label(name: string, y: number): TextLabel
 	local l = Instance.new("TextLabel")
@@ -70,7 +85,7 @@ local function label(name: string, y: number): TextLabel
 end
 local count = label("Count", -30)
 local hint = label("LeaveHint", -10)
-hint.Text = "L  back to the lobby"
+hint.Text = "H  controls      L  back to the lobby"
 hint.TextTransparency = 0.35
 local number = label("Countdown", 0)
 number.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -117,8 +132,11 @@ local function refresh()
 	local onIce = isOnIce()
 	local menu = player:GetAttribute("MenuOpen") == true
 	controls.Enabled = onIce and not menu
-	join.Visible = not onIce and not menu and not SpotPicker.isOpen()
+	join.Visible = not onIce and Screens.current() == ""
 	count.Visible = join.Visible
+	for _, b in side do
+		b.Visible = join.Visible and not player:GetAttribute("JoinAt")
+	end
 	hint.Visible = onIce and not UserInputService.TouchEnabled
 	leave.Visible = onIce and UserInputService.TouchEnabled
 end
@@ -162,7 +180,7 @@ local function goBack()
 	covered = false
 end
 
--- JUMP IN opens the picker; during the countdown it's CANCEL.
+-- PLAY opens its screen; during the countdown it's CANCEL.
 join.Activated:Connect(function()
 	if isOnIce() or covered then
 		return
@@ -170,17 +188,18 @@ join.Activated:Connect(function()
 	if player:GetAttribute("JoinAt") then
 		leaveIce:FireServer()
 	else
-		SpotPicker.open()
+		Screens.open("Play")
 	end
 end)
-SpotPicker.Changed:Connect(refresh)
+Screens.Changed:Connect(refresh)
+player:GetAttributeChangedSignal("JoinAt"):Connect(refresh)
 
 RunService.RenderStepped:Connect(function()
 	local joinAt = player:GetAttribute("JoinAt")
 	if typeof(joinAt) ~= "number" or isOnIce() then
 		if number.Text ~= "" then
 			number.Text = ""
-			join.Text = "JUMP IN"
+			join.Text = "PLAY"
 			join.BackgroundColor3 = JOIN_COLOR
 		end
 		return
@@ -202,7 +221,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 player:GetAttributeChangedSignal("OnIce"):Connect(function()
-	SpotPicker.close()
+	Screens.close()
 	refresh()
 	if not covered then
 		cover(isOnIce())
@@ -211,12 +230,7 @@ player:GetAttributeChangedSignal("OnIce"):Connect(function()
 		covered = false
 	end
 end)
-player:GetAttributeChangedSignal("MenuOpen"):Connect(function()
-	if player:GetAttribute("MenuOpen") == true then
-		SpotPicker.close()
-	end
-	refresh()
-end)
+player:GetAttributeChangedSignal("MenuOpen"):Connect(refresh)
 
 -- The spot on the floor pulses, and lights up while you're counting down. Stepping in opens the
 -- picker and stepping out closes it. Closed by hand, it stays closed until you step in again.
@@ -233,10 +247,11 @@ task.spawn(function()
 			local isIn = off ~= nil and Vector2.new(off.X, off.Z).Magnitude <= zone.Size.X / 2 and math.abs(off.Y) < 15
 			if isIn ~= wasIn then
 				wasIn = isIn
+				local screen = Screens.current()
 				if not isIn then
-					SpotPicker.close()
-				elseif not player:GetAttribute("JoinAt") and player:GetAttribute("MenuOpen") ~= true then
-					SpotPicker.open()
+					Screens.close("Spots")
+				elseif not player:GetAttribute("JoinAt") and (screen == "" or screen == "Play") then
+					Screens.open("Spots")
 				end
 			end
 		end

@@ -74,7 +74,7 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 	wasOnIce = true
-	-- A menu is open (the Jersey panel sets MenuOpen): free mouse, the stick stays put.
+	-- A menu is open (ControlsScreen sets MenuOpen): free mouse, the stick stays put.
 	if player:GetAttribute("MenuOpen") == true then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		UserInputService.MouseIconEnabled = true

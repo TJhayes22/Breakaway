@@ -3,10 +3,12 @@
 --
 -- The server decides what's on every jersey and puts it on the skater model as the
 -- JerseyName and JerseyNumber attributes; SkaterLooks draws them on every screen. The Player has
--- the same two, for the Jersey panel in the lobby.
+-- the same two, for the Customize screen in the lobby.
 --   * Players start with their username (in capitals) and a number from their user id, or
 --     what they saved (PlayerProfile). A saved name is filtered again on every join.
---   * ReplicatedStorage.SetJersey(name, number) changes it: checked against JerseyRules,
+--   * ReplicatedStorage.SaveLook(name, number, stick), from the Customize screen, changes it. The
+--     stick is a StickCosmetics id, kept as the player attribute StickSkin (PlayerSetup puts it
+--     on the skater). Names are checked against JerseyRules,
 --     one name change per JerseyRules.ChangeCooldown seconds, filtered with TextService
 --     (FilterStringAsync -> GetNonChatStringForBroadcastAsync). If filtering fails, the
 --     change is refused (a saved name that fails to filter on join shows blank).
@@ -20,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 
 local JerseyRules = require(ReplicatedStorage.JerseyRules)
+local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
 local PlayerProfile = require(script.Parent.PlayerProfile)
 
 local skaterFolder = workspace:WaitForChild("Skaters")
@@ -137,6 +140,7 @@ local function onPlayer(player: Player)
 	if saved and JerseyRules.checkName(saved) then
 		name = filter(saved, player) or "" -- saved text is refiltered on every join
 	end
+	player:SetAttribute("StickSkin", StickCosmetics.get(profile.stick).id)
 	jerseys[player] = { name = name, number = number }
 	apply(player, jerseys[player])
 	local model = skaterOf(player)
@@ -145,13 +149,13 @@ local function onPlayer(player: Player)
 	end
 end
 
--- Returns { ok, message, name?, number?, wait? } for the Jersey panel.
-local function setJersey(player: Player, rawName: any, rawNumber: any): { [string]: any }
+-- Returns { ok, message, name?, number?, wait? } for the Customize screen.
+local function saveLook(player: Player, rawName: any, rawNumber: any, rawStick: any): { [string]: any }
 	local jersey = jerseys[player]
 	if not jersey then
 		return { ok = false, message = "Still loading, try again in a moment." }
 	end
-	if typeof(rawName) ~= "string" or typeof(rawNumber) ~= "string" or #rawName > 64 or #rawNumber > 8 then
+	if typeof(rawName) ~= "string" or typeof(rawNumber) ~= "string" or #rawName > 64 or #rawNumber > 8 or typeof(rawStick) ~= "string" or StickCosmetics.get(rawStick).id ~= rawStick then
 		return { ok = false, message = "That didn't work." }
 	end
 	local name = JerseyRules.normalizeName(rawName)
@@ -185,7 +189,9 @@ local function setJersey(player: Player, rawName: any, rawNumber: any): { [strin
 	end
 	if profile then
 		profile.jersey.number = number
+		profile.stick = rawStick
 	end
+	player:SetAttribute("StickSkin", rawStick)
 
 	jersey.name, jersey.number = shown, number
 	apply(player, jersey)
@@ -203,8 +209,8 @@ local function setJersey(player: Player, rawName: any, rawNumber: any): { [strin
 end
 
 local remote = Instance.new("RemoteFunction")
-remote.Name = "SetJersey"
-remote.OnServerInvoke = setJersey
+remote.Name = "SaveLook"
+remote.OnServerInvoke = saveLook
 remote.Parent = ReplicatedStorage
 
 skaterFolder.ChildAdded:Connect(function(child)

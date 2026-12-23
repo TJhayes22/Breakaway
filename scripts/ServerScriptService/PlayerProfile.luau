@@ -6,7 +6,7 @@
 -- is added in Creator Hub > Data Stores Manager > RTBF Deletion). Every write passes the
 -- UserId along for the same reason.
 --
--- For now it holds only the jersey; cosmetics, XP and coins extend it later. The copy in
+-- For now it holds the jersey and the stick's look (a StickCosmetics id); cosmetics, XP and coins extend it later. The copy in
 -- memory is what the game uses during a session; save() writes it whole. If loading failed
 -- (data stores down, or no API access in Studio), the profile stays unsaved for the session
 -- so a later save can't wipe the real data.
@@ -19,6 +19,7 @@ local PlayerProfile = {}
 export type Profile = {
 	version: number,
 	jersey: { name: string?, number: string? },
+	stick: string?,
 }
 
 type Entry = { data: Profile, loaded: boolean }
@@ -59,6 +60,9 @@ local function clean(raw: any): Profile
 			if typeof(raw.jersey.number) == "string" then
 				p.jersey.number = raw.jersey.number
 			end
+		end
+		if typeof(raw.stick) == "string" then
+			p.stick = raw.stick
 		end
 	end
 	return p

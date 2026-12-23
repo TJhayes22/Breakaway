@@ -211,7 +211,7 @@ local function build(skater: Model, root: BasePart): Look
 	shadow.Parent = model
 
 	-- Name tag over other skaters (never your own, never a goalie).
-	if not mine and not goalie and head then
+	if not mine and not goalie and head and not skater:GetAttribute("Preview") then
 		local tag = Instance.new("BillboardGui")
 		tag.Name = "NameTag"
 		tag.Size = UDim2.fromOffset(160, 24)
@@ -321,6 +321,10 @@ local function track(skater: Instance)
 	end)
 end
 
+-- The Customize screen's display-only skater is drawn the same way (CustomizeScreen).
+task.spawn(function()
+	workspace:WaitForChild("PreviewSkaters", math.huge).ChildAdded:Connect(track)
+end)
 skaterFolder.ChildAdded:Connect(track)
 for _, child in skaterFolder:GetChildren() do
 	task.spawn(track, child)

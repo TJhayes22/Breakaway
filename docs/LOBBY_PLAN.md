@@ -96,3 +96,12 @@ Later, each with its own plan: XP and currency, shop and cosmetics, ranked, club
 - **Puck drop:** replaces the 3-2-1 countdown (Q38). Everyone lines up frozen with sticks free, the puck hangs 3.5 studs over the dot for a random 1.2-2.2 s (1.5 s longer at the start of a match), then falls in 0.45 s. Play and the clock start when it lands. It runs in the simulation, so everyone sees it land on the same step. Settings: `Config.Match`.
 - Shootout attempts keep their countdown.
 - Tested with bots: taken spots, uneven teams, bad requests, cancel, faceoffs with and without a center, faceoff after a goal. Not tested: two real players in a faceoff, or with lag.
+
+## 12. Stage 2 as built (2026-12-22)
+- Lobby buttons: PLAY in the middle, CUSTOMIZE and CONTROLS beside it. `Screens` keeps one screen open at a time; `Ui` holds the shared building blocks.
+- **PLAY** (`PlayScreen`): "Jump in now" opens the spot picker. Switch server and Practice are listed as coming soon (stage 4). The right side shows the score, both teams by position, and who's in the lobby. The floor spot still goes straight to the picker.
+- **CUSTOMIZE** (`CustomizeScreen`): your hockey player in the `Plain` grey kit, with name, number and a choice of the two sticks we have. Drag to turn. It's a display-only skater in `workspace.PreviewSkaters`, on your screen only, drawn by the same code as on the ice.
+- The stick choice is new: `PlayerProfile` saves it as `stick`, and `SaveLook(name, number, stick)` replaces `SetJersey`. The J panel (`JerseyPanel`) is gone, so looks are changed in the lobby only.
+- **CONTROLS** (`ControlsScreen`): every key. H opens it anywhere; on the ice it frees the mouse and stops your skating input.
+- Tested in Studio: every button, typing and saving, the look carrying onto the ice, bad requests refused, the lobby camera coming back, the floor spot over an open PLAY screen, H on the ice.
+- Not tested: saving to the real data store (Studio has no access), touch screens, gamepad, small windows, two real players.
