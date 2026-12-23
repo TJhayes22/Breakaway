@@ -673,3 +673,32 @@ The goalie only slides, so the pose stays the ready crouch, plus a slight lean i
   - A match goal replay copies both goalie looks and hides the real ones.
   - Console: only the expected DataStore warnings.
 - **Fix (your report): names and numbers floating in replays.** During a replay the real bodies are hidden through their parts' transparency, but that doesn't hide their GUIs. The jersey plates and the name tag over other skaters kept showing where the real goalie and opponent stood, away from the replayed bodies (this was already true for skaters before the goalie work). `ReplayController` now also switches off every GUI under the real looks during playback and restores it after. Checked: during a replay 17/17 real GUIs were off and the replay copies showed their own lettering; afterwards the same 13 were back on (your own 4 stay off as before).
+
+## 22. Body v3: loose jersey and two legs (2026-12-23)
+You brought `reference_images/BreakawaySkater.glb` as a base: keep our smooth style, head and helmet, take its loose jersey and legs.
+
+**Your choices:** straight hem (not flared, not tucked), no helmet stripe, the head floating with the smallest gap (lifted 0.10, about 0.04 of clear space).
+
+**Skater, in the game:**
+- **Scripts:** `tools/blender/preview_loose.py` (shape and renders, `assets/character/loose/`) and `export_loose.py` (`assets/export/SkaterBodyV3.glb`). 16 pieces, 16,208 tris.
+- **Upload:** model **104421956418212** "Breakaway Skater Body v3" (approved).
+- **Template:** `ReplicatedStorage.SkaterParts.Skater` rebuilt from it (position error under 0.0001). v2 is kept as `ServerStorage.SkaterLookBackups.Skater_BlenderV2`.
+- **Legs** are separate pieces (LegL, LegR, CuffL, CuffR) so they can move on their own later. Cuffs use the kit's `Wide` color.
+- **Config.Look:** new lettering spots in `Jersey` with `ShoulderTilt`; `GoalieJersey` has the goalie's own.
+- **Code:** `SkaterLooks` tilts the shoulder numbers with the sleeves; `SkaterPose` knows the new leg pieces.
+- **Checked in a playtest** with display-only skaters: both kits, short and long names, shoulder numbers, crouch, sprint lean, jump tuck.
+- The sleeves reach 1.32 to each side (v2: 1.21; the hit box is 1.10). The hit box did not change.
+
+**Goalie, in the game:**
+- **Shape:** the same jersey, a little narrower (0.92), sleeves at 18 degrees, short legs that stop above the pads so the five-hole stays open. Pads, mask and crouch unchanged. The hit boxes did not change; half widths are body 0.75 and sleeves 1.20, against boxes of 0.75 and 1.21.
+- **Scripts:** `tools/blender/preview_goalie_loose.py` (`assets/goalie/loose/`), then `export_goalie.py` on `goalie_loose.blend` (`assets/export/GoalieBodyV2.glb`). 15 pieces, 22,596 tris.
+- **Upload:** model **88844959479140** "Breakaway Goalie Body v2" (approved).
+- **Template:** `ReplicatedStorage.SkaterParts.Goalie` rebuilt (position error under 0.0001). v1 is kept as `ServerStorage.SkaterLookBackups.Goalie_BlenderV1`.
+
+**Lobby:** rebuilt with `LobbyBuilder`, so the locker room shows the new jerseys (1,243 instances before and after). The shelf helmets are taken from 0.10 higher (`LobbySections`), since the head moved up.
+
+**Checked in a playtest** (match with two bots): both goalies with names and numbers, a knockdown, a goal replay with every piece of all five bodies, the locker room, no new console errors.
+
+**Not checked:** a second real player, the frame rate with six skaters, the save percentage (the hit boxes are the same).
+
+**Next:** head turning with free look (about 80 degrees each side); new sprint and carve motion (plan first).

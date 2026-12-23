@@ -591,18 +591,19 @@ Config.Look = {
 	-- are the letters' cap height. Long names get narrower letters down to NameSqueezeMin of
 	-- their width, then shrink (§16).
 	Jersey = {
-		NameY = 4.02,
+		NameY = 3.86,
 		NameHeight = 0.165,
 		NameMaxWidth = 1.30,
 		NameSqueezeMin = 0.65,
-		NumberY = 3.42,
+		NumberY = 3.30,
 		NumberHeight = 0.60,
 		NumberMaxWidth = 1.20,
-		ShoulderY = 3.95,
+		ShoulderY = 3.933,
 		ShoulderHeight = 0.225,
 		ShoulderMaxWidth = 0.80,
-		BackZ = 0.48, -- the jersey's back surface (behind the body's center); v2 body is 0.96 deep
-		ShoulderX = 1.21, -- the sleeves' outer faces
+		BackZ = 0.49, -- the jersey's back surface (behind the body's center), flat behind the text
+		ShoulderX = 1.035, -- the sleeves' outer faces, at ShoulderY
+		ShoulderTilt = 29, -- the sleeves angle out from the body, so their numbers lean back (degrees)
 		PixelsPerStud = 320,
 	},
 	-- Body motion (CHARACTER_PLAN.md §20; SkaterPose): look only, from the Root's Carving,
@@ -629,6 +630,8 @@ Config.Look = {
 	-- the whole body sits Drop lower and the upper body leans Lean degrees forward around
 	-- Pose.HipY (dropped too). Here it places the jersey lettering on that leaned back.
 	GoalieCrouch = { Drop = 0.60, Lean = 15 },
+	-- Where the goalie's lettering differs from Jersey above (heights before the crouch).
+	GoalieJersey = { NameY = 3.86, NumberY = 3.30, ShoulderY = 3.90, BackZ = 0.49, ShoulderX = 0.96, ShoulderTilt = 23 },
 	DefaultKit = "Home", -- a skater with no team yet
 	Dark = Color3.fromRGB(24, 24, 28), -- helmet vents
 	Metal = Color3.fromRGB(190, 195, 205), -- helmet rivets

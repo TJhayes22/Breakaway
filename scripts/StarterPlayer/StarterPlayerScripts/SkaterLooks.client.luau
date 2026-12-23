@@ -178,15 +178,21 @@ local function build(skater: Model, root: BasePart): Look
 		local hip = L.Pose.HipY - L.GoalieCrouch.Drop - rootY
 		crouch = CFrame.new(0, hip, 0) * CFrame.Angles(-math.rad(L.GoalieCrouch.Lean), 0, 0) * CFrame.new(0, -hip - L.GoalieCrouch.Drop, 0)
 	end
-	local back = J.BackZ -- a 0.02-thick plate centered on the surface: its Back face (+Z) is 0.01 out
+	local at = if goalie then L.GoalieJersey else J -- where the text sits on this body
+	local back = at.BackZ -- a 0.02-thick plate centered on the surface: its Back face (+Z) is 0.01 out
 	local specs = {
-		{ "NamePlate", Vector3.new(0, J.NameY, back), Vector2.new(J.NameMaxWidth + 0.1, J.NameHeight * 2), Enum.NormalId.Back, "Name", J.NameHeight, J.NameMaxWidth },
-		{ "NumberPlate", Vector3.new(0, J.NumberY, back), Vector2.new(J.NumberMaxWidth + 0.1, J.NumberHeight * 1.5), Enum.NormalId.Back, "Number", J.NumberHeight, J.NumberMaxWidth },
-		{ "ShoulderRight", Vector3.new(J.ShoulderX, J.ShoulderY, 0), Vector2.new(J.ShoulderMaxWidth + 0.1, J.ShoulderHeight * 1.6), Enum.NormalId.Right, "Number", J.ShoulderHeight, J.ShoulderMaxWidth },
-		{ "ShoulderLeft", Vector3.new(-J.ShoulderX, J.ShoulderY, 0), Vector2.new(J.ShoulderMaxWidth + 0.1, J.ShoulderHeight * 1.6), Enum.NormalId.Left, "Number", J.ShoulderHeight, J.ShoulderMaxWidth },
+		{ "NamePlate", Vector3.new(0, at.NameY, back), Vector2.new(J.NameMaxWidth + 0.1, J.NameHeight * 2), Enum.NormalId.Back, "Name", J.NameHeight, J.NameMaxWidth },
+		{ "NumberPlate", Vector3.new(0, at.NumberY, back), Vector2.new(J.NumberMaxWidth + 0.1, J.NumberHeight * 1.5), Enum.NormalId.Back, "Number", J.NumberHeight, J.NumberMaxWidth },
+		{ "ShoulderRight", Vector3.new(at.ShoulderX, at.ShoulderY, 0), Vector2.new(J.ShoulderMaxWidth + 0.1, J.ShoulderHeight * 1.6), Enum.NormalId.Right, "Number", J.ShoulderHeight, J.ShoulderMaxWidth },
+		{ "ShoulderLeft", Vector3.new(-at.ShoulderX, at.ShoulderY, 0), Vector2.new(J.ShoulderMaxWidth + 0.1, J.ShoulderHeight * 1.6), Enum.NormalId.Left, "Number", J.ShoulderHeight, J.ShoulderMaxWidth },
 	}
 	for _, spec in specs do
 		local part, offset, gui = makePlate(spec[1], spec[2], spec[3], spec[4], rootY, mine)
+		if spec[4] ~= Enum.NormalId.Back then
+			-- The sleeves angle out: lean the shoulder numbers back with them.
+			local side = if spec[4] == Enum.NormalId.Right then 1 else -1
+			offset *= CFrame.Angles(0, 0, side * math.rad(at.ShoulderTilt))
+		end
 		part.Parent = model
 		table.insert(pieces, { part = part, offset = crouch * offset, group = "Torso" })
 		table.insert(plates, {

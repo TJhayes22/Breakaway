@@ -2,7 +2,7 @@
 -- SkaterPose: how a skater's drawn body moves (docs/CHARACTER_PLAN.md §20). Client only, look
 -- only: it never touches the Root, the stick or anything the simulation reads.
 --
--- The body is three rigid groups (groupOf): the legs (pants), the torso (jersey, stripes,
+-- The body is three rigid groups (groupOf): the legs (and their cuffs), the torso (jersey, stripes,
 -- collar, the text plates) and the head (head, face, helmet, visor). Each frame step() reads
 -- the Root's attributes, which the simulation sets every step:
 --   * Carving (Ctrl): crouch. The upper body sinks and leans forward around the hips.
@@ -37,11 +37,12 @@ export type State = {
 	neck: Vector3,
 }
 
+local LEG_PIECES = { Pants = true, LegL = true, LegR = true, CuffL = true, CuffR = true }
 local HEAD_PIECES = { Head = true, Face = true, Shell = true, Trim = true, Vents = true, Rivets = true, Visor = true }
 
 -- Which group a body piece (by its template name) moves with.
 function SkaterPose.groupOf(name: string): Group
-	if name == "Pants" then
+	if LEG_PIECES[name] then
 		return "Legs"
 	elseif HEAD_PIECES[name] then
 		return "Head"

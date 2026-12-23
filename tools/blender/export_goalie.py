@@ -5,6 +5,9 @@
 #
 #   "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b assets/goalie/goalie.blend -P tools/blender/export_goalie.py
 #
+# Given assets/goalie/loose/goalie_loose.blend instead (preview_goalie_loose.py, section 22), it
+# exports the loose-jersey body, with separate legs, as GoalieBodyV2.glb / _pieces.json.
+#
 # Same rules as export_character.py: one mesh per paint slot, white materials except the face,
 # studs, heights above the ice, centered on x = z = 0, facing -Z in Roblox. The goalie crouch
 # is baked into the pieces. The JSON lists each slot's bounding box in Roblox axes.
@@ -15,7 +18,9 @@ import os
 import bpy
 from mathutils import Matrix, Vector
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(bpy.data.filepath), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+LOOSE = os.path.basename(bpy.data.filepath) == "goalie_loose.blend"
+NAME = "GoalieBodyV2" if LOOSE else "GoalieBody"
 OUT_DIR = os.path.join(ROOT, "assets", "export")
 SOURCE = "Goalie_Red"
 SOURCE_X = 2.4  # where that goalie stands in the build
@@ -37,6 +42,15 @@ SLOTS = {
     "PadTrim": ["PadRoll", "PadKnee", "PadStripe"],
     "PadBoot": ["PadBoot"],
 }
+if LOOSE:
+    del SLOTS["Pants"]
+    SLOTS.update({
+        "Jersey": ["Jersey", "SleeveL", "SleeveR"],
+        "LegL": ["LegL"],
+        "LegR": ["LegR"],
+        "Wide": ["WideBand", "SleeveWideL", "SleeveWideR"],
+        "Thin": ["ThinBand", "SleeveThinL", "SleeveThinR"],
+    })
 
 
 def base(name):
@@ -96,10 +110,10 @@ for slot, names in SLOTS.items():
 bpy.ops.object.select_all(action="DESELECT")
 for o in out_coll.objects:
     o.select_set(True)
-path = os.path.join(OUT_DIR, "GoalieBody.glb")
+path = os.path.join(OUT_DIR, NAME + ".glb")
 bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
                           export_apply=True, export_materials="EXPORT", export_cameras=False, export_lights=False)
-with open(os.path.join(OUT_DIR, "GoalieBody_pieces.json"), "w") as f:
+with open(os.path.join(OUT_DIR, NAME + "_pieces.json"), "w") as f:
     json.dump(info, f, indent=1)
 print("EXPORT_DONE", path, os.path.getsize(path), "bytes;", sum(v["tris"] for v in info.values()), "tris")
 for k, v in info.items():

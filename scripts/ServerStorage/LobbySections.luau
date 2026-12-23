@@ -188,7 +188,7 @@ local function lockerRoom(parent: Instance)
 		H.tube("Hanger", parent, Vector3.new(at.X, 15.45, z + 2), Vector3.new(at.X, 15.45, z - 2), 0.12, METAL, Enum.Material.Metal)
 		H.tube("Hook", parent, Vector3.new(at.X, 15.45, z), Vector3.new(at.X, 15, z), 0.1, METAL, Enum.Material.Metal)
 		jersey(parent, CFrame.new(at) * outward, 1.25, kits[spec[1]], spec[2], spec[3])
-		gear(parent, "Helmet", 4.74, CFrame.new(-WALL_X + 1.7, 17.02, z) * CFrame.Angles(0, -math.pi / 2, 0), 1.25, kits[spec[1]])
+		gear(parent, "Helmet", 4.84, CFrame.new(-WALL_X + 1.7, 17.02, z) * CFrame.Angles(0, -math.pi / 2, 0), 1.25, kits[spec[1]])
 		if i % 2 == 0 then
 			-- A gear bag on the seat.
 			local bag = H.tube("Bag", parent, Vector3.new(-WALL_X + 2.4, 11.6, z + 1.3), Vector3.new(-WALL_X + 2.4, 11.6, z - 1.3), 1.05, DARK, Enum.Material.Fabric)
