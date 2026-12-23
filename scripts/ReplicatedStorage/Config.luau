@@ -733,12 +733,50 @@ Config.Sound = {
 			TailLevel = -14, -- dB; lower = drier
 			Gap = 0.12,
 		},
+		-- The net: a swish, slowed down so it's cord and not a whip, with a soft thump under it.
+		Net = {
+			Swish = "rbxassetid://106456870308007", -- "Air Swish 1"
+			SwishPart = { 0, 0.27 }, -- s
+			Thump = "rbxassetid://9113535217", -- "Body Slam Low End Thump 2 (SFX)"
+			ThumpPart = { 0.025, 0.2 },
+			MinPower = 6,
+			FullPower = 70,
+			SwishVolume = 1.6, -- at FullPower
+			SoftPitch = 0.8, -- soft hits are a light rustle ...
+			HardPitch = 0.6, -- ... and hard ones deeper and longer
+			ThumpVolume = 0.5,
+			ThumpPitch = 1.2,
+			ThumpTone = 500, -- Hz; only the lows
+			Softest = 0.25, -- share of the volume at MinPower
+			Gap = 0.3, -- s; the puck keeps touching the net as it drops
+		},
 		SoftTone = 2500, -- Hz; weak hits are duller ...
 		HardTone = 14000, -- ... and strong ones crisp
 		PitchSpread = 0.07, -- each sound is up to this much higher or lower
 		FadeOut = 0.05, -- s at the end of a clip
 		NearDistance = 14, -- studs; full volume within this
 		FarDistance = 160, -- and silent past this
+	},
+	-- The match (StarterPlayerScripts.MatchSounds): the same for everyone, wherever they are.
+	Match = {
+		Horn = {
+			Asset = "rbxassetid://134429090011410", -- "Goal horn"
+			Start = 0, -- s
+			Volume = 0.35,
+			Pitch = 1,
+			Length = 3.2, -- s before it fades
+			Fade = 0.8, -- s
+		},
+		Buzzer = { -- the end of each period
+			Asset = "rbxassetid://9119561249", -- "Stadium Buzzer 2 (SFX)"
+			Start = 0.36,
+			Volume = 0.9,
+			Pitch = 1,
+			Length = 2,
+			Fade = 0.8,
+		},
+		TailTime = 2.2, -- s the arena echo lasts
+		TailLevel = -14, -- dB; lower = drier
 	},
 	-- Sticks on the ice (StarterPlayerScripts.StickSounds): a soft scrape while the blade slides,
 	-- and a knock when it comes down or is picked up.
