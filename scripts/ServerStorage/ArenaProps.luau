@@ -125,7 +125,8 @@ function ArenaProps.build(Config: any): string
 		local color = colors[team]
 		part("BenchFloor", Vector3.new(len, 0.6, DEPTH), at(mid, 0.3, -(boards + DEPTH / 2)), RUBBER)
 		part("BenchBack", Vector3.new(len, BACK_HEIGHT, 0.4), at(mid, BACK_HEIGHT / 2, -backZ), WHITE)
-		part("BenchBackStripe", Vector3.new(len, 0.7, 0.5), at(mid, BACK_HEIGHT - 0.35, -backZ), color)
+		-- A little taller than the wall it wraps: sharing its top would flicker.
+		part("BenchBackStripe", Vector3.new(len - 0.04, 0.75, 0.5), at(mid, BACK_HEIGHT - 0.325, -backZ), color)
 		sign("BenchSign", -1, 9, 1.5, mid, 5.3, backZ - 0.26, WHITE, string.upper(team), color, Enum.Font.GothamBlack)
 		for _, x in { BENCH_X0, BENCH_X1 } do
 			part("BenchEnd", Vector3.new(0.4, BACK_HEIGHT, DEPTH), at(s * x, BACK_HEIGHT / 2, -(boards + DEPTH / 2)), WHITE)
@@ -155,7 +156,7 @@ function ArenaProps.build(Config: any): string
 	for i, team in { "Home", "Away" } do
 		local s = if i == 1 then -1 else 1
 		local mid, len = s * (BOX_X0 + BOX_X1) / 2, BOX_X1 - BOX_X0
-		part("BoxStripe", Vector3.new(len, 0.7, 0.5), at(mid, BACK_HEIGHT - 0.35, backZ), colors[team])
+		part("BoxStripe", Vector3.new(len - 0.04, 0.75, 0.5), at(mid, BACK_HEIGHT - 0.325, backZ), colors[team])
 		part("BoxSeat", Vector3.new(len - 4, 0.3, 1.5), at(mid, 2.3, boards + DEPTH - 1.8), BENCH_WOOD, WOOD)
 		for _, k in { -1, 1 } do
 			part("BenchLeg", Vector3.new(0.3, 1.6, 1.2), at(mid + k * (len - 6) / 2, 1.4, boards + DEPTH - 1.8), DARK)
@@ -176,7 +177,7 @@ function ArenaProps.build(Config: any): string
 		end
 		door(1, s * 19.8, 2.6)
 	end
-	part("BoxStripe", Vector3.new(2 * BOX_X0, 0.7, 0.5), at(0, BACK_HEIGHT - 0.35, backZ), DARK)
+	part("BoxStripe", Vector3.new(2 * BOX_X0, 0.75, 0.5), at(0, BACK_HEIGHT - 0.325, backZ), DARK)
 	sign("ScorerSign", 1, 9, 1.3, 0, 5.3, backZ - 0.26, WHITE, "OFFICIAL SCORER (BEST GUESS)", DARK, Enum.Font.GothamBlack)
 	part("ScorerDesk", Vector3.new(11, 0.25, 2.2), at(0, 4, boards + 1.6), BENCH_WOOD, WOOD)
 	part("ScorerDeskFront", Vector3.new(11, 3.3, 0.2), at(0, 2.2, boards + 2.5), DARK)

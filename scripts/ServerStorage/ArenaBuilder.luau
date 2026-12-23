@@ -222,9 +222,12 @@ function ArenaBuilder.build(Config: any): string
 	-- Walls: painted block, darker below, a stripe above.
 	local function band(name: string, y0: number, y1: number, depth: number, color: Color3, material: Enum.Material)
 		local h, y = y1 - y0, (y0 + y1) / 2
+		-- The bands stop inside the wall: sharing its outside face would flicker.
+		local short = if depth > 0 then 0.1 else 0
+		local thick = 1 + depth - short
 		for _, s in { -1, 1 } do
-			part(name, arena, Vector3.new(2 * X + 2, h, 1 + depth), at(0, y, s * (Z + 0.5 - depth / 2)), color, material)
-			part(name, arena, Vector3.new(1 + depth, h, 2 * Z), at(s * (X + 0.5 - depth / 2), y, 0), color, material)
+			part(name, arena, Vector3.new(2 * (X + 1 - short), h, thick), at(0, y, s * (Z - depth + thick / 2)), color, material)
+			part(name, arena, Vector3.new(thick, h, 2 * Z), at(s * (X - depth + thick / 2), y, 0), color, material)
 		end
 	end
 	band("Wall", 0, WALL_HEIGHT, 0, WALL_COLOR, Enum.Material.Concrete)

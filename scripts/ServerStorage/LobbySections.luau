@@ -5,6 +5,9 @@
 --   * Locker room (front right, seen from the start): six stalls, a rack of sticks. Opens Customize.
 --   * Practice (back right): the rink's goal with a shooting tarp on a patch of ice. Its pad opens
 --     nothing until practice servers exist (stage 4).
+--   * Shop (front left): made-up sticks and floating packs (moved by LobbyPacks), placeholders until
+--     there is a shop.
+--   * Trophies (back left): three cases of joke Puddle Creek trophies.
 --   * Game board: the live score and clock, hanging over the window (run by LobbyBoard).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +24,8 @@ local FRONT_Z = -65.2 -- the window wall's inside face
 
 local PURPLE = Color3.fromRGB(126, 56, 255)
 local GREEN = Color3.fromRGB(40, 220, 110)
+local GOLD = Color3.fromRGB(255, 128, 12) -- neon brightens it to gold
+local SILVER = Color3.fromRGB(205, 225, 255)
 local WHITE = Color3.new(1, 1, 1)
 local DARK = Color3.fromRGB(24, 26, 34)
 local STALL = Color3.fromRGB(96, 64, 42)
@@ -137,8 +142,7 @@ local function jersey(parent: Instance, cf: CFrame, scale: number, kit: any, nam
 end
 
 -- One of the players' sticks. `cf` is where its blade goes; the shaft rises toward cf's -X.
-local function stick(parent: Instance, cf: CFrame, id: string)
-	local skin = StickCosmetics.get(id)
+local function stick(parent: Instance, cf: CFrame, skin: any)
 	local model = ReplicatedStorage.StickModel:Clone()
 	model.Name = "DisplayStick"
 	for _, p in model:GetChildren() do
@@ -218,7 +222,7 @@ local function lockerRoom(parent: Instance)
 	for k = 0, 7 do
 		local wobble = math.sin(k * 2.4) -- so they don't stand like soldiers
 		local foot = CFrame.new(x0 + 0.65 + k * 0.54, FLOOR_Y + 0.42, base) * CFrame.Angles(math.rad(5.5), 0, math.rad(wobble * 1.2))
-		stick(parent, foot * CFrame.Angles(0, math.rad(-62 + wobble * 7), 0) * CFrame.new(-0.5, 5.75, 0) * CFrame.Angles(0, 0, math.rad(135)), StickCosmetics.DefaultId)
+		stick(parent, foot * CFrame.Angles(0, math.rad(-62 + wobble * 7), 0) * CFrame.new(-0.5, 5.75, 0) * CFrame.Angles(0, 0, math.rad(135)), StickCosmetics.get(StickCosmetics.DefaultId))
 	end
 	-- A bucket of pucks next to it.
 	local bucket = Vector3.new(-29.2, FLOOR_Y, -67.2)
@@ -340,6 +344,187 @@ local function practice(parent: Instance)
 	pad(parent, -13.6, z, 6.6, 9, GREEN, "COMING SOON", nil)
 end
 
+-- A box against the left wall (seen from the start): d0 and d1 are studs out from the wall.
+local function leftBox(name: string, parent: Instance, d0: number, d1: number, y0: number, y1: number, za: number, zb: number, color: Color3, material: Enum.Material?): BasePart
+	return H.part(name, parent, WALL_X - d0, WALL_X - d1, y0, y1, za, zb, color, material)
+end
+
+-- A section's name on the left wall, between two lines of light.
+local function leftSign(parent: Instance, text: string, y0: number, z: number, half: number, color: Color3)
+	H.glow(leftBox(text .. "Sign", parent, 0.1, 0.6, y0, y0 + 2.8, z - half, z + half, DARK), color, 14, 1)
+	local gui = H.sheet(text .. "SignArt", parent, Vector3.new(0.05, 2.8, half * 2), CFrame.new(WALL_X - 0.63, y0 + 1.4, z), Enum.NormalId.Left, 40, 0)
+	gui.Brightness = 2
+	H.words(gui, text, 88, 0, 0, 1, 1, WHITE)
+	for _, y in { y0, y0 + 2.8 } do
+		leftBox(text .. "SignNeon", parent, 0.1, 0.72, y - 0.08, y + 0.08, z - half - 0.1, z + half + 0.1, color, NEON)
+	end
+end
+
+-- A foil pack on a stand. LobbyPacks makes it float and turn.
+local function pack(parent: Instance, x: number, z: number, color: Color3, dark: Color3)
+	H.tube("PackStand", parent, Vector3.new(x, FLOOR_Y, z), Vector3.new(x, FLOOR_Y + 1.7, z), 2.5, DARK).CanCollide = true
+	H.glow(H.tube("PackStandNeon", parent, Vector3.new(x, FLOOR_Y + 1.7, z), Vector3.new(x, FLOOR_Y + 1.82, z), 2.3, color, NEON), color, 8, 0.35)
+	local folder = parent:FindFirstChild("Packs") or Instance.new("Folder")
+	folder.Name = "Packs"
+	folder.Parent = parent
+	local model = Instance.new("Model")
+	model.Name = "Pack"
+	local y = FLOOR_Y + 4.7
+	local body = H.part("Foil", model, x - 1, x + 1, y - 1.35, y + 1.35, z - 0.16, z + 0.16, color, Enum.Material.SmoothPlastic)
+	body.Reflectance = 0.04
+	for _, side in { -1, 1 } do
+		H.part("Crimp", model, x - 1, x + 1, y + side * 1.35, y + side * 1.6, z - 0.05, z + 0.05, dark)
+		H.part("Stripe", model, x - 1.01, x + 1.01, y + side * 0.62 - 0.05, y + side * 0.62 + 0.05, z - 0.19, z + 0.19, WHITE)
+	end
+	for _, p in model:GetChildren() do
+		(p :: BasePart).CanCollide = false;
+		(p :: BasePart).CanQuery = false
+	end
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = face
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 80
+		gui.LightInfluence = 0.4
+		gui.Parent = body
+		H.words(gui, "BREAKAWAY", 23, 0, 0.06, 1, 0.16, WHITE)
+		H.words(gui, "?", 92, 0, 0.3, 1, 0.4, WHITE)
+		H.words(gui, "PACK", 34, 0, 0.78, 1, 0.16, WHITE)
+	end
+	model.PrimaryPart = body
+	model.Parent = folder
+end
+
+local function shop(parent: Instance)
+	local z = -80.5
+	local rgb = Color3.fromRGB
+	leftBox("Mat", parent, 0, 13, FLOOR_Y, FLOOR_Y + 0.07, FRONT_Z, -95, rgb(38, 40, 48), Enum.Material.Rubber)
+	leftSign(parent, "SHOP", 19.6, z, 5.2, GOLD)
+
+	-- Sticks on a lit panel. Made-up looks: only the shop's display has them.
+	local za, zb, y0, y1 = z - 5.2, z + 5.2, 11.3, 18.9
+	leftBox("ShopCounter", parent, 0.1, 2.2, FLOOR_Y, 10.8, za, zb, STALL, Enum.Material.Wood)
+	leftBox("ShopPanel", parent, 0.1, 0.35, y0, y1, za, zb, DARK)
+	for _, y in { y0, y1 } do
+		leftBox("ShopNeon", parent, 0.1, 0.5, y - 0.08, y + 0.08, za - 0.08, zb + 0.08, GOLD, NEON)
+	end
+	for _, e in { za, zb } do
+		leftBox("ShopNeon", parent, 0.1, 0.48, y0, y1, e - 0.08, e + 0.08, GOLD, NEON)
+	end
+	local PLASTIC, white, black = Enum.Material.SmoothPlastic, rgb(240, 240, 240), rgb(22, 22, 25)
+	local looks = {
+		{ shaft = rgb(40, 150, 255), blade = white, tape = black },
+		{ shaft = rgb(205, 24, 44), blade = black, tape = white },
+		{ shaft = rgb(245, 178, 40), blade = black, tape = black },
+		{ shaft = rgb(130, 60, 235), blade = white, tape = white },
+	}
+	for i, look in looks do
+		local sz = z + (i - 2.5) * 2.5 -- the shaft
+		local skin = {
+			shaft = { color = look.shaft, material = PLASTIC }, blade = { color = look.blade, material = PLASTIC },
+			bladeTape = { color = look.tape }, grip = { color = look.tape }, knob = { color = look.tape },
+		}
+		stick(parent, CFrame.new(WALL_X - 0.7, 17.35, sz + 0.5) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0, 0, math.rad(135)), skin)
+		for _, y in { 12.5, 15.4 } do
+			leftBox("Clip", parent, 0.35, 0.84, y, y + 0.22, sz - 0.25, sz + 0.25, METAL, Enum.Material.Metal)
+		end
+	end
+	local light = leftBox("ShopLight", parent, 2.4, 2.6, 18.6, 18.8, z - 0.1, z + 0.1, DARK)
+	light.Transparency = 1
+	light.CanCollide = false
+	H.glow(light, rgb(255, 240, 215), 11, 1)
+
+	pack(parent, 36.9, z + 11.2, rgb(150, 162, 178), rgb(90, 98, 112))
+	pack(parent, 36.9, z + 7.6, rgb(30, 110, 235), rgb(16, 58, 140))
+	pack(parent, 36.9, z - 7.6, rgb(130, 50, 225), rgb(70, 24, 130))
+	pack(parent, 36.9, z - 11.2, rgb(238, 160, 24), rgb(150, 92, 10))
+	pad(parent, 31, z, 6.6, 9, GOLD, "COMING SOON", nil)
+end
+
+local AWARD = Color3.fromRGB(232, 176, 58)
+local METALS = { Gold = AWARD, Silver = Color3.fromRGB(196, 204, 216), Bronze = Color3.fromRGB(184, 112, 62) }
+
+-- A small trophy standing at `at`. Kinds: Cup, Puck, Zamboni.
+local function trophy(parent: Instance, kind: string, at: Vector3, k: number, color: Color3)
+	local SHINE = Enum.Material.Metal
+	local function rod(y0: number, y1: number, d: number, c: Color3, m: Enum.Material?)
+		H.tube("Trophy", parent, at + Vector3.new(0, y0 * k, 0), at + Vector3.new(0, y1 * k, 0), d * k, c, m)
+	end
+	local function block(x: number, y0: number, y1: number, z0: number, z1: number, c: Color3, m: Enum.Material?)
+		H.part("Trophy", parent, at.X - x * k, at.X + x * k, at.Y + y0 * k, at.Y + y1 * k, at.Z + z0 * k, at.Z + z1 * k, c, m)
+	end
+	if kind == "Zamboni" then
+		block(0.6, 0, 0.3, -1.5, 1.5, Color3.fromRGB(40, 26, 20))
+		block(0.45, 0.5, 1.05, -1.25, 1.25, color, SHINE)
+		block(0.42, 1.05, 1.6, -0.1, 1.2, color, SHINE)
+		block(0.3, 1.05, 1.5, -0.75, -0.35, color, SHINE)
+		for _, w in { -0.8, 0.8 } do
+			local c = at + Vector3.new(0, 0.5 * k, w * k)
+			H.tube("Trophy", parent, c - Vector3.new(0.52 * k, 0, 0), c + Vector3.new(0.52 * k, 0, 0), 0.42 * k, DARK)
+		end
+		return
+	end
+	block(0.5, 0, 0.4, -0.5, 0.5, Color3.fromRGB(40, 26, 20))
+	rod(0.4, 0.5, 0.7, color, SHINE)
+	rod(0.5, 1, 0.2, color, SHINE)
+	if kind == "Puck" then
+		local c = at + Vector3.new(0, 1.55 * k, 0)
+		H.tube("Trophy", parent, c - Vector3.new(0.14 * k, 0, 0), c + Vector3.new(0.14 * k, 0, 0), 1.2 * k, color, SHINE)
+		return
+	end
+	for i, d in { 0.4, 0.66, 0.82, 0.92, 0.98, 1.04 } do
+		rod(0.86 + i * 0.14, 1 + i * 0.14, d, color, SHINE)
+	end
+	rod(1.84, 1.93, 1.16, color, SHINE)
+	for _, side in { -1, 1 } do
+		local function p(y: number, z: number): Vector3
+			return at + Vector3.new(0, y * k, side * z * k)
+		end
+		H.tube("Trophy", parent, p(1.7, 0.45), p(1.7, 0.82), 0.1 * k, color, SHINE)
+		H.tube("Trophy", parent, p(1.72, 0.78), p(1.32, 0.74), 0.1 * k, color, SHINE)
+		H.tube("Trophy", parent, p(1.34, 0.76), p(1.2, 0.35), 0.1 * k, color, SHINE)
+	end
+end
+
+local CASES = {
+	{ { "Zamboni", "Gold", "MOST IMPROVED ZAMBONI", "1994" }, { "Puck", "Silver", "BEST PARKING LOT", "1988" }, { "Cup", "Bronze", "LOUDEST BENCH", "1991" } },
+	{ { "Cup", "Silver", "2ND PLACE (OF 2)", "2003" }, { "Cup", "Gold", "PARTICIPATION", "1979 - PRESENT" }, { "Puck", "Bronze", "BEST NACHOS", "1999" } },
+	{ { "Puck", "Gold", "MOST PUCKS LOST", "2012" }, { "Cup", "Silver", "LONGEST WARMUP", "2001" }, { "Cup", "Gold", "CLEANEST PENALTY BOX", "1985" } },
+}
+
+local function trophies(parent: Instance)
+	local WOOD, mid = Enum.Material.Wood, -117
+	leftSign(parent, "TROPHIES", 19.4, mid, 7.5, SILVER)
+	for i, case in CASES do
+		local z = mid + (2 - i) * 7.6
+		local za, zb = z - 3.5, z + 3.5
+		leftBox("CaseBase", parent, 0.4, 3.2, FLOOR_Y, 11, za, zb, STALL, WOOD)
+		leftBox("CaseBack", parent, 0.4, 0.6, 11, 17.6, za, zb, STALL_BACK, WOOD)
+		leftBox("CaseTop", parent, 0.4, 3.3, 17.6, 18, za - 0.1, zb + 0.1, STALL, WOOD)
+		leftBox("CaseLight", parent, 1, 2.6, 17.48, 17.6, za + 0.4, zb - 0.4, Color3.fromRGB(255, 240, 215), NEON)
+		local shelf = leftBox("CaseShelf", parent, 0.6, 2.9, 14.4, 14.55, za + 0.16, zb - 0.16, SILVER)
+		shelf.Transparency = 0.45
+		H.glow(shelf, Color3.fromRGB(255, 240, 215), 8, 0.5)
+		for _, e in { za, zb - 0.16 } do
+			leftBox("CasePost", parent, 2.94, 3.1, 11, 17.6, e, e + 0.16, STALL, WOOD)
+			leftBox("CaseGlass", parent, 0.6, 2.94, 11, 17.6, e + 0.05, e + 0.11, SILVER).Transparency = 0.88
+		end
+		leftBox("CaseGlass", parent, 3, 3.06, 11, 17.6, za + 0.16, zb - 0.16, SILVER).Transparency = 0.9
+		for n, award in case do
+			local big = n == 1
+			local az = if big then z else z + (if n == 2 then 1.65 else -1.65)
+			trophy(parent, award[1], Vector3.new(WALL_X - 1.75, if big then 11 else 14.55, az), if big then 1.25 else 1.05, METALS[award[2] ])
+			-- Its plaque: on the wooden base, or hanging from the shelf's edge.
+			local w, h, y = if big then 6 else 3.1, 0.75, if big then 10.3 else 14.1
+			local out = if big then 3.24 else 2.92
+			leftBox("Plaque", parent, out - 0.06, out, y - h / 2, y + h / 2, az - w / 2, az + w / 2, Color3.fromRGB(150, 112, 44), Enum.Material.Metal).CanCollide = false
+			local art = H.sheet("PlaqueArt", parent, Vector3.new(0.02, h, w), CFrame.new(WALL_X - out - 0.02, y, az), Enum.NormalId.Left, 90, 0.3)
+			H.words(art, award[3], if big then 34 else 22, 0, 0.04, 1, 0.52, WHITE)
+			H.words(art, award[4], if big then 22 else 18, 0, 0.54, 1, 0.4, WHITE)
+		end
+	end
+end
+
 -- The live score, hanging from the ceiling over the middle of the window. LobbyBoard fills it in.
 local function gameBoard(parent: Instance)
 	local half, y0, y1, z = 7, 22.5, 24.9, FRONT_Z - 1.4
@@ -369,6 +554,8 @@ function LobbySections.build(lobby: Instance, helpers: any)
 	H = helpers
 	lockerRoom(lobby)
 	practice(lobby)
+	shop(lobby)
+	trophies(lobby)
 	gameBoard(lobby)
 end
 

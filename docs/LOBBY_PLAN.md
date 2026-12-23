@@ -121,10 +121,11 @@ References: `reference_images/lobby` (Ragdoll Soccer's lobby; not in git). Dark 
 |---|---|---|
 | Front right | Locker room (purple): six stalls with made-up jerseys, helmets, a rack of plain wooden sticks. **Built** | Pad opens Customize |
 | Over the window | Small score board: score, clock, period (`LobbyBoard`); the HUD's score strip only shows on the ice. **Built** | Works right away |
-| Back left | Open; leaderboards once stats are saved | - |
+| Back left | Trophies (silver): three glass cases of joke Puddle Creek trophies. **Built** (placeholders) | Decoration |
 | Back right | Practice (green): the rink's goal with a shooting tarp, pucks, cones. **Built** | Pad says "Coming soon" until stage 4 |
-| Front left | Trophy case with Puddle Creek joke trophies; becomes the shop later | Decoration |
+| Front left | Shop (gold): four sticks in made-up colors, four floating packs (`LobbyPacks`). **Built** (placeholders) | Pad says "Coming soon" |
 
+- Lobby camera: zooms out 16 studs at most, and CameraController keeps it inside the building (Roblox's camera goes through the window and glass roof).
 - The stalls are only decoration. The pad does the same as the CUSTOMIZE button.
 - Pads are the parts in `Workspace.Lobby.Pads`. LobbyController opens the screen in a pad's `Opens` attribute, once per visit, so closing it while standing there doesn't reopen it.
 

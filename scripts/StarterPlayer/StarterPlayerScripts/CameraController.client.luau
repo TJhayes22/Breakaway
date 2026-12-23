@@ -39,6 +39,30 @@ local function findRoot()
 	return nil
 end
 
+-- The lobby's inside (LobbyBuilder), a little in from its walls. The camera stays in here: Roblox's
+-- own camera stops at walls but goes through see-through ones, like the window and the glass roof.
+local LOBBY_MIN, LOBBY_MAX = Vector3.new(-39.3, 9.7, -133.2), Vector3.new(39.3, 27.4, -65.9)
+player.CameraMaxZoomDistance = 16
+
+-- Pulls the lobby camera in toward the player until it's inside.
+local function keepInLobby()
+	local from = camera.Focus.Position
+	local way = camera.CFrame.Position - from
+	local t = 1
+	for _, axis in { "X", "Y", "Z" } do
+		local a, w = (from :: any)[axis], (way :: any)[axis]
+		local lo, hi = (LOBBY_MIN :: any)[axis], (LOBBY_MAX :: any)[axis]
+		if w > 1e-4 then
+			t = math.min(t, (hi - a) / w)
+		elseif w < -1e-4 then
+			t = math.min(t, (lo - a) / w)
+		end
+	end
+	if t < 1 then
+		camera.CFrame = camera.CFrame.Rotation + from + way * math.max(t, 0)
+	end
+end
+
 local CC = Config.Camera
 local moveAction = player:WaitForChild("Inputs"):WaitForChild("Controls"):WaitForChild("Move") :: InputAction
 
@@ -77,6 +101,7 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 			if humanoid and camera.CameraSubject ~= humanoid then
 				camera.CameraSubject = humanoid
 			end
+			keepInLobby()
 			return
 		end
 		ownSmoother:reset()
