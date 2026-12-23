@@ -664,6 +664,58 @@ Config.PuckLanding = {
 	FollowTime = 0.05, -- s; eases small changes of the predicted spot
 }
 
+-- Sounds (docs/SOUND_PLAN.md). Each client plays its own from what it sees; never part of the
+-- simulation.
+Config.Sound = {
+	Enabled = true,
+	-- Skating (StarterPlayerScripts.SkateSounds): two layers per skater, both from one
+	-- recording. Glide is a soft hiss that follows speed; Dig is the scrape of the edges
+	-- biting, in hard turns, carves and stops. Volumes can go above 1 (the recording is quiet).
+	Skate = {
+		Asset = "rbxassetid://9114869118", -- "Ice Skate Single Person 3 (SFX)", Creator Store
+		MinSpeed = 1.5, -- studs/s; silent below this
+		FullSpeed = 28, -- loudest from here up (SprintMaxSpeed)
+		Glide = {
+			LoopStart = 5.1, -- s; the calmest, steadiest part of the recording
+			LoopEnd = 7.4,
+			OwnVolume = 1.1, -- at FullSpeed. Was 3: your own should sit in the background (2026-12-22)
+			OthersVolume = 2.4, -- the same for everyone else, before distance
+			Curve = 1.3, -- 1 = loudness grows evenly with speed; higher = quieter at low speed
+			LowPitch = 0.92, -- playback speed at MinSpeed ...
+			HighPitch = 1.08, -- ... and at FullSpeed
+			LowTone = 2500, -- Hz; muffled when slow ...
+			HighTone = 14000, -- ... and crisp at FullSpeed
+			FadeTime = 0.1, -- s; eases volume changes
+		},
+		Dig = {
+			-- Which part of the recording plays (s). Turns stay clear of the sharp cracks at
+			-- 2.6 to 3.6, however long they last; a stop starts right before the loudest one.
+			TurnPart = NumberRange.new(3.65, 4.85),
+			StopPart = NumberRange.new(3.1, 4.4),
+			-- Turns and carves are a soft, deep carve; stops are brighter and louder.
+			-- (2026-12-22: "sharp cracks slightly too loud when turning/carving")
+			TurnVolume = 0.73, -- loudness of the hardest turn, as a share of a hard stop
+			TurnPitch = 0.78, -- playback speed; lower = deeper
+			StopPitch = 0.95,
+			TurnTone = 3000, -- Hz; highs above this are softened. Lower = duller, easier on the ears
+			StopTone = 9000,
+			OwnVolume = 1.2, -- a hard stop. Was 1.6 ("punchy, but a lil too loud", 2026-12-22)
+			OthersVolume = 2.25,
+			SlipMin = 2.5, -- studs/s of sideways slide where the scrape starts ...
+			SlipFull = 7, -- ... and where it's loudest (measured: a turn reaches ~5, a carve ~6)
+			BrakeMin = 12, -- studs/s^2 of slowing down where it starts ...
+			BrakeFull = 50, -- ... and where it's loudest (a hard stop is 55)
+			FadeSpeed = 8, -- studs/s; below this it dies away with speed, so a stop ends softly
+			PitchSpread = 0.05, -- each dig is up to this much higher or lower, so they vary
+			TurnAttack = 0.12, -- s to come in
+			StopAttack = 0.04,
+			Release = 0.2, -- s to die away
+		},
+		NearDistance = 8, -- studs; others are at full volume within this
+		FarDistance = 90, -- and can't be heard past this
+	},
+}
+
 -- Goal replay (docs/MATCH_PLAN.md §14, Q54–Q57). Each client records what its own screen drew
 -- and plays it back (StarterPlayerScripts.ReplayController); the server only adds the Replay
 -- match state, Duration long, between the goal celebration and the faceoff.
