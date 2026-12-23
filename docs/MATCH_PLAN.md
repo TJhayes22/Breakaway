@@ -519,6 +519,8 @@ One stage: `ReplayController` (new), `Config.Replay` (new), the `Replay` state i
 
 **Answered 2026-11-28:** Q54 A (TV camera along the side boards, following the puck; the user accepts leaving first person for the replay). Q55 A (last 5 s, final second at half speed). Q56 A (no skip). Q57 B (keep the 3 s celebration, so ~9 s per goal before the countdown).
 
+**Changed 2026-12-22 (user):** the TV camera is replaced by a puck camera, see §26.
+
 ## 15. Goal replay results (built and measured 2026-11-28, playtested the same day)
 
 **Built** (Studio and /scripts identical):
@@ -979,3 +981,18 @@ S while moving forward still **brakes first** (~0.7 s from 17 studs/s) before yo
 - **Not tested live:** a real stick pinching the puck on the net (the test drives the same code path with the stick's result), and how 20 feels in a game.
 
 **Shootout start (added the same day, before your retest):** the shooter started 3 studs behind the center dot. At the starting aim the blade is 4.9 studs out, so it began about 2 studs *past* the puck, with the puck sitting between skates and blade. `Config.Shootout.ShooterBehind` 3 → **8**: the blade now starts 3.1 studs behind the puck (measured for both teams), and even full reach (6.5) can't touch the puck until you move. No console errors.
+
+## 26. Puck replay camera, no crease faceoff (2026-12-22)
+
+**Crease rule off (replaces Q52):** `Config.Goalie.CreaseStallTime` = 0, so a puck sitting in a crease stays in play. Above 0 turns the rule back on.
+
+**Puck camera (replaces Q54 A):** `StarterPlayerScripts.ReplayCamera` (new) plans the whole path before playback, since the play is already recorded. `ReplayController` plays it.
+- Follows the shooter from behind and to one side, 17 studs back, looking between them and the puck. It always faces the net they attack, so stickhandling doesn't swing it around. (User, after the first version flew right behind the puck: too close and jerky.)
+- The shooter is the scoring team's last blade at the puck. Once it leaves their stick, the camera glides over to the puck in 0.7 s and follows it to the net. With no shooter found, it follows the puck all the way.
+- It stays inside the boards and above a net rather than in it. Bodies and sticks between it and the puck fade (not the shooter's, unless right at the camera).
+- Extras: a zoom snap on the first moment, a trail in the scoring team's color, movie bars, soft background.
+- The trail is made of solid parts: a Trail object nearly disappears behind the ice's see-through shine layer.
+- **Stick fix:** the hosel (where blade meets shaft) is bent by a bone. Replays copied it without its bones, so it stayed at one fixed angle and looked disconnected. The bone's pose is now recorded and played back.
+- Settings: `Config.Replay.Camera`, `Trail`, `Bars`, `Blur`. Length and slow motion are unchanged (Q55).
+
+**Tested** with a bot skating in, the puck nudged by its blade, then a scripted shot: no console errors, puck always in view, top camera speed 26 studs/s (the first version: 74). A puck left in the crease for 6 s stayed in play. **Not tested:** a goal by a real player, a one-timer or rebound, the shootout winner's replay.

@@ -9,20 +9,23 @@
 -- When the match state turns "Goal" it records Config.Replay.AfterGoal seconds more, then
 -- freezes the buffer and makes look-only copies of those parts. While the state is "Replay"
 -- it hides the real looks on this screen (LocalTransparencyModifier), plays the copies back
--- (the last SlowSeconds before the goal at SlowSpeed) and films them with a TV camera along
--- the side boards (Q54).
+-- (the last SlowSeconds before the goal at SlowSpeed) and films them with a camera that follows
+-- the shooter, then the puck (ReplayCamera plans its whole path beforehand). Other bodies between the camera and
+-- the puck fade; the puck leaves a trail in the scoring team's color.
 --
 -- Render-only: it never touches the simulation, the physical parts or anything the server
 -- sees. The real simulation keeps running underneath; the faceoff puts everyone on their spots.
 
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Config)
 local PuckGoal = require(ReplicatedStorage.Simulation.PuckGoal)
 
+local ReplayCamera = require(script.Parent:WaitForChild("ReplayCamera"))
+
 local RP = Config.Replay
-local R = Config.Rink
 local camera = workspace.CurrentCamera
 local skaterFolder = workspace:WaitForChild("Skaters")
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -34,12 +37,14 @@ type Frame = {
 	t: number, -- os.clock() when drawn
 	cf: { [number]: CFrame }, -- by index into `tracked`; missing = part not there
 	size: { [number]: Vector3 }, -- only parts whose size changes (the drawn shaft)
+	bend: { [number]: CFrame }, -- a stick's BoneRoot: its ShaftBone's pose, which bends the hosel
 	puck: Vector3?, -- the puck look's position, to find the goal moment
 }
 
 local tracked: { BasePart } = {} -- every part we have recorded, by index
 local indexOf: { [BasePart]: number } = {}
 local resizes: { [number]: boolean } = {}
+local bones: { [number]: Bone } = {} -- a stick's ShaftBone, by its BoneRoot's index (StickVisuals)
 local puckIndex: number? = nil
 
 local frames: { [number]: Frame } = {}
@@ -53,6 +58,10 @@ local function track(part: BasePart, resizable: boolean): number
 		i = #tracked
 		indexOf[part] = i
 		resizes[i] = resizable or nil
+		local bone = part:FindFirstChild("ShaftBone")
+		if bone and bone:IsA("Bone") then
+			bones[i] = bone
+		end
 	end
 	return i
 end
@@ -90,6 +99,7 @@ local function clearBuffer()
 	table.clear(tracked)
 	table.clear(indexOf)
 	table.clear(resizes)
+	table.clear(bones)
 	puckIndex = nil
 	lastScan = -math.huge
 end
@@ -101,6 +111,10 @@ local function record(t: number)
 	end
 	local cf: { [number]: CFrame } = {}
 	local size: { [number]: Vector3 } = {}
+	local bend: { [number]: CFrame } = {}
+	for i, bone in bones do
+		bend[i] = bone.Transform
+	end
 	for i, part in tracked do
 		if part.Parent then
 			cf[i] = part.CFrame
@@ -111,7 +125,7 @@ local function record(t: number)
 	end
 	local puckCF = if puckIndex then cf[puckIndex] else nil
 	last += 1
-	frames[last] = { t = t, cf = cf, size = size, puck = if puckCF then puckCF.Position else nil }
+	frames[last] = { t = t, cf = cf, size = size, bend = bend, puck = if puckCF then puckCF.Position else nil }
 	while first < last and t - frames[first].t > RP.BufferSeconds do
 		frames[first] = nil :: any
 		first += 1
@@ -122,18 +136,22 @@ end
 -- The clip
 
 local clipStart, clipEnd, slowFrom = 0, 0, 0
+local shot: ReplayCamera.Path? = nil -- the camera's whole path
+local shooter: string? = nil -- whose shot it was (their model's name)
 local copies: { [number]: BasePart } = {}
 local replayFolder: Folder? = nil
 
--- A look-only copy: no constraints or welds, can't collide or be hit, never replicated.
+-- A look-only copy: no constraints or welds (but see copyWelds), can't collide or be hit, never
+-- replicated.
 local function lookCopy(part: BasePart): BasePart
 	local archivable = part.Archivable
 	part.Archivable = true
 	local c = part:Clone()
 	part.Archivable = archivable
 	for _, child in c:GetChildren() do
-		-- Keep what shapes and paints the look (SpecialMesh rounds the skater bodies' pieces).
-		if not (child:IsA("Decal") or child:IsA("Texture") or child:IsA("SurfaceAppearance") or child:IsA("SurfaceGui") or child:IsA("DataModelMesh")) then
+		-- Keep what shapes and paints the look (SpecialMesh rounds the skater bodies' pieces, the
+		-- bones bend the stick's hosel).
+		if not (child:IsA("Bone") or child:IsA("Decal") or child:IsA("Texture") or child:IsA("SurfaceAppearance") or child:IsA("SurfaceGui") or child:IsA("DataModelMesh")) then
 			child:Destroy()
 		end
 	end
@@ -150,6 +168,126 @@ local function lookCopy(part: BasePart): BasePart
 		end
 	end
 	return c
+end
+
+-- The hosel only bends while it's welded to its bones' part (StickVisuals), so its copy needs
+-- the same weld.
+local copyBones: { [number]: Bone } = {}
+local function copyWelds()
+	for i in bones do
+		local copy = copies[i]
+		local model = tracked[i].Parent
+		if copy and model then
+			copyBones[i] = copy:FindFirstChild("ShaftBone") :: Bone
+			for _, d in model:GetDescendants() do
+				if d:IsA("WeldConstraint") or d:IsA("JointInstance") then
+					local a, b = indexOf[d.Part0 :: BasePart], indexOf[d.Part1 :: BasePart]
+					if a and b and copies[a] and copies[b] then
+						local weld = d:Clone()
+						weld.Part0, weld.Part1 = copies[a], copies[b]
+						weld.Parent = copies[a]
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Where the drawn puck was at recording time t.
+local function puckAt(t: number): Vector3?
+	local lo, hi = first, last
+	while lo < hi do
+		local mid = math.ceil((lo + hi) / 2)
+		if frames[mid].t <= t then
+			lo = mid
+		else
+			hi = mid - 1
+		end
+	end
+	local a, b = frames[lo], frames[math.min(lo + 1, last)]
+	if not (a.puck and b.puck) then
+		return a.puck or b.puck
+	end
+	local alpha = if b.t > a.t then math.clamp((t - a.t) / (b.t - a.t), 0, 1) else 0
+	return a.puck:Lerp(b.puck, alpha)
+end
+
+-- Where the bodies' pieces were at recording time t (for picking the camera's side).
+local function bodiesAt(t: number): { Vector3 }
+	local list = {}
+	local bodies = workspace:FindFirstChild("SkaterLooks")
+	local i = first
+	while i < last and frames[i + 1].t <= t do
+		i += 1
+	end
+	for k, cf in frames[i].cf do
+		if bodies and tracked[k]:IsDescendantOf(bodies) then
+			table.insert(list, cf.Position)
+		end
+	end
+	return list
+end
+
+-- Who shot it and when it left their stick: the scoring team's last blade at the puck.
+local BLADE_REACH = 1 -- studs from the puck's center that count as on the blade
+local function findShooter(goalT: number): (string?, number)
+	local sticks = workspace:FindFirstChild("StickLooks")
+	local team = match:GetAttribute("LastGoal")
+	local blades: { [number]: string } = {} -- recorded part -> skater name
+	if sticks then
+		for k, part in tracked do
+			local model = part:FindFirstAncestorOfClass("Model")
+			local skater = if model and model:IsDescendantOf(sticks) then skaterFolder:FindFirstChild(model.Name) else nil
+			if skater and part.Name ~= "Shaft" and skater:GetAttribute("Team") == team and not skater:GetAttribute("Goalie") then
+				blades[k] = skater.Name
+			end
+		end
+	end
+	for i = last, first, -1 do
+		local f = frames[i]
+		if f.puck and f.t <= goalT then
+			for k, name in blades do
+				local cf = f.cf[k]
+				if cf then
+					local half = tracked[k].Size / 2
+					local p = cf:PointToObjectSpace(f.puck)
+					if (p - p:Max(-half):Min(half)).Magnitude < BLADE_REACH then
+						return name, f.t
+					end
+				end
+			end
+		end
+	end
+	return nil, goalT
+end
+
+-- The middle of a skater's drawn body at recording time t.
+local function bodyAt(name: string, t: number): Vector3?
+	local bodies = workspace:FindFirstChild("SkaterLooks")
+	local model = bodies and bodies:FindFirstChild(name)
+	local lo, hi = first, last
+	while lo < hi do
+		local mid = math.ceil((lo + hi) / 2)
+		if frames[mid].t <= t then
+			lo = mid
+		else
+			hi = mid - 1
+		end
+	end
+	local a, b = frames[lo], frames[math.min(lo + 1, last)]
+	local alpha = if b.t > a.t then math.clamp((t - a.t) / (b.t - a.t), 0, 1) else 0
+	local sum, count = Vector3.zero, 0
+	if model then
+		for _, d in model:GetDescendants() do
+			local k = if d:IsA("BasePart") and d.Name ~= "Shadow" then indexOf[d] else nil
+			local ca, cb = k and a.cf[k], k and b.cf[k]
+			if ca and cb then
+				sum += ca.Position:Lerp(cb.Position, alpha)
+				count += 1
+			end
+		end
+	end
+	return if count > 0 then sum / count else nil
 end
 
 -- Called when recording stops: picks the clip and copies what's in it.
@@ -169,7 +307,16 @@ local function prepare(goalSeen: number): boolean
 	end
 	clipStart = math.max(frames[first].t, goalT - RP.Length)
 	clipEnd = math.min(frames[last].t, goalT + RP.AfterGoal)
-	slowFrom = goalT - RP.SlowSeconds
+	slowFrom = math.max(goalT - RP.SlowSeconds, clipStart)
+	local released
+	shooter, released = findShooter(goalT)
+	local function shooterAt(t: number): Vector3?
+		return if shooter then bodyAt(shooter, t) else nil
+	end
+	shot = ReplayCamera.plan(puckAt, shooterAt, released, bodiesAt, clipStart, slowFrom, goalT, clipEnd)
+	if not shot then
+		return false -- no puck in the recording
+	end
 
 	local folder = Instance.new("Folder")
 	folder.Name = "ReplayLooks"
@@ -181,6 +328,7 @@ local function prepare(goalSeen: number): boolean
 			copies[i] = c
 		end
 	end
+	copyWelds()
 	replayFolder = folder
 	return true
 end
@@ -191,6 +339,7 @@ local function dropClip()
 		replayFolder = nil
 	end
 	table.clear(copies)
+	table.clear(copyBones)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -244,23 +393,116 @@ local function showReal()
 	table.clear(hiddenGuis)
 end
 
+local elapsed = 0 -- s since the playback began
 local replayTime = 0 -- position in the clip (os.clock time of the recording)
 local cursor = 1 -- frame at or before replayTime
-local camPos = Vector3.zero
-local camLook = Vector3.zero
+local faded: { [number]: number } = {} -- how see-through a copy is now, 0..1
+local shooterPart: { [number]: boolean } = {} -- the shooter's own copies: they only fade right at the camera
 local movedParts: { BasePart } = {}
 local movedCFrames: { CFrame } = {}
 
--- Where the TV camera wants to be for a puck at `puck`: above the -Z side boards, level with
--- the puck along the rink, short of the ends.
-local function cameraSpot(puck: Vector3): Vector3
-	local reach = R.HalfLength - RP.CameraEndMargin
-	local x = math.clamp(puck.X - R.Center.X, -reach, reach)
-	return Vector3.new(R.Center.X + x, R.IceY + RP.CameraHeight, R.Center.Z - R.HalfWidth - RP.CameraBack)
+-- ===== Extras: trail, movie bars, background blur =====
+local bars = Instance.new("ScreenGui")
+bars.Name = "ReplayBars"
+bars.IgnoreGuiInset = true
+bars.ResetOnSpawn = false
+bars.DisplayOrder = 5 -- under the HUD's text
+bars.Enabled = false
+bars.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+local barFrames: { Frame } = {}
+for i = 1, 2 do
+	local f = Instance.new("Frame")
+	f.BackgroundColor3 = Color3.new(0, 0, 0)
+	f.BorderSizePixel = 0
+	f.AnchorPoint = Vector2.new(0, i - 1)
+	f.Position = UDim2.fromScale(0, i - 1)
+	f.Parent = bars
+	barFrames[i] = f
 end
 
-local function ease(current: Vector3, target: Vector3, time: number, dt: number): Vector3
-	return current:Lerp(target, 1 - math.exp(-3 * dt / time))
+local blur = Instance.new("DepthOfFieldEffect")
+blur.Name = "ReplayBlur"
+blur.InFocusRadius = 14
+blur.NearIntensity = 0
+blur.FarIntensity = 0.45
+blur.Enabled = false
+blur.Parent = Lighting
+local otherBlurs: { DepthOfFieldEffect } = {} -- the arena's own, off during the replay
+
+-- The trail: solid pieces along the recorded path, thinner toward the end. A Trail object
+-- nearly disappears behind the ice's see-through shine layer.
+local TRAIL_PIECES = 16
+local TRAIL_WIDTH = 0.16 -- just under the puck's thickness, so the puck covers the front end
+local trailParts: { Part } = {}
+
+local function addTrail()
+	local color = Config.Match.TeamColors[match:GetAttribute("LastGoal")] or Color3.new(1, 1, 1)
+	for i = 1, TRAIL_PIECES do
+		local p = Instance.new("Part")
+		p.Name = "Trail"
+		p.Shape = Enum.PartType.Cylinder
+		p.Material = Enum.Material.Neon
+		p.Color = color
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+		p.Transparency = 1
+		p.Parent = replayFolder
+		trailParts[i] = p
+	end
+end
+
+local function drawTrail()
+	local step = RP.Trail / TRAIL_PIECES
+	local from = puckAt(replayTime)
+	for i, p in trailParts do
+		local t = replayTime - i * step
+		local to = if t >= clipStart then puckAt(t) else nil
+		local len = if from and to then (from - to).Magnitude else 0
+		-- Nothing to draw when it's still, or when the puck was moved for a faceoff.
+		if from and to and len > 0.02 and len < 6 then
+			local width = TRAIL_WIDTH * (1 - 0.75 * (i - 1) / TRAIL_PIECES)
+			p.Size = Vector3.new(len + width * 0.3, width, width)
+			p.CFrame = CFrame.lookAt((from + to) / 2, to) * CFrame.Angles(0, math.pi / 2, 0)
+			p.Transparency = 0
+		else
+			p.Transparency = 1
+		end
+		from = to
+	end
+end
+
+local function startExtras()
+	for k in copies do
+		local model = tracked[k]:FindFirstAncestorOfClass("Model")
+		if model and model.Name == shooter then
+			shooterPart[k] = true
+		end
+	end
+	bars.Enabled = RP.Bars > 0
+	if RP.Blur then
+		for _, e in Lighting:GetChildren() do
+			if e:IsA("DepthOfFieldEffect") and e ~= blur and e.Enabled then
+				e.Enabled = false
+				table.insert(otherBlurs, e)
+			end
+		end
+		blur.Enabled = true
+	end
+	if RP.Trail > 0 then
+		addTrail()
+	end
+end
+
+local function stopExtras()
+	bars.Enabled = false
+	blur.Enabled = false
+	for _, e in otherBlurs do
+		e.Enabled = true
+	end
+	table.clear(otherBlurs)
+	table.clear(faded)
+	table.clear(shooterPart)
+	table.clear(trailParts) -- they go with the replay's folder
 end
 
 -- Puts every copy where the recording had it at replayTime. Returns the puck's position.
@@ -290,26 +532,60 @@ local function pose(): Vector3?
 		end
 	end
 	workspace:BulkMoveTo(movedParts, movedCFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	for i, bone in copyBones do
+		local ba, bb = a.bend[i], b.bend[i]
+		local bend = if ba and bb then ba:Lerp(bb, alpha) else ba or bb
+		if bend then
+			bone.Transform = bend
+		end
+	end
 	local puck = if puckIndex then copies[puckIndex] else nil
 	return if puck then puck.Position else nil
 end
 
-local function aimCamera(puck: Vector3, dt: number, snap: boolean)
-	local spot = cameraSpot(puck)
-	if snap then
-		camPos, camLook = spot, puck
-	else
-		camPos = ease(camPos, spot, RP.CameraFollowTime, dt)
-		camLook = ease(camLook, puck, RP.LookFollowTime, dt)
+-- Fades the copies that are right at the camera or between it and the puck.
+local function clearView(from: Vector3, puck: Vector3, dt: number)
+	local line = puck - from
+	local len = line.Magnitude
+	if len < 0.1 then
+		return
 	end
+	local dir = line / len
+	local step = 1 - math.exp(-dt / 0.06)
+	for i, copy in copies do
+		if i ~= puckIndex then
+			local d = copy.Position - from
+			local along = d:Dot(dir)
+			local off = (d - dir * along).Magnitude
+			local blocks = d.Magnitude < 2.5 or (not shooterPart[i] and along > 0 and along < len - 1 and off < 1)
+			local f = faded[i] or 0
+			f += ((if blocks then RP.Camera.SeeThrough else 0) - f) * step
+			faded[i] = f
+			if f > 0.01 and copy.LocalTransparencyModifier < 1 then
+				copy.LocalTransparencyModifier = f
+			end
+			for _, gui in copy:GetChildren() do
+				if gui:IsA("SurfaceGui") then
+					gui.Enabled = f < 0.4
+				end
+			end
+		end
+	end
+end
+
+local function film(puck: Vector3, dt: number)
+	local cf, fov = ReplayCamera.at(shot :: ReplayCamera.Path, elapsed)
 	camera.CameraType = Enum.CameraType.Scriptable
-	camera.CFrame = CFrame.lookAt(camPos, camLook)
-	-- Zoom so about FrameWidth studs of ice fit across the view at the puck.
-	local view = camera.ViewportSize
-	local aspect = if view.Y > 0 then view.X / view.Y else 16 / 9
-	local halfH = math.atan(RP.FrameWidth / 2 / math.max(1, (camLook - camPos).Magnitude))
-	local fov = 2 * math.deg(math.atan(math.tan(halfH) / aspect))
-	camera.FieldOfView = math.clamp(fov, RP.MinFov, RP.MaxFov)
+	camera.CFrame = cf
+	camera.FieldOfView = fov
+	blur.FocusDistance = (puck - cf.Position).Magnitude
+	clearView(cf.Position, puck, dt)
+	drawTrail()
+	-- The bars slide in over 0.4 s.
+	local open = 1 - (1 - math.min(elapsed / 0.4, 1)) ^ 3
+	for _, f in barFrames do
+		f.Size = UDim2.fromScale(1, RP.Bars * open)
+	end
 end
 
 ---------------------------------------------------------------------------------------------
@@ -319,6 +595,7 @@ local phase: "record" | "after" | "ready" | "playing" = "record"
 local goalSeen = 0
 
 local function finish()
+	stopExtras()
 	showReal()
 	dropClip()
 	clearBuffer()
@@ -365,6 +642,7 @@ RunService:BindToRenderStep("ReplayController", Enum.RenderPriority.Last.Value +
 	elseif phase == "ready" then
 		if state == "Replay" then
 			phase = "playing"
+			elapsed = 0
 			replayTime = clipStart
 			cursor = first
 			while cursor < last and frames[cursor + 1].t <= replayTime do
@@ -375,8 +653,9 @@ RunService:BindToRenderStep("ReplayController", Enum.RenderPriority.Last.Value +
 				replayFolder.Parent = workspace
 			end
 			local puck = pose()
+			startExtras()
 			if puck then
-				aimCamera(puck, dt, true)
+				film(puck, dt)
 			end
 		elseif state ~= "Goal" then
 			finish()
@@ -387,11 +666,11 @@ RunService:BindToRenderStep("ReplayController", Enum.RenderPriority.Last.Value +
 			return
 		end
 		hideReal() -- anything that appeared since (cheap: already-hidden parts are skipped)
-		local speed = if replayTime >= slowFrom then RP.SlowSpeed else 1
-		replayTime = math.min(replayTime + dt * speed, clipEnd) -- then holds the last frame
+		elapsed += dt
+		replayTime = ReplayCamera.clipTime(elapsed, clipStart, slowFrom, clipEnd) -- holds the last frame
 		local puck = pose()
 		if puck then
-			aimCamera(puck, dt, false)
+			film(puck, dt)
 		end
 	end
 end)

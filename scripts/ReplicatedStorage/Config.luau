@@ -500,7 +500,9 @@ Config.Goalie = {
 	-- (at 0.2 the blade sat right across it).
 	StickAim = Vector2.new(0.45, 0),
 	CreaseRadius = 6, -- half circle in front of each goal line (painted by RinkBuilder)
-	CreaseStallTime = 3, -- seconds the puck may sit in a crease before a center faceoff (Q52)
+	-- Seconds the puck may sit in a crease before a center faceoff (Q52). 0 = never: players dig
+	-- it out themselves (user, 2026-12-22; was 3).
+	CreaseStallTime = 0,
 }
 
 -- Visual smoothing of corrections (client only; docs/MULTIPLAYER_PLAN.md stage 3, Q33). Applies
@@ -1021,15 +1023,33 @@ Config.Replay = {
 	SlowSeconds = 1, -- the last this-many seconds before the goal, and AfterGoal, play at SlowSpeed (Q55)
 	SlowSpeed = 0.5,
 	EndHold = 0.5, -- the last frame stays on screen this long before the faceoff
-	-- TV camera (Q54): high along the -Z side boards, sliding along the rink with the puck.
-	CameraBack = 14, -- studs outside the side boards' inside face
-	CameraHeight = 22, -- above the ice
-	CameraEndMargin = 24, -- stops sliding this far short of each end board
-	CameraFollowTime = 0.8, -- easing of the slide (s to ~95%)
-	LookFollowTime = 0.25, -- easing of where it looks (s to ~95%)
-	FrameWidth = 55, -- studs of ice across the view at the puck (sets the zoom)
-	MinFov = 20, -- vertical FOV limits (degrees)
-	MaxFov = 60,
+	-- Puck camera (StarterPlayerScripts.ReplayCamera; it replaced the TV camera of Q54 on
+	-- 2026-12-22): follows the shooter from behind and to the side, always facing the net they
+	-- attack, then glides over to the puck once it leaves their stick.
+	Camera = {
+		Distance = 17, -- studs from the shooter ...
+		Height = 7, -- ... and above the ice
+		SideAngle = 40, -- degrees off straight behind, so the shooter doesn't hide the puck
+		ShotDistance = 14, -- the same from the puck, after the shot
+		ShotHeight = 5.5,
+		ShotSideAngle = 24,
+		SwitchTime = 0.7, -- s (on screen) to go from the shooter to the puck
+		Fov = 58, -- degrees (vertical)
+		ShotFov = 50,
+		StartFovKick = 10, -- the first moment starts this much wider and snaps in, on the music's beat
+		StartFovTime = 0.25,
+		Bank = 3, -- degrees of lean per radian/s of turning ...
+		BankMax = 3, -- ... up to this
+		TurnSmooth = 0.7, -- s; higher = lazier (all three)
+		MoveSmooth = 0.4,
+		LookSmooth = 0.2,
+		PuckMaxAngle = 20, -- degrees the puck may be from the middle of the view
+		WallMargin = 2, -- studs it stays inside the boards
+		SeeThrough = 0.85, -- how faded bodies between it and the puck get (1 = gone)
+	},
+	Trail = 0.3, -- s of the puck's path drawn behind it, in the scoring team's color (0 = none)
+	Bars = 0.09, -- movie bars: share of the screen height each (0 = none)
+	Blur = true, -- soft background (depth of field)
 }
 do
 	local RP = Config.Replay

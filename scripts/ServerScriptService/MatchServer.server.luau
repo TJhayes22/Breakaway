@@ -45,8 +45,8 @@
 -- with Config.Goalie.InPractice) as models "Goalie_Home" / "Goalie_Away" with attributes
 -- Bot, Goalie, Team and Difficulty, and removed in Waiting. They're placed in their crease at
 -- every faceoff, don't count toward team size, and earn no stats. The simulation moves them
--- (Simulation.GoalieSim, on every machine). A puck sitting in a crease for
--- Config.Goalie.CreaseStallTime goes back to a center faceoff (Q52).
+-- (Simulation.GoalieSim, on every machine). With Config.Goalie.CreaseStallTime above 0, a puck
+-- sitting in a crease that long goes back to a center faceoff (Q52); 0 = off.
 --
 -- Only the goal check runs inside the simulation (a read-only hook, Simulation.SetServerStepHook).
 -- The rest runs on Heartbeat: teleports, attributes and timers.
@@ -655,7 +655,7 @@ Simulation.SetServerStepHook(function(p: BasePart?, toucher: Model?)
 		logTouch(toucher)
 	end
 	-- Crease stall (Q52), counted in simulation steps.
-	if state == "Live" and p and inCrease(p.Position) then
+	if Config.Goalie.CreaseStallTime > 0 and state == "Live" and p and inCrease(p.Position) then
 		creaseTicks += 1
 		if creaseTicks >= math.round(Config.Goalie.CreaseStallTime * 60) then
 			pendingStall = true
