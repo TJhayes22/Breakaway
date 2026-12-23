@@ -36,6 +36,8 @@ type Stick = {
 	scrape: AudioPlayer,
 	band: AudioFilter,
 	knock: AudioPlayer,
+	knockTone: AudioFilter,
+	body: AudioPlayer, -- the low tock under a knock
 	share: number,
 	level: number, -- scrape, 0..1
 	lastAt: Vector3?, -- the blade relative to the body, last frame
@@ -47,7 +49,8 @@ type Stick = {
 	downAt: number, -- os.clock of the last knock of each kind
 	upAt: number,
 	knockVolume: number,
-	knockEnd: number, -- s in the recording
+	bodyVolume: number,
+	knockPart: { number }, -- s in the recording
 }
 local sticks: { [Instance]: Stick } = {}
 
@@ -91,7 +94,8 @@ local function build(skater: Instance, root: BasePart, blade: BasePart): Stick
 	local scrape, band = source("Scrape", SCRAPE.Asset, Enum.AudioFilterType.Bandpass, SCRAPE.LowTone, holder, emitter)
 	scrape.LoopRegion = SCRAPE.Part
 	scrape.Looping = true
-	local knock = source("Knock", KNOCK.Asset, Enum.AudioFilterType.Lowpass12dB, KNOCK.Tone, holder, emitter)
+	local knock, knockTone = source("Knock", KNOCK.Asset, Enum.AudioFilterType.Lowpass12dB, KNOCK.HardTone, holder, emitter)
+	local body = source("KnockBody", KNOCK.Asset, Enum.AudioFilterType.Lowpass12dB, KNOCK.BodyTone, holder, emitter)
 	holder.Parent = folder
 	return {
 		root = root,
@@ -101,6 +105,8 @@ local function build(skater: Instance, root: BasePart, blade: BasePart): Stick
 		scrape = scrape,
 		band = band,
 		knock = knock,
+		knockTone = knockTone,
+		body = body,
 		share = if skater:GetAttribute("UserId") == localPlayer.UserId then 1 else C.OthersVolume,
 		level = 0,
 		lastAt = nil,
@@ -112,7 +118,8 @@ local function build(skater: Instance, root: BasePart, blade: BasePart): Stick
 		downAt = 0,
 		upAt = 0,
 		knockVolume = 0,
-		knockEnd = 0,
+		bodyVolume = 0,
+		knockPart = KNOCK.DownPart,
 	}
 end
 
@@ -149,18 +156,40 @@ local function lowest(blade: BasePart): number
 	return cf.Y - math.abs(cf.XVector.Y) * half.X - math.abs(cf.YVector.Y) * half.Y - math.abs(cf.ZVector.Y) * half.Z - ICE_Y
 end
 
-local function knock(s: Stick, speed: number, volume: number, pitch: number)
-	if not s.knock.IsReady then
-		return
+local function start(player: AudioPlayer, at: number, volume: number, pitch: number)
+	if player.IsReady then
+		player:Stop()
+		player.PlaybackSpeed = pitch
+		player.TimePosition = at
+		player.Volume = volume
+		player:Play()
 	end
-	s.knockVolume = volume * s.share * (KNOCK.Softest + (1 - KNOCK.Softest) * range(speed, KNOCK.MinSpeed, KNOCK.FullSpeed))
-	local clip = KNOCK.Clips[math.random(#KNOCK.Clips)]
-	s.knockEnd = clip[2]
-	s.knock:Stop()
-	s.knock.PlaybackSpeed = pitch * (1 + (math.random() * 2 - 1) * KNOCK.PitchSpread)
-	s.knock.TimePosition = clip[1]
-	s.knock.Volume = s.knockVolume
-	s.knock:Play()
+end
+
+-- Fades a knock's player out over the second half of the part, so the room dies away softly.
+local function fadeOut(player: AudioPlayer, part: { number }, volume: number)
+	if player.IsPlaying then
+		local left = (part[2] - player.TimePosition) / (part[2] - part[1])
+		if left <= 0 then
+			player:Stop()
+		else
+			player.Volume = volume * math.min(left * 2, 1)
+		end
+	end
+end
+
+local function knock(s: Stick, speed: number, down: boolean)
+	local hard = range(speed, KNOCK.MinSpeed, KNOCK.FullSpeed)
+	local loud = s.share * (KNOCK.Softest + (1 - KNOCK.Softest) * hard)
+	local vary = 1 + (math.random() * 2 - 1) * KNOCK.PitchSpread
+	s.knockPart = if down then KNOCK.DownPart else KNOCK.UpPart
+	s.knockTone.Frequency = KNOCK.SoftTone * (KNOCK.HardTone / KNOCK.SoftTone) ^ hard
+	s.knockVolume = loud * (if down then KNOCK.DownVolume else KNOCK.UpVolume)
+	start(s.knock, s.knockPart[1], s.knockVolume, vary * (if down then KNOCK.DownPitch else KNOCK.UpPitch))
+	if down then
+		s.bodyVolume = loud * KNOCK.BodyVolume
+		start(s.body, KNOCK.BodyPart[1], s.bodyVolume, vary * KNOCK.BodyPitch)
+	end
 end
 
 RunService.PreRender:Connect(function(dt: number)
@@ -207,23 +236,17 @@ RunService.PreRender:Connect(function(dt: number)
 		if low > KNOCK.LiftHeight then
 			if not s.lifted and not quiet and s.rise >= KNOCK.MinSpeed and now - s.upAt > KNOCK.Gap then
 				s.upAt = now
-				knock(s, s.rise, KNOCK.UpVolume, KNOCK.UpPitch)
+				knock(s, s.rise, false)
 			end
 			s.lifted = true
 		elseif touching and s.lifted then
 			s.lifted = false
 			if not quiet and s.fall >= KNOCK.MinSpeed and now - s.downAt > KNOCK.Gap then
 				s.downAt = now
-				knock(s, s.fall, KNOCK.DownVolume, KNOCK.DownPitch)
+				knock(s, s.fall, true)
 			end
 		end
-		if s.knock.IsPlaying then
-			local left = s.knockEnd - s.knock.TimePosition
-			if left <= 0 then
-				s.knock:Stop()
-			else
-				s.knock.Volume = s.knockVolume * math.min(left / 0.04, 1)
-			end
-		end
+		fadeOut(s.knock, s.knockPart, s.knockVolume)
+		fadeOut(s.body, KNOCK.BodyPart, s.bodyVolume)
 	end
 end)

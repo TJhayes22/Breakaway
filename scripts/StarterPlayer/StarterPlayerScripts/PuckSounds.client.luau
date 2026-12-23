@@ -3,8 +3,8 @@
 -- The simulation reports how the puck's velocity changed each step and what changed it
 -- (Simulation.SetPuckHook), so every sound is a real hit, on the step it happens, as loud as
 -- it was hard:
---   * Stick: a tap, picked at random from many. From ShotPower up a crack joins in, with a
---     low thump under it.
+--   * Stick: a tap, picked at random from many. From ShotPower up a crack and a blade smack
+--     join in, with a low thump under them.
 --   * Boards and glass, and the puck landing on the ice.
 --   * Posts and crossbar: a long ring with a sharp tink on top, heard across the rink.
 --   * The net: a swish with a soft thump under it.
@@ -41,7 +41,10 @@ type Voice = {
 	tone: AudioFilter,
 	point: Attachment,
 	volume: number,
+	falloff: { Vector2 },
 	stopAt: number, -- time in the recording where this clip ends
+	startedAt: number, -- os.clock
+	decay: number, -- s; dies away this fast (math.huge = as recorded)
 }
 local folder = Instance.new("Folder")
 folder.Name = "PuckSounds"
@@ -52,6 +55,23 @@ local function wire(from: Instance, to: Instance)
 	w.SourceInstance = from
 	w.TargetInstance = to
 	w.Parent = to
+end
+
+-- Loudness by distance from the camera: (studs, share) points, nearest first. Done here and not
+-- by the emitters: they notice a moved point up to ~0.15 s late, so the loudest instant of a hit
+-- played from wherever that voice was before. The emitters only give the direction.
+local NORMAL = { Vector2.new(C.NearDistance, 1), Vector2.new(C.FarDistance * 0.4, 0.4), Vector2.new(C.FarDistance, 0) }
+local CARRIED = { Vector2.new(C.NearDistance, 1), Vector2.new(60, 0.65), Vector2.new(180, 0.3) } -- the posts
+local function heardAt(at: Vector3, falloff: { Vector2 }): number
+	local d = (at - workspace.CurrentCamera.CFrame.Position).Magnitude
+	local last = falloff[1]
+	for _, p in falloff do
+		if d <= p.X then
+			return if p == last then p.Y else last.Y + (p.Y - last.Y) * (d - last.X) / (p.X - last.X)
+		end
+		last = p
+	end
+	return last.Y
 end
 
 local voices: { Voice } = {}
@@ -69,11 +89,11 @@ local function pool(name: string, asset: string, count: number, far: boolean?): 
 		point.Name = "PuckSound"
 		point.Parent = workspace.Terrain
 		local emitter = Instance.new("AudioEmitter")
+		emitter:SetDistanceAttenuation({ [0] = 1, [10000] = 1 }) -- see heardAt
 		emitter.Parent = point
 		wire(player, tone)
 		if far then
 			-- The posts: carried across the rink, with an arena tail.
-			emitter:SetDistanceAttenuation({ [C.NearDistance] = 1, [60] = 0.65, [180] = 0.3 })
 			local tail = Instance.new("AudioReverb")
 			tail.DecayTime = C.Post.TailTime
 			tail.WetLevel = C.Post.TailLevel
@@ -81,24 +101,24 @@ local function pool(name: string, asset: string, count: number, far: boolean?): 
 			wire(tone, tail)
 			wire(tail, emitter)
 		else
-			emitter:SetDistanceAttenuation({ [C.NearDistance] = 1, [C.FarDistance * 0.4] = 0.4, [C.FarDistance] = 0 })
 			wire(tone, emitter)
 		end
-		local voice: Voice = { player = player, tone = tone, point = point, volume = 0, stopAt = 0 }
+		local voice: Voice = { player = player, tone = tone, point = point, volume = 0, falloff = if far then CARRIED else NORMAL, stopAt = 0, startedAt = 0, decay = math.huge }
 		table.insert(list, voice)
 		table.insert(voices, voice)
 	end
 	return list
 end
 local taps = pool("Tap", C.Taps, 6)
-local slaps = pool("Slap", C.Slap, 8)
+local slaps = pool("Slap", C.Slap, 12)
 local drops = pool("Drop", C.Drop, 3)
 local posts = pool("Post", C.Post.Asset, 6, true)
 local swishes = pool("Swish", C.Net.Swish, 3)
-local netThumps = pool("NetThump", C.Net.Thump, 3)
+local lows = pool("Low", C.Net.Thump, 5) -- thumps under shots and the net
+local smacks = pool("Smack", C.Stick.Smack, 3)
 local nextVoice: { [any]: number } = {}
 
-local function play(list: { Voice }, clip: { number }, at: Vector3, volume: number, pitch: number, tone: number, spread: number?)
+local function play(list: { Voice }, clip: { number }, at: Vector3, volume: number, pitch: number, tone: number, spread: number?, decay: number?)
 	local i = (nextVoice[list] or 0) % #list + 1
 	nextVoice[list] = i
 	local v = list[i]
@@ -109,8 +129,10 @@ local function play(list: { Voice }, clip: { number }, at: Vector3, volume: numb
 	v.point.WorldPosition = at
 	v.volume = volume
 	v.stopAt = clip[2]
+	v.startedAt = os.clock()
+	v.decay = decay or math.huge
 	v.tone.Frequency = tone
-	v.player.Volume = volume
+	v.player.Volume = volume * heardAt(at, v.falloff)
 	v.player.PlaybackSpeed = pitch * (1 + (math.random() * 2 - 1) * (spread or C.PitchSpread))
 	v.player.TimePosition = clip[1]
 	v.player:Play()
@@ -195,8 +217,9 @@ local function stick(h: Hit)
 	play(taps, pick(if h.power >= S.HardPower then C.HardTaps else C.SoftTaps), h.at, S.TapVolume * share * tapLoud, 0.95 + 0.1 * tap, toneFor(tap))
 	if shot > 0 then
 		local loud = 0.35 + 0.65 * shot
-		play(slaps, C.CrackPart, h.at, S.CrackVolume * share * loud, 0.95 + 0.1 * shot, toneFor(0.5 + 0.5 * shot))
-		play(slaps, C.CrackPart, h.at, S.ThumpVolume * share * loud, S.ThumpPitch, S.ThumpTone)
+		play(slaps, C.CrackPart, h.at, S.CrackVolume * share * loud, 0.95 + 0.1 * shot, S.CrackTone, nil, S.CrackDecay)
+		play(smacks, S.SmackPart, h.at, S.SmackVolume * share * loud, S.SmackPitch, S.SmackTone, nil, S.SmackDecay)
+		play(lows, S.ThumpPart, h.at, S.ThumpVolume * share * loud, S.ThumpPitch, S.ThumpTone)
 	end
 end
 
@@ -245,7 +268,8 @@ local function heard(h: Hit)
 		local B = C.Boards
 		local t = range(h.power, B.MinPower, B.FullPower)
 		local glass = h.at.Y > Config.Rink.BoardHeight
-		play(slaps, C.BoardsPart, h.at, B.Volume * (0.12 + 0.88 * t), if glass then B.GlassPitch else 1, toneFor(t))
+		local tone = B.SoftTone * (B.HardTone / B.SoftTone) ^ t * (if glass then B.GlassTone else 1)
+		play(slaps, C.BoardsPart, h.at, B.Volume * (0.12 + 0.88 * t), if glass then B.GlassPitch else 1, tone, nil, B.Decay)
 	elseif h.kind == "Post" then
 		local P = C.Post
 		local t = range(h.power, P.MinPower, P.FullPower)
@@ -259,7 +283,7 @@ local function heard(h: Hit)
 		local t = range(h.power, N.MinPower, N.FullPower)
 		local loud = N.Softest + (1 - N.Softest) * t
 		play(swishes, N.SwishPart, h.at, N.SwishVolume * loud, N.SoftPitch + (N.HardPitch - N.SoftPitch) * t, toneFor(0.3 + 0.7 * t))
-		play(netThumps, N.ThumpPart, h.at, N.ThumpVolume * t, N.ThumpPitch, N.ThumpTone)
+		play(lows, N.ThumpPart, h.at, N.ThumpVolume * t, N.ThumpPitch, N.ThumpTone)
 	else
 		local I = C.Ice
 		local t = range(h.power, I.MinPower, I.FullPower)
@@ -281,8 +305,12 @@ RunService.PreRender:Connect(function()
 			if left <= 0 then
 				v.player:Stop()
 			else
-				v.player.Volume = v.volume * math.min(left / C.FadeOut, 1)
+				local fade = math.min(left / C.FadeOut, 1) * math.exp((v.startedAt - os.clock()) / v.decay)
+				v.player.Volume = v.volume * fade * heardAt(v.point.WorldPosition, v.falloff)
 			end
+		else
+			-- Idle ones wait at the puck, so the next hit starts from the right direction.
+			v.point.WorldPosition = puck.Position
 		end
 	end
 end)

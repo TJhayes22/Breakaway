@@ -22,8 +22,9 @@ Goal (user, 2026-12-22): everything should sound super satisfying. Your own skat
 ## Puck (`PuckSounds`)
 
 - The simulation reports each step's puck velocity before the sticks, after them, and after the boards, ice and goals, plus whose stick touched it (`Simulation.SetPuckHook`, client only, read-only). Hits are therefore exact, and as loud as they were hard.
-- Stick: random taps from a stickhandling recording; from 25 studs/s a crack joins in, with a low thump under it (the crack slowed down with only its lows kept).
-- Boards, glass (the boards clip, pitched up, until there's a real one) and landing on the ice.
+- Stick: random taps from a stickhandling recording; from 25 studs/s a short crack, a blade smack and a clean low thump join in, over in about 0.2 s. (The first version used the whole crack plus a slowed-down copy: rough, and it rumbled for over a second.)
+- Boards, glass (the boards clip, pitched up, until there's a real one) and landing on the ice. The boards clip plays until it has rung out (it was cut at 40% loudness: "cutoff") and is faded faster than recorded, to tuck down a rough rumble in it.
+- **Distance:** `PuckSounds` and `HitSounds` work out loudness by distance themselves, at the moment of the hit. Emitters notice a moved point up to ~0.15 s late, so far hits sometimes played near full volume.
 - **Others' hits arrive as corrections.** Re-run steps count too, matched by simulation frame so nothing doubles. When a correction brings the puck already hit, a jump in its velocity next to a blade counts as that hit. Bot test: 3 of 4 shots heard before that, 12 of 12 after, about 0.07 s behind the server.
 - Posts and crossbar: "Metal Pole Impact With Wrench 7 (SFX)" (9116765275) at 0.57 speed, so the thin pipe (2800 Hz) becomes a bigger one (1600 Hz) that rings longer, with a quiet full-speed tink on top and a reverb tail. The crossbar is a little deeper. Carries across the rink. `PuckRink.step` now returns the goal piece touched; a post wins over the net behind it.
 - Net: "Air Swish 1" (106456870308007), slowed down, deeper for hard shots, with a soft low thump from "Body Slam Low End Thump 2 (SFX)" (9113535217) under it.
@@ -32,9 +33,9 @@ Goal (user, 2026-12-22): everything should sound super satisfying. Your own skat
 ## Stick on the ice (`StickSounds`)
 
 - **Scrape:** the skating recording's calm part through a band-pass filter. Follows how fast the blade moves relative to the skater; skating alone barely counts, so it doesn't drone. Only while the blade's lowest corner is on the ice.
-- **Knock:** soft stickhandling taps, deep and muffled (the puck drop recording was too loud and too much like the puck landing), when the blade comes down (as loud as it fell fast), and a lighter, higher one when it's picked up.
+- **Knock:** "Hockey Stick Single Hits On Ice Taps 7 (SFX)" (9114814913) when the blade comes down, as loud and bright as it fell fast: lowered, softened, most of its echo cut, with a deep "tock" under it (the same clip at 0.47 speed, lows only). Picking it up plays only the clip's small second bounce, quietly.
 - Blade speed is measured from its position each frame: another player's blade reads velocity 0 on this screen.
-- No new clips so far; a real stick-on-ice scrape could replace the filtered one.
+- The scrape has no clip of its own yet; a real stick-on-ice scrape could replace the filtered one.
 - To do: stick on stick, boards and posts.
 
 ## Match (`MatchSounds`)
@@ -43,9 +44,15 @@ Goal (user, 2026-12-22): everything should sound super satisfying. Your own skat
 - **Buzzer:** "Stadium Buzzer 2 (SFX)" (9119561249) when a period runs out.
 - Straight to the speakers with an arena echo, so it's the same everywhere on the rink.
 
+## Bodies (`HitSounds`)
+
+- **Check:** a knockdown (`DownFrames`): "Body Slam Low End Thump 2 (SFX)" (9113535217), plus a little of "body_slam01" (106990816709696, very loud and compressed) the harder it was. One thud for a head-on. A softer thump when the body lands.
+- **Groan:** "Grunt Ouch" (72066124844939) on 3 of 4 knockdowns; each skater's name gives them their own pitch.
+- **Bumps and boards:** spotted by speed suddenly lost next to another body or the boards. Boards add the puck's boards clip, slowed down, as a rattle.
+- Goalies make no thud of their own, but skating into one does.
+
 ## Clips set aside for the next sounds
 
 - Stick on stick: "Wood Chopping Exterior Single Hits 12 (SFX)" (9120808574).
-- Body checks: "Body Slam Low End Thump 2 (SFX)" (9113535217) and "body_slam01" (106990816709696; very loud and compressed, so only quietly). Goalie saves: the first one, muffled.
-- Being knocked down: "Grunt Ouch" (72066124844939).
+- Goalie saves: "Body Slam Low End Thump 2 (SFX)" (9113535217), muffled.
 - Still missing: whistle, crowd, building hum.

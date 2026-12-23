@@ -684,7 +684,7 @@ Config.Sound = {
 			{ 15.675, 15.85 }, { 15.920, 16.10 }, { 18.857, 19.04 }, { 10.180, 10.36 },
 		},
 		CrackPart = { 1.412, 1.95 }, -- in Slap: the stick hitting the puck
-		BoardsPart = { 2.034, 2.62 }, -- in Slap: the puck hitting the boards
+		BoardsPart = { 2.045, 3.55 }, -- in Slap: the puck hitting the boards, until it has rung out
 		IcePart = { 0.210, 0.75 }, -- in Drop
 		Stick = {
 			MinPower = 4, -- weaker touches are silent, so a carried puck doesn't buzz
@@ -695,15 +695,37 @@ Config.Sound = {
 			TapVolume = 1, -- at ShotPower
 			TapSoftest = 0.45, -- share of TapVolume for the lightest touch
 			TapInShot = 0.5, -- share of the tap left in a FullPower shot, under the crack
-			CrackVolume = 0.36, -- at FullPower
-			ThumpVolume = 0.6, -- at FullPower: the crack again, slowed down with only its lows kept
-			ThumpPitch = 0.5,
-			ThumpTone = 350, -- Hz
+			-- A shot is a tight snap: a little of the crack, cut short, a blade smack for the snap,
+			-- and a clean low thump. (Before 2026-12-22 the whole crack and a slowed-down copy of
+			-- it: rough, and it rumbled for over a second.) Volumes are at FullPower.
+			CrackVolume = 0.14,
+			CrackDecay = 0.1, -- s
+			CrackTone = 5000, -- Hz; highs above this are softened
+			Smack = "rbxassetid://9114814913", -- "Hockey Stick Single Hits On Ice Taps 7 (SFX)"
+			SmackPart = { 0, 0.3 },
+			SmackVolume = 0.17,
+			SmackPitch = 1.1,
+			SmackDecay = 0.12,
+			SmackTone = 6000,
+			ThumpPart = { 0.025, 0.3 }, -- in Net.Thump
+			ThumpVolume = 0.37,
+			ThumpPitch = 0.95,
+			ThumpTone = 400,
 			Gap = 0.09, -- s between sounds, unless a hit is Stronger times the last one
 			Stronger = 1.8,
 			OthersVolume = 0.85, -- share, for hits by anyone else's stick
 		},
-		Boards = { MinPower = 5, FullPower = 90, Volume = 0.36, GlassPitch = 1.35, Gap = 0.08 },
+		Boards = {
+			MinPower = 5,
+			FullPower = 90,
+			Volume = 0.36,
+			Decay = 0.35, -- s; dies away this fast, which tucks down the recording's rough rumble
+			SoftTone = 1800, -- Hz; highs above this are softened: weak hits ...
+			HardTone = 5000, -- ... and strong ones
+			GlassPitch = 1.35,
+			GlassTone = 1.6, -- times the tone: glass is brighter
+			Gap = 0.12,
+		},
 		Ice = { MinPower = 3, FullPower = 25, Volume = 0.4, Gap = 0.08 },
 		-- Others' hits often reach this screen as a correction, a moment late. One is played if it
 		-- happened within LateMax (s), and nothing like it was heard within LateMatch of it.
@@ -778,6 +800,51 @@ Config.Sound = {
 		TailTime = 2.2, -- s the arena echo lasts
 		TailLevel = -14, -- dB; lower = drier
 	},
+	-- Bodies (StarterPlayerScripts.HitSounds): checks, bumps, the boards, and falling.
+	Hits = {
+		Thump = "rbxassetid://9113535217", -- "Body Slam Low End Thump 2 (SFX)"
+		ThumpPart = { 0.025, 0.4 }, -- s
+		Slam = "rbxassetid://106990816709696", -- "body_slam01": very loud, so only a little of it
+		SlamPart = { 0.03, 0.42 },
+		Boards = "rbxassetid://9125608141", -- the puck's boards hit, slowed down to a body's size
+		BoardsPart = { 2.045, 3.55 },
+		Grunt = "rbxassetid://72066124844939", -- "Grunt Ouch"
+		GruntPart = { 0, 0.46 },
+		Check = { -- a knockdown; loudness and slam grow with how hard it was
+			Volume = 0.75,
+			Softest = 0.6, -- share of the volume for the lightest knockdown
+			SlamVolume = 0.12,
+			SlamTone = 1200, -- Hz; highs above this are softened
+		},
+		Bump = { -- bodies meeting without a knockdown. Speeds are studs/s lost in the hit
+			MinSpeed = 6,
+			FullSpeed = 20,
+			Volume = 0.6,
+			Reach = 3.6, -- studs between the two bodies' centers
+		},
+		Wall = {
+			MinSpeed = 7,
+			FullSpeed = 28,
+			Volume = 0.5,
+			RattleVolume = 0.24,
+			RattlePitch = 0.82, -- (0.6 sounded distorted)
+			RattleDecay = 0.35, -- s
+			RattleTone = 2500, -- Hz
+			Reach = 2.5,
+		},
+		Land = { Volume = 0.4, Pitch = 1.25 }, -- the fallen body landing on the ice
+		Groan = {
+			Volume = 0.52,
+			Chance = 0.75, -- of a groan per knockdown, so it stays funny
+			Delay = 0.1, -- s after the hit
+			LowPitch = 0.55, -- every skater has their own voice in this range
+			HighPitch = 0.72, -- (was 0.85 to 1.15, then 0.65 to 0.85: "lower")
+			PitchSpread = 0.04,
+		},
+		Gap = 0.35, -- s between thuds from the same skater
+		NearDistance = 12, -- studs; full volume within this
+		FarDistance = 130, -- and silent past this
+	},
 	-- Sticks on the ice (StarterPlayerScripts.StickSounds): a soft scrape while the blade slides,
 	-- and a knock when it comes down or is picked up.
 	Stick = {
@@ -797,20 +864,27 @@ Config.Sound = {
 			Release = 0.14, -- s to die away
 		},
 		Knock = {
-			-- Soft taps of the stickhandling recording, deep and muffled. (The puck drop recording
-			-- was tried: too loud, and too much like the puck landing; 2026-12-22.)
-			Asset = "rbxassetid://9114814381",
-			Clips = { { 0.685, 0.87 }, { 2.236, 2.42 }, { 4.001, 4.18 }, { 4.570, 4.70 }, { 16.453, 16.63 } }, -- s
+			-- A real blade smacking the ice, lowered and softened, with a deep "tock" under it (the
+			-- same clip at half speed, lows only). Before it (2026-12-22): the puck drop recording,
+			-- too loud and too much like the puck landing, then muffled stickhandling taps.
+			Asset = "rbxassetid://9114814913", -- "Hockey Stick Single Hits On Ice Taps 7 (SFX)"
+			DownPart = { 0, 0.38 }, -- s; the smack, its small bounce and a little of the room
+			UpPart = { 0.046, 0.17 }, -- just the bounce
 			LiftHeight = 0.15, -- studs the blade must rise to count as picked up
-			MinSpeed = 3, -- studs/s it comes down (or goes up) with where it's softest ...
+			MinSpeed = 1.2, -- studs/s it comes down (or goes up) with where it's softest ...
 			FullSpeed = 35, -- ... and loudest
 			Softest = 0.4, -- share of the volume at MinSpeed
-			DownVolume = 1.8, -- (above 1: the muffling takes most of it away)
-			UpVolume = 0.8, -- picking it up is lighter ...
-			DownPitch = 0.7,
-			UpPitch = 0.95, -- ... and a little higher
-			PitchSpread = 0.08,
-			Tone = 1600, -- Hz; highs above this are softened
+			DownVolume = 0.15,
+			UpVolume = 0.09, -- picking it up is lighter ...
+			DownPitch = 0.9,
+			UpPitch = 1.05, -- ... and a little higher
+			PitchSpread = 0.06,
+			SoftTone = 1500, -- Hz; highs above this are softened: more for gentle ones ...
+			HardTone = 3200, -- ... than for hard ones
+			BodyVolume = 0.16, -- the tock under it, only when it comes down
+			BodyPart = { 0, 0.14 }, -- s
+			BodyPitch = 0.47,
+			BodyTone = 700, -- Hz
 			Gap = 0.15, -- s between two of the same kind
 		},
 		OthersVolume = 0.8, -- share, for everyone else's stick
