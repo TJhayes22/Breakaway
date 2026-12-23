@@ -1,0 +1,251 @@
+--!strict
+-- PuckSounds (client only, sound only): the puck against sticks, boards, glass and ice.
+-- The simulation reports how the puck's velocity changed each step and what changed it
+-- (Simulation.SetPuckHook), so every sound is a real hit, on the step it happens, as loud as
+-- it was hard:
+--   * Stick: a tap, picked at random from many. From ShotPower up a crack joins in, with a
+--     low thump under it.
+--   * Boards and glass, and the puck landing on the ice.
+-- Someone else's hit is often only found when this screen is corrected, so corrected steps
+-- count too; hits are matched by simulation frame so none plays twice. If the correction
+-- brings the puck already hit, the jump in its velocity next to a stick is used instead.
+-- Sounds come from where the puck was. Silent during goal replays. Not here yet: posts and
+-- net (need clips), and the puck hitting bodies.
+-- Settings: Config.Sound.Puck.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+
+local Config = require(ReplicatedStorage.Config)
+local Simulation = require(ReplicatedStorage.Simulation) :: any
+local PuckRink = require(ReplicatedStorage.Simulation.PuckRink)
+
+local C = Config.Sound.Puck
+if not Config.Sound.Enabled then
+	return
+end
+
+local WALL_ZONE = 0.3 -- studs from the boards that still count as a boards hit
+local GRAVITY_STEP = Config.World.Gravity / 60
+local localPlayer = Players.LocalPlayer
+local puck = workspace:WaitForChild("Puck") :: BasePart
+local match = ReplicatedStorage:WaitForChild("Match")
+
+-- ===== Voices: a few players per recording, reused in turn =====
+type Voice = {
+	player: AudioPlayer,
+	tone: AudioFilter,
+	point: Attachment,
+	volume: number,
+	stopAt: number, -- time in the recording where this clip ends
+}
+local folder = Instance.new("Folder")
+folder.Name = "PuckSounds"
+folder.Parent = SoundService
+
+local function wire(from: Instance, to: Instance)
+	local w = Instance.new("Wire")
+	w.SourceInstance = from
+	w.TargetInstance = to
+	w.Parent = to
+end
+
+local voices: { Voice } = {}
+local function pool(name: string, asset: string, count: number): { Voice }
+	local list = {}
+	for i = 1, count do
+		local player = Instance.new("AudioPlayer")
+		player.Name = name .. i
+		player.Asset = asset
+		player.Parent = folder
+		local tone = Instance.new("AudioFilter")
+		tone.FilterType = Enum.AudioFilterType.Lowpass12dB
+		tone.Parent = player
+		local point = Instance.new("Attachment")
+		point.Name = "PuckSound"
+		point.Parent = workspace.Terrain
+		local emitter = Instance.new("AudioEmitter")
+		emitter:SetDistanceAttenuation({ [C.NearDistance] = 1, [C.FarDistance * 0.4] = 0.4, [C.FarDistance] = 0 })
+		emitter.Parent = point
+		wire(player, tone)
+		wire(tone, emitter)
+		local voice: Voice = { player = player, tone = tone, point = point, volume = 0, stopAt = 0 }
+		table.insert(list, voice)
+		table.insert(voices, voice)
+	end
+	return list
+end
+local taps = pool("Tap", C.Taps, 6)
+local slaps = pool("Slap", C.Slap, 8)
+local drops = pool("Drop", C.Drop, 3)
+local nextVoice: { [any]: number } = {}
+
+local function play(list: { Voice }, clip: { number }, at: Vector3, volume: number, pitch: number, tone: number)
+	local i = (nextVoice[list] or 0) % #list + 1
+	nextVoice[list] = i
+	local v = list[i]
+	if not v.player.IsReady then
+		return
+	end
+	v.player:Stop()
+	v.point.WorldPosition = at
+	v.volume = volume
+	v.stopAt = clip[2]
+	v.tone.Frequency = tone
+	v.player.Volume = volume
+	v.player.PlaybackSpeed = pitch * (1 + (math.random() * 2 - 1) * C.PitchSpread)
+	v.player.TimePosition = clip[1]
+	v.player:Play()
+end
+
+-- A random clip, never the same one twice in a row.
+local lastClip: { [any]: number } = {}
+local function pick(clips: { { number } }): { number }
+	local i = math.random(#clips - 1)
+	if i >= (lastClip[clips] or #clips) then
+		i += 1
+	end
+	lastClip[clips] = i
+	return clips[i]
+end
+
+-- ===== What the simulation reported since the last frame =====
+type Hit = { kind: "Stick" | "Boards" | "Ice", power: number, at: Vector3, mine: boolean, frame: number, rerun: boolean, guess: boolean? }
+local hits: { Hit } = {}
+local mySkater = "Skater_" .. localPlayer.Name
+local newest = 0 -- latest simulation frame reported
+-- This screen's last known puck at the end of each frame, to spot jumps.
+type Past = { frame: number, velocity: Vector3, at: Vector3 }
+local PAST = 64
+local past: { [number]: Past } = {}
+
+Simulation.SetPuckHook(function(from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, frame: number, rerun: boolean)
+	newest = math.max(newest, frame)
+	if #hits > 60 then
+		return -- no frames drawn for a while (window hidden): don't pile up
+	end
+	local at = puck.Position
+	local before = past[(frame - 1) % PAST]
+	if rerun and before and before.frame == frame - 1 then
+		local jump = (from - before.velocity) * Vector3.new(1, 0, 1)
+		if jump.Magnitude >= C.JumpMin and (at - before.at).Magnitude < C.JumpReach * 2 then
+			table.insert(hits, { kind = "Stick", power = jump.Magnitude, at = before.at, mine = false, frame = frame, rerun = true, guess = true })
+		end
+	end
+	past[frame % PAST] = { frame = frame, velocity = afterRink, at = at }
+	if toucher then
+		local power = (afterStick - from).Magnitude
+		if power >= C.Stick.MinPower then
+			table.insert(hits, { kind = "Stick", power = power, at = at, mine = toucher.Name == mySkater, frame = frame, rerun = rerun })
+		end
+	end
+	local dx, dz = afterRink.X - afterStick.X, afterRink.Z - afterStick.Z
+	local side = math.sqrt(dx * dx + dz * dz)
+	if side >= C.Boards.MinPower and PuckRink.wallDistance(at.X, at.Z) > -WALL_ZONE then
+		table.insert(hits, { kind = "Boards", power = side, at = at, mine = false, frame = frame, rerun = rerun })
+	end
+	local falling = GRAVITY_STEP - afterStick.Y
+	if falling >= C.Ice.MinPower and afterRink.Y > afterStick.Y + C.Ice.MinPower and at.Y < 1 then
+		table.insert(hits, { kind = "Ice", power = falling, at = at, mine = false, frame = frame, rerun = rerun })
+	end
+end)
+
+-- ===== Playing them =====
+type Heard = { frame: number, power: number }
+local played: { [string]: { Heard } } = { Stick = {}, Boards = {}, Ice = {} }
+
+local function range(x: number, low: number, high: number): number
+	return math.clamp((x - low) / (high - low), 0, 1)
+end
+local function toneFor(t: number): number
+	return C.SoftTone * (C.HardTone / C.SoftTone) ^ t
+end
+
+local function stick(h: Hit)
+	local S = C.Stick
+	local share = if h.mine then 1 else S.OthersVolume
+	local tap = range(h.power, S.MinPower, S.ShotPower)
+	local shot = range(h.power, S.ShotPower, S.FullPower)
+	local tapLoud = (S.TapSoftest + (1 - S.TapSoftest) * tap) * (1 - (1 - S.TapInShot) * shot)
+	play(taps, pick(if h.power >= S.HardPower then C.HardTaps else C.SoftTaps), h.at, S.TapVolume * share * tapLoud, 0.95 + 0.1 * tap, toneFor(tap))
+	if shot > 0 then
+		local loud = 0.35 + 0.65 * shot
+		play(slaps, C.CrackPart, h.at, S.CrackVolume * share * loud, 0.95 + 0.1 * shot, toneFor(0.5 + 0.5 * shot))
+		play(slaps, C.CrackPart, h.at, S.ThumpVolume * share * loud, S.ThumpPitch, S.ThumpTone)
+	end
+end
+
+-- Whose blade is nearest to a guessed hit, if any is close enough.
+local function bladeNear(at: Vector3): Model?
+	local best, who = C.JumpReach, nil
+	for _, skater in workspace.Skaters:GetChildren() do
+		local held = skater:FindFirstChild("Stick")
+		local blade = held and held:FindFirstChild("Blade")
+		if blade and blade:IsA("BasePart") then
+			local d = (blade.Position - at).Magnitude
+			if d < best then
+				best, who = d, skater :: Model
+			end
+		end
+	end
+	return who
+end
+
+local function heard(h: Hit)
+	if h.rerun and (newest - h.frame) / 60 > C.LateMax then
+		return
+	end
+	-- Too close to one already played (or the same one, re-run), unless clearly stronger.
+	local list = played[h.kind]
+	local gap = if h.rerun then C.LateMatch else (C :: any)[h.kind].Gap
+	for _, p in list do
+		if math.abs(h.frame - p.frame) / 60 < gap and h.power < p.power * C.Stick.Stronger then
+			return
+		end
+	end
+	if h.guess then
+		local who = bladeNear(h.at)
+		if not who then
+			return
+		end
+		h.mine = who.Name == mySkater
+	end
+	table.insert(list, { frame = h.frame, power = h.power })
+	if #list > 8 then
+		table.remove(list, 1)
+	end
+	if h.kind == "Stick" then
+		stick(h)
+	elseif h.kind == "Boards" then
+		local B = C.Boards
+		local t = range(h.power, B.MinPower, B.FullPower)
+		local glass = h.at.Y > Config.Rink.BoardHeight
+		play(slaps, C.BoardsPart, h.at, B.Volume * (0.12 + 0.88 * t), if glass then B.GlassPitch else 1, toneFor(t))
+	else
+		local I = C.Ice
+		local t = range(h.power, I.MinPower, I.FullPower)
+		play(drops, C.IcePart, h.at, I.Volume * (0.15 + 0.85 * t), 1, toneFor(0.3 + 0.7 * t))
+	end
+end
+
+RunService.PreRender:Connect(function()
+	if match:GetAttribute("State") ~= "Replay" then
+		for _, h in hits do
+			heard(h)
+		end
+	end
+	table.clear(hits)
+	-- Fade each clip out at its end, before the recording's next sound.
+	for _, v in voices do
+		if v.player.IsPlaying then
+			local left = (v.stopAt - v.player.TimePosition) / math.max(v.player.PlaybackSpeed, 0.01)
+			if left <= 0 then
+				v.player:Stop()
+			else
+				v.player.Volume = v.volume * math.min(left / C.FadeOut, 1)
+			end
+		end
+	end
+end)

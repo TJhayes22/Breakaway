@@ -4,7 +4,7 @@ Client-side only: each player's computer watches the puck and skaters and plays 
 
 | Stage | Sounds | Status |
 |---|---|---|
-| 1. Puck | stick, boards, glass, post, net, ice landing, saves | needs audio |
+| 1. Puck | stick, boards, glass, post, net, ice landing, saves | stick, boards, glass and ice built 2026-12-22, awaiting playtest; post, net and saves to do |
 | 2. Skating and hits | skating loop, hard stops, checks, falls | glide and scrape layers built 2026-12-22, awaiting playtest |
 | 3. Match and arena | horn, whistle, buzzer, crowd, hum | needs audio |
 
@@ -18,3 +18,11 @@ Goal (user, 2026-12-22): everything should sound super satisfying. Your own skat
 - Silent when standing, in the air, knocked down or during a replay.
 - Your own plays straight to the speakers; others' come from their position, on an Attachment under Terrain moved every frame. `AudioEmitter.PositionInstance` is documented but not enabled yet (2026-12-22).
 - Limits: no separate strides yet (needs single-stride clips); replays have no sound.
+
+## Puck (`PuckSounds`)
+
+- The simulation reports each step's puck velocity before the sticks, after them, and after the boards, ice and goals, plus whose stick touched it (`Simulation.SetPuckHook`, client only, read-only). Hits are therefore exact, and as loud as they were hard.
+- Stick: random taps from a stickhandling recording; from 25 studs/s a crack joins in, with a low thump under it (the crack slowed down with only its lows kept).
+- Boards, glass (the boards clip, pitched up, until there's a real one) and landing on the ice.
+- **Others' hits arrive as corrections.** Re-run steps count too, matched by simulation frame so nothing doubles. When a correction brings the puck already hit, a jump in its velocity next to a blade counts as that hit. Bot test: 3 of 4 shots heard before that, 12 of 12 after, about 0.07 s behind the server.
+- To do: posts, net, goalie saves (bodies are hit through Roblox's own collisions, so not reported here), stick on ice, sticks, boards and posts.

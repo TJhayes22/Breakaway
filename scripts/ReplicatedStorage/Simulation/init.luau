@@ -152,6 +152,7 @@ end
 -- Server only: called at the end of every simulation step (MatchServer's goal check and
 -- touch log). toucher = the skater whose stick last pushed on the puck this step, or nil.
 local serverStepHook: ((puck: BasePart?, toucher: Model?) -> ())? = nil
+local puckHook: ((from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, frame: number, rerun: boolean) -> ())? = nil
 
 -- A skater (player or test bot): read its inputs, skate, move its stick.
 local function stepSkater(rec: SkaterRecord, dt: number, frozen: boolean, practice: boolean)
@@ -257,10 +258,16 @@ local function step(dt: number)
 			-- puck's start position to land where the blade pushed it, so the goal check has
 			-- to sweep from here (else a blade pinning the puck on the net pushed it through).
 			local before = puck.Position
+			local v0 = puck.AssemblyLinearVelocity
 			touchedBy = StickPuckContact.step(puck, stickPieces, dt)
 			-- Last, so nothing leaves the step inside the ice or a wall, and the result is what
 			-- the engine integrates this step.
+			local v1 = puck.AssemblyLinearVelocity
 			PuckRink.step(puck, dt, before)
+			if puckHook then
+				local toucher = if touchedBy then pieceOwner[touchedBy] else nil
+				puckHook(v0, v1, puck.AssemblyLinearVelocity, toucher, InputNet.frame(), RunService:IsResimulating())
+			end
 		end
 	end
 	if serverStepHook then
@@ -274,6 +281,17 @@ end
 function Simulation.SetServerStepHook(fn: ((puck: BasePart?, toucher: Model?) -> ())?)
 	assert(isServer, "SetServerStepHook is server only")
 	serverStepHook = fn
+end
+
+-- Client only, for sounds (PuckSounds): called once per step with the puck's velocity before
+-- the sticks, after them, and after the boards, ice and goals, whose stick touched it, the
+-- step's frame number, and whether it's a re-run after a correction (the same frames again).
+-- Runs inside the simulation: it must only read, and keep what it needs for later.
+function Simulation.SetPuckHook(
+	fn: ((from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, frame: number, rerun: boolean) -> ())?
+)
+	assert(not isServer, "SetPuckHook is client only")
+	puckHook = fn
 end
 
 -- Registration happens OUTSIDE the simulation (events + WaitForChild are not simulation-safe).

@@ -668,6 +668,58 @@ Config.PuckLanding = {
 -- simulation.
 Config.Sound = {
 	Enabled = true,
+	-- The puck (StarterPlayerScripts.PuckSounds). Powers are studs/s of speed the puck gained,
+	-- lost or turned in the hit. Clips are cut from Creator Store recordings: {start, end} in s.
+	Puck = {
+		Taps = "rbxassetid://9114814381", -- "Hockey Stick Puck Movement 2 (SFX)"
+		Slap = "rbxassetid://9125608141", -- "Hockey Shots Slap Shots Hit Boards Stick Hit (SFX)"
+		Drop = "rbxassetid://9114812564", -- "Hockey Puck Drop Slap On Ice Bounces 15 (SFX)"
+		-- Clean single taps, softer and harder ones.
+		SoftTaps = {
+			{ 0.685, 0.87 }, { 2.236, 2.42 }, { 4.001, 4.18 }, { 4.570, 4.70 },
+			{ 9.999, 10.17 }, { 16.453, 16.63 }, { 18.071, 18.22 }, { 14.159, 14.34 },
+		},
+		HardTaps = {
+			{ 5.264, 5.44 }, { 6.646, 6.78 }, { 7.720, 7.90 }, { 14.589, 14.77 }, { 14.874, 15.05 },
+			{ 15.675, 15.85 }, { 15.920, 16.10 }, { 18.857, 19.04 }, { 10.180, 10.36 },
+		},
+		CrackPart = { 1.412, 1.95 }, -- in Slap: the stick hitting the puck
+		BoardsPart = { 2.034, 2.62 }, -- in Slap: the puck hitting the boards
+		IcePart = { 0.210, 0.75 }, -- in Drop
+		Stick = {
+			MinPower = 4, -- weaker touches are silent, so a carried puck doesn't buzz
+			HardPower = 15, -- harder taps are used from here
+			ShotPower = 25, -- the crack and thump come in here ...
+			FullPower = 75, -- ... and are loudest from here
+			-- 2026-12-22 playtest: taps louder (was 0.7, softest 0.2), shots quieter (were 0.9, 1.4).
+			TapVolume = 1, -- at ShotPower
+			TapSoftest = 0.45, -- share of TapVolume for the lightest touch
+			TapInShot = 0.5, -- share of the tap left in a FullPower shot, under the crack
+			CrackVolume = 0.45, -- at FullPower
+			ThumpVolume = 0.75, -- at FullPower: the crack again, slowed down with only its lows kept
+			ThumpPitch = 0.5,
+			ThumpTone = 350, -- Hz
+			Gap = 0.09, -- s between sounds, unless a hit is Stronger times the last one
+			Stronger = 1.8,
+			OthersVolume = 0.85, -- share, for hits by anyone else's stick
+		},
+		Boards = { MinPower = 5, FullPower = 90, Volume = 0.45, GlassPitch = 1.35, Gap = 0.08 },
+		Ice = { MinPower = 3, FullPower = 25, Volume = 0.4, Gap = 0.08 },
+		-- Others' hits often reach this screen as a correction, a moment late. One is played if it
+		-- happened within LateMax (s), and nothing like it was heard within LateMatch of it.
+		LateMax = 0.35,
+		LateMatch = 0.15,
+		-- A correction can also bring the puck already hit, with no step showing the hit. A jump
+		-- of JumpMin (studs/s) with a blade within JumpReach (studs) counts as that stick's hit.
+		JumpMin = 8,
+		JumpReach = 5,
+		SoftTone = 2500, -- Hz; weak hits are duller ...
+		HardTone = 14000, -- ... and strong ones crisp
+		PitchSpread = 0.07, -- each sound is up to this much higher or lower
+		FadeOut = 0.05, -- s at the end of a clip
+		NearDistance = 14, -- studs; full volume within this
+		FarDistance = 160, -- and silent past this
+	},
 	-- Skating (StarterPlayerScripts.SkateSounds): two layers per skater, both from one
 	-- recording. Glide is a soft hiss that follows speed; Dig is the scrape of the edges
 	-- biting, in hard turns, carves and stops. Volumes can go above 1 (the recording is quiet).
