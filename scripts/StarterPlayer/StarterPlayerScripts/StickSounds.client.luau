@@ -1,10 +1,12 @@
 --!strict
--- StickSounds (client only, sound only): stick blades on the ice.
+-- StickSounds (client only, sound only): stick blades on the ice, boards and posts.
 --   * Scrape: a soft, dry slide that follows how fast the blade is really being moved over
 --     the ice. It counts movement relative to the skater, plus a small share of their skating,
 --     so just skating with the blade down doesn't drone.
 --   * Knock: the blade coming down on the ice, as loud as it fell fast, and a lighter one
 --     when it's picked up.
+--   * Touch: the blade hitting the boards or glass, or a post or crossbar, as hard as it was
+--     closing in. Found from the blade's distance to them each frame.
 -- Every sound comes from the blade itself. It only reads the blades, so it can't affect the
 -- simulation. Silent during goal replays and while knocked down.
 -- Settings: Config.Sound.Stick.
@@ -15,9 +17,10 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Config)
+local PuckRink = require(ReplicatedStorage.Simulation.PuckRink)
 
 local C = Config.Sound.Stick
-local SCRAPE, KNOCK = C.Scrape, C.Knock
+local SCRAPE, KNOCK, TOUCH = C.Scrape, C.Knock, C.Touch
 if not Config.Sound.Enabled then
 	return
 end
@@ -28,7 +31,22 @@ local localPlayer = Players.LocalPlayer
 local skaterFolder = workspace:WaitForChild("Skaters")
 local match = ReplicatedStorage:WaitForChild("Match")
 
+-- What the blade can hit, besides the ice: how far off it was, and its own voice.
+type Surface = {
+	gap: number, -- studs, last frame
+	closing: number, -- how fast it has been closing in lately, studs/s
+	away: boolean,
+	hitAt: number, -- os.clock
+	settings: any, -- Config.Sound.Stick.Touch.Boards or .Post
+	player: AudioPlayer,
+	wood: AudioPlayer,
+	volume: number,
+	woodVolume: number,
+}
 type Stick = {
+	boards: Surface,
+	post: Surface,
+	lastCF: CFrame, -- the blade, last frame
 	root: BasePart,
 	blade: BasePart,
 	folder: Folder,
@@ -96,8 +114,24 @@ local function build(skater: Instance, root: BasePart, blade: BasePart): Stick
 	scrape.Looping = true
 	local knock, knockTone = source("Knock", KNOCK.Asset, Enum.AudioFilterType.Lowpass12dB, KNOCK.HardTone, holder, emitter)
 	local body = source("KnockBody", KNOCK.Asset, Enum.AudioFilterType.Lowpass12dB, KNOCK.BodyTone, holder, emitter)
+	local function surface(name: string, settings: any): Surface
+		return {
+			gap = 0,
+			closing = 0,
+			away = false,
+			hitAt = 0,
+			settings = settings,
+			player = (source(name, settings.Asset, Enum.AudioFilterType.Lowpass12dB, settings.Tone, holder, emitter)),
+			wood = (source(name .. "Wood", Config.Sound.Hits.Clack.Asset, Enum.AudioFilterType.Lowpass12dB, TOUCH.WoodTone, holder, emitter)),
+			volume = 0,
+			woodVolume = 0,
+		}
+	end
 	holder.Parent = folder
 	return {
+		boards = surface("Boards", TOUCH.Boards),
+		post = surface("Post", TOUCH.Post),
+		lastCF = blade.CFrame,
 		root = root,
 		blade = blade,
 		folder = holder,
@@ -192,6 +226,98 @@ local function knock(s: Stick, speed: number, down: boolean)
 	end
 end
 
+-- ===== Boards and posts =====
+local R, G = Config.Rink, Config.Goal
+local FAR = 3 -- studs: no need to measure exactly past this
+-- Posts and crossbars, as lines through their middle.
+local BARS: { { Vector3 } } = {}
+for _, side in { -1, 1 } do
+	local x = R.Center.X + side * (R.HalfLength - G.LineFromEnd)
+	local z, top = G.Width / 2 + G.BarRadius, ICE_Y + G.Height + G.BarRadius
+	for _, bar in {
+		{ Vector3.new(x, ICE_Y, R.Center.Z + z), Vector3.new(x, top, R.Center.Z + z) },
+		{ Vector3.new(x, ICE_Y, R.Center.Z - z), Vector3.new(x, top, R.Center.Z - z) },
+		{ Vector3.new(x, top, R.Center.Z - z), Vector3.new(x, top, R.Center.Z + z) },
+	} do
+		table.insert(BARS, bar)
+	end
+end
+
+local function boardsGap(blade: BasePart): number
+	-- PuckRink measures to the boards moved in by the puck's radius.
+	local at = blade.Position
+	local gap = Config.Puck.Radius - PuckRink.wallDistance(at.X, at.Z)
+	if gap > FAR then
+		return FAR
+	end
+	local half = blade.Size / 2
+	for _, x in { -half.X, half.X } do
+		for _, y in { -half.Y, half.Y } do
+			for _, z in { -half.Z, half.Z } do
+				local p = blade.CFrame:PointToWorldSpace(Vector3.new(x, y, z))
+				gap = math.min(gap, Config.Puck.Radius - PuckRink.wallDistance(p.X, p.Z))
+			end
+		end
+	end
+	return gap
+end
+
+local function postGapAt(cf: CFrame, half: Vector3): number
+	local best = FAR
+	for _, bar in BARS do
+		local a, along = bar[1], bar[2] - bar[1]
+		local function nearest(p: Vector3): Vector3
+			return a + along * math.clamp((p - a):Dot(along) / along:Dot(along), 0, 1)
+		end
+		if (nearest(cf.Position) - cf.Position).Magnitude < FAR then
+			for i = -4, 4 do
+				local p = cf:PointToWorldSpace(Vector3.new(half.X * i / 4, 0, 0))
+				local q = cf:PointToObjectSpace(nearest(p))
+				local onBlade = Vector3.new(math.clamp(q.X, -half.X, half.X), math.clamp(q.Y, -half.Y, half.Y), math.clamp(q.Z, -half.Z, half.Z))
+				best = math.min(best, (q - onBlade).Magnitude - G.BarRadius)
+			end
+		end
+	end
+	return best
+end
+
+-- The closest it came since the last frame: a post is thin, and a quick swing glances off it
+-- between two frames. Someone else's whole swing can arrive in one frame (seen: 4.8 studs);
+-- further than MAX_JUMP is a stick put somewhere else, not swung.
+local PATH = 12
+local MAX_JUMP = 6
+local function postGap(blade: BasePart, last: CFrame): number
+	local cf, half = blade.CFrame, blade.Size / 2
+	local best = postGapAt(cf, half)
+	local moved = (cf.Position - last.Position).Magnitude
+	if moved > 0.05 and moved < MAX_JUMP and (best < FAR or postGapAt(last, half) < FAR) then
+		for k = 1, PATH - 1 do
+			best = math.min(best, postGapAt(last:Lerp(cf, k / PATH), half))
+		end
+	end
+	return best
+end
+
+local function touch(s: Stick, on: Surface, gap: number, quiet: boolean, now: number, dt: number)
+	on.closing = math.max(on.closing * math.exp(-dt / 0.05), math.min((on.gap - gap) / dt, MAX_SPEED))
+	on.gap = gap
+	if gap > TOUCH.AwayGap then
+		on.away = true
+	elseif gap < TOUCH.TouchGap and on.away then
+		on.away = false
+		if not quiet and on.closing >= TOUCH.MinSpeed and now - on.hitAt > TOUCH.Gap then
+			on.hitAt = now
+			local loud = s.share * (TOUCH.Softest + (1 - TOUCH.Softest) * range(on.closing, TOUCH.MinSpeed, TOUCH.FullSpeed))
+			local vary = 1 + (math.random() * 2 - 1) * TOUCH.PitchSpread
+			on.volume, on.woodVolume = loud * on.settings.Volume, loud * on.settings.WoodVolume
+			start(on.player, on.settings.Part[1], on.volume, on.settings.Pitch * vary)
+			start(on.wood, TOUCH.WoodPart[1], on.woodVolume, TOUCH.WoodPitch * vary)
+		end
+	end
+	fadeOut(on.player, on.settings.Part, on.volume)
+	fadeOut(on.wood, TOUCH.WoodPart, on.woodVolume)
+end
+
 RunService.PreRender:Connect(function(dt: number)
 	local replay = match:GetAttribute("State") == "Replay"
 	local now = os.clock()
@@ -248,5 +374,9 @@ RunService.PreRender:Connect(function(dt: number)
 		end
 		fadeOut(s.knock, s.knockPart, s.knockVolume)
 		fadeOut(s.body, KNOCK.BodyPart, s.bodyVolume)
+
+		touch(s, s.boards, boardsGap(blade), quiet, now, dt)
+		touch(s, s.post, postGap(blade, s.lastCF), quiet, now, dt)
+		s.lastCF = blade.CFrame
 	end
 end)

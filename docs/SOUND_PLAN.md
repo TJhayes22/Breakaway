@@ -6,7 +6,7 @@ Client-side only: each player's computer watches the puck and skaters and plays 
 |---|---|---|
 | 1. Puck | stick, boards, glass, post, net, ice landing, saves | stick, boards, glass and ice built 2026-12-22, post, net and saves added |
 | 2. Skating and hits | skating loop, hard stops, checks, falls | glide and scrape layers built 2026-12-22, awaiting playtest |
-| 3. Match and arena | horn, whistle, buzzer, crowd, hum | horn and buzzer built 2026-12-22, awaiting playtest; whistle, crowd and hum need audio |
+| 3. Match and arena | horn, whistle, buzzer, crowd, hum | horn and buzzer built 2026-12-22, awaiting playtest; cheer and goal song added; no whistle or hum |
 
 Goal (user, 2026-12-22): everything should sound super satisfying. Your own skating stays in the background; others change with speed and distance.
 
@@ -36,7 +36,7 @@ Goal (user, 2026-12-22): everything should sound super satisfying. Your own skat
 - **Knock:** "Hockey Stick Single Hits On Ice Taps 7 (SFX)" (9114814913) when the blade comes down, as loud and bright as it fell fast: lowered, softened, most of its echo cut, with a deep "tock" under it (the same clip at 0.47 speed, lows only). Picking it up plays only the clip's small second bounce, quietly.
 - Blade speed is measured from its position each frame: another player's blade reads velocity 0 on this screen.
 - The scrape has no clip of its own yet; a real stick-on-ice scrape could replace the filtered one.
-- To do: boards and posts.
+- **Boards and posts:** the blade's distance to them each frame (its whole path, for the thin posts) tells when it hits and how fast. A small wood clack over a little of the puck's boards or post recording. Rubbing along them is silent.
 
 ## Match (`MatchSounds`)
 
@@ -54,7 +54,7 @@ Goal (user, 2026-12-22): everything should sound super satisfying. Your own skat
 - **Stick on stick:** "Wood Chopping Exterior Single Hits 12 (SFX)" (9120808574), as hard as the sticks were closing (`Simulation.SetStickHook`, client only, read-only). One clack per touch: sticks held together stay quiet, and steps re-run by corrections don't repeat it.
 - Goalies make no thud of their own, but skating into one does.
 
-## Still to do
+## Not doing
 
-- Stick on boards and posts (reuse the boards and post clips).
-- Need clips: whistle, building hum. Swappable goal songs are in BACKLOG.md.
+- Whistle and building hum (user, 2026-12-22: not needed).
+- Swappable goal songs: later, in BACKLOG.md.

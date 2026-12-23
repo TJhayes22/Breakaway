@@ -942,6 +942,22 @@ Config.Sound = {
 			BodyTone = 700, -- Hz
 			Gap = 0.15, -- s between two of the same kind
 		},
+		-- The blade hitting the boards or glass, and the posts or crossbar: a small wood clack
+		-- (Hits.Clack.Asset) over a little of the puck's boards or post recording.
+		Touch = {
+			Boards = { Asset = "rbxassetid://9125608141", Part = { 2.045, 2.6 }, Volume = 0.13, Pitch = 1.25, Tone = 3000, WoodVolume = 0.16 },
+			Post = { Asset = "rbxassetid://9116765275", Part = { 0.098, 0.8 }, Volume = 0.13, Pitch = 0.75, Tone = 7000, WoodVolume = 0.12 },
+			WoodPart = { 0, 0.25 },
+			WoodPitch = 1.15,
+			WoodTone = 3500, -- Hz; highs above this are softened
+			TouchGap = 0.05, -- studs; closer than this is touching (the simulation keeps 0.01)
+			AwayGap = 0.25, -- it must have been this far off for a new hit
+			MinSpeed = 6, -- studs/s it closes in with where it's softest ...
+			FullSpeed = 50, -- ... and loudest
+			Softest = 0.3, -- share of the volume at MinSpeed
+			PitchSpread = 0.06,
+			Gap = 0.15, -- s between two hits
+		},
 		OthersVolume = 0.8, -- share, for everyone else's stick
 		NearDistance = 8, -- studs; full volume within this
 		FarDistance = 55, -- and silent past this
