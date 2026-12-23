@@ -25,4 +25,12 @@ Goal (user, 2026-12-22): everything should sound super satisfying. Your own skat
 - Stick: random taps from a stickhandling recording; from 25 studs/s a crack joins in, with a low thump under it (the crack slowed down with only its lows kept).
 - Boards, glass (the boards clip, pitched up, until there's a real one) and landing on the ice.
 - **Others' hits arrive as corrections.** Re-run steps count too, matched by simulation frame so nothing doubles. When a correction brings the puck already hit, a jump in its velocity next to a blade counts as that hit. Bot test: 3 of 4 shots heard before that, 12 of 12 after, about 0.07 s behind the server.
-- To do: posts, net, goalie saves (bodies are hit through Roblox's own collisions, so not reported here), stick on ice, sticks, boards and posts.
+- To do: posts, net, goalie saves (bodies are hit through Roblox's own collisions, so not reported here).
+
+## Stick on the ice (`StickSounds`)
+
+- **Scrape:** the skating recording's calm part through a band-pass filter. Follows how fast the blade moves relative to the skater; skating alone barely counts, so it doesn't drone. Only while the blade's lowest corner is on the ice.
+- **Knock:** soft stickhandling taps, deep and muffled (the puck drop recording was too loud and too much like the puck landing), when the blade comes down (as loud as it fell fast), and a lighter, higher one when it's picked up.
+- Blade speed is measured from its position each frame: another player's blade reads velocity 0 on this screen.
+- No new clips so far; a real stick-on-ice scrape could replace the filtered one.
+- To do: stick on stick, boards and posts.

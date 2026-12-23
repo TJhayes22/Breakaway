@@ -695,15 +695,15 @@ Config.Sound = {
 			TapVolume = 1, -- at ShotPower
 			TapSoftest = 0.45, -- share of TapVolume for the lightest touch
 			TapInShot = 0.5, -- share of the tap left in a FullPower shot, under the crack
-			CrackVolume = 0.45, -- at FullPower
-			ThumpVolume = 0.75, -- at FullPower: the crack again, slowed down with only its lows kept
+			CrackVolume = 0.36, -- at FullPower
+			ThumpVolume = 0.6, -- at FullPower: the crack again, slowed down with only its lows kept
 			ThumpPitch = 0.5,
 			ThumpTone = 350, -- Hz
 			Gap = 0.09, -- s between sounds, unless a hit is Stronger times the last one
 			Stronger = 1.8,
 			OthersVolume = 0.85, -- share, for hits by anyone else's stick
 		},
-		Boards = { MinPower = 5, FullPower = 90, Volume = 0.45, GlassPitch = 1.35, Gap = 0.08 },
+		Boards = { MinPower = 5, FullPower = 90, Volume = 0.36, GlassPitch = 1.35, Gap = 0.08 },
 		Ice = { MinPower = 3, FullPower = 25, Volume = 0.4, Gap = 0.08 },
 		-- Others' hits often reach this screen as a correction, a moment late. One is played if it
 		-- happened within LateMax (s), and nothing like it was heard within LateMatch of it.
@@ -719,6 +719,45 @@ Config.Sound = {
 		FadeOut = 0.05, -- s at the end of a clip
 		NearDistance = 14, -- studs; full volume within this
 		FarDistance = 160, -- and silent past this
+	},
+	-- Sticks on the ice (StarterPlayerScripts.StickSounds): a soft scrape while the blade slides,
+	-- and a knock when it comes down or is picked up.
+	Stick = {
+		TouchHeight = 0.06, -- studs: the blade is on the ice when its lowest point is below this (it rests at 0.026)
+		Scrape = {
+			Asset = "rbxassetid://9114869118", -- the skating recording's calm part, made drier
+			Part = NumberRange.new(5.1, 7.4), -- s
+			MinSpeed = 4, -- studs/s of blade movement where it starts ...
+			FullSpeed = 45, -- ... and where it's loudest
+			SkateShare = 0.12, -- how much plain skating counts, so skating alone barely scrapes
+			Volume = 2.5, -- at FullSpeed (the recording is quiet, and the band keeps little of it)
+			LowPitch = 0.7, -- slow and fast
+			HighPitch = 1.15,
+			LowTone = 900, -- Hz; the band that's kept, slow and fast
+			HighTone = 2600,
+			Attack = 0.03, -- s to come in
+			Release = 0.14, -- s to die away
+		},
+		Knock = {
+			-- Soft taps of the stickhandling recording, deep and muffled. (The puck drop recording
+			-- was tried: too loud, and too much like the puck landing; 2026-12-22.)
+			Asset = "rbxassetid://9114814381",
+			Clips = { { 0.685, 0.87 }, { 2.236, 2.42 }, { 4.001, 4.18 }, { 4.570, 4.70 }, { 16.453, 16.63 } }, -- s
+			LiftHeight = 0.15, -- studs the blade must rise to count as picked up
+			MinSpeed = 3, -- studs/s it comes down (or goes up) with where it's softest ...
+			FullSpeed = 35, -- ... and loudest
+			Softest = 0.4, -- share of the volume at MinSpeed
+			DownVolume = 1.8, -- (above 1: the muffling takes most of it away)
+			UpVolume = 0.8, -- picking it up is lighter ...
+			DownPitch = 0.7,
+			UpPitch = 0.95, -- ... and a little higher
+			PitchSpread = 0.08,
+			Tone = 1600, -- Hz; highs above this are softened
+			Gap = 0.15, -- s between two of the same kind
+		},
+		OthersVolume = 0.8, -- share, for everyone else's stick
+		NearDistance = 8, -- studs; full volume within this
+		FarDistance = 55, -- and silent past this
 	},
 	-- Skating (StarterPlayerScripts.SkateSounds): two layers per skater, both from one
 	-- recording. Glide is a soft hiss that follows speed; Dig is the scrape of the edges
