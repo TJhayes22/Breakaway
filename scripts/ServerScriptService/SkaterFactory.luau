@@ -213,6 +213,42 @@ function SkaterFactory.place(model: Model, position: Vector3, heading: number)
 	blade.AssemblyAngularVelocity = Vector3.zero
 end
 
+-- The first of these spots that's out of everyone's way: Config.Lobby.ClearRadius from every
+-- skater and the puck, and from where they'll be over the next second. If none is, the one with
+-- the most room. `ignore` is the skater being placed.
+function SkaterFactory.clearSpot(spots: { Vector3 }, ignore: Model?): Vector3
+	local movers: { BasePart } = {}
+	local skaters = workspace:FindFirstChild("Skaters")
+	for _, m in if skaters then skaters:GetChildren() else {} do
+		local root = m:FindFirstChild("Root")
+		if m ~= ignore and root and root:IsA("BasePart") then
+			table.insert(movers, root)
+		end
+	end
+	local puck = workspace:FindFirstChild("Puck")
+	if puck and puck:IsA("BasePart") then
+		table.insert(movers, puck)
+	end
+	local flat = Vector3.new(1, 0, 1)
+	local best, bestRoom = spots[1], -1
+	for _, spot in spots do
+		local room = math.huge
+		for _, p in movers do
+			local path = p.AssemblyLinearVelocity * flat -- one second of travel
+			local to = (spot - p.Position) * flat
+			local along = if path.Magnitude > 0.1 then math.clamp(to:Dot(path) / path:Dot(path), 0, 1) else 0
+			room = math.min(room, (to - path * along).Magnitude)
+		end
+		if room >= Config.Lobby.ClearRadius then
+			return spot
+		end
+		if room > bestRoom then
+			best, bestRoom = spot, room
+		end
+	end
+	return best
+end
+
 -- Root height for a skater standing on the ice.
 SkaterFactory.StandY = Config.Skater.BodySize.Y / 2 + 0.05
 

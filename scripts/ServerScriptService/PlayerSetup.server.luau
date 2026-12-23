@@ -1,40 +1,43 @@
 --!strict
--- PlayerSetup: gives each joining player their inputs and a physics skater + stick
--- (built by SkaterFactory). Runs outside the simulation (creates/destroys instances on
--- join/leave only).
+-- PlayerSetup: gives each joining player their inputs and a lobby character (their own Roblox
+-- avatar), and swaps that for a physics skater + stick (built by SkaterFactory) when they go on
+-- the ice, and back (docs/LOBBY_PLAN.md stage 1). Runs outside the simulation (creates/destroys
+-- instances only).
+--   * Player attribute OnIce: true while they have a skater. The client scripts follow it.
+--   * On the ice: ReplicatedStorage.JoinIce(team, position), from the lobby's spot picker. The
+--     server checks the spot is open (TeamSlots) and holds it: player attributes JoinTeam and
+--     JoinPosition. Off: ReplicatedStorage.LeaveIce.
+--   * Going on takes Config.Lobby.JoinCountdown seconds: the player attribute JoinAt holds the
+--     server time it ends (nil = not counting). LeaveIce meanwhile calls it off.
+--   * To MatchServer, going on the ice is a skater appearing and leaving it is one removed, just
+--     as joining and leaving the game were.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
+local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 
 local skaterFolder = workspace:FindFirstChild("Skaters") or Instance.new("Folder")
 skaterFolder.Name = "Skaters"
 skaterFolder.Parent = workspace
 
--- Spread players along the spawn line so two skaters never start inside each other
--- (6 slots, 6 studs apart, centered on the default spawn).
-local function spawnFor(): (CFrame, number)
-	local used: { [number]: boolean } = {}
-	for _, m in skaterFolder:GetChildren() do
-		local slot = m:GetAttribute("SpawnSlot")
-		if typeof(slot) == "number" then
-			used[slot] = true
+-- A free spot on the ice near center, along the line of the default spawn or further back.
+-- During a match MatchServer moves the skater to its team's half right after.
+local function spawnFor(): CFrame
+	local default = SkaterFactory.DefaultSpawn
+	local spots = {}
+	for _, dz in { 0, 12 } do
+		for _, dx in { 0, -12, 12, -24, 24, -36, 36 } do
+			table.insert(spots, default.Position + Vector3.new(dx, 0, dz))
 		end
 	end
-	for slot = 0, 5 do
-		if not used[slot] then
-			return SkaterFactory.DefaultSpawn * CFrame.new((slot - 2.5) * 6, 0, 0), slot
-		end
-	end
-	return SkaterFactory.DefaultSpawn, 0
+	return default.Rotation + SkaterFactory.clearSpot(spots)
 end
 
 local function buildSkater(player: Player): Model
-	local spawn, slot = spawnFor()
-	local model = SkaterFactory.build("Skater_" .. player.Name, spawn)
-	model:SetAttribute("SpawnSlot", slot)
+	local model = SkaterFactory.build("Skater_" .. player.Name, spawnFor())
 	model:SetAttribute("UserId", player.UserId)
 	-- Our own input delivery (Simulation.InputNet, docs/MATCH_PLAN.md §24); F8 switches it.
 	local root = model:FindFirstChild("Root")
@@ -46,18 +49,165 @@ local function buildSkater(player: Player): Model
 end
 
 local skaters: { [Player]: Model } = {}
+local switching: { [Player]: boolean } = {} -- a character is loading or a swap is under way
+local lastSwitch: { [Player]: number } = {}
 
-local function onPlayerAdded(player: Player)
-	local inputs = ReplicatedStorage.Inputs:Clone()
-	inputs.Parent = player
+-- The workspace's gravity is set for the hockey (weak), so lobby characters get an extra pull,
+-- or they'd jump like on the moon.
+local function addPull(character: Model)
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid then
+		return
+	end
+	humanoid.UseJumpPower = true -- a jump height would be worked out from the weak gravity
+	humanoid.JumpPower = 50
+	local at = Instance.new("Attachment")
+	at.Name = "PullAt"
+	at.Parent = root
+	local pull = Instance.new("VectorForce")
+	pull.Name = "Pull"
+	pull.Attachment0 = at
+	pull.ApplyAtCenterOfMass = true
+	pull.RelativeTo = Enum.ActuatorRelativeTo.World
+	pull.Force = Vector3.new(0, -root.AssemblyMass * (Config.Lobby.Gravity - workspace.Gravity), 0)
+	pull.Parent = root
+end
 
+local function toLobby(player: Player)
+	switching[player] = true
+	local model = skaters[player]
+	if model then
+		skaters[player] = nil
+		model:Destroy()
+	end
+	player.ReplicationFocus = nil
+	player:SetAttribute("OnIce", false)
+	local ok, why = pcall(function()
+		player:LoadCharacterAsync()
+	end)
+	switching[player] = nil
+	if not ok then
+		if player.Parent then
+			warn("[PlayerSetup] no lobby character for", player.Name, why)
+		end
+		return
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid then
+		return
+	end
+	addPull(character)
+	humanoid.Died:Once(function()
+		task.wait(Config.Lobby.RespawnTime)
+		if player.Parent and player.Character == character and not switching[player] then
+			toLobby(player)
+		end
+	end)
+end
+
+local function toIce(player: Player)
+	if skaters[player] or switching[player] or not player.Parent then
+		return
+	end
+	local count = 0
+	for _ in skaters do
+		count += 1
+	end
+	if count >= Config.Match.MaxPerTeam * 2 then
+		return
+	end
+	local character = player.Character
+	player.Character = nil
+	if character then
+		character:Destroy()
+	end
 	local model = buildSkater(player)
-	model.Parent = skaterFolder
+	model:SetAttribute("Team", player:GetAttribute("JoinTeam"))
+	model:SetAttribute("Position", player:GetAttribute("JoinPosition"))
 	skaters[player] = model
+	player:SetAttribute("OnIce", true) -- before the skater appears, so its client is ready
+	model.Parent = skaterFolder
 	player.ReplicationFocus = model.PrimaryPart
 end
 
+local countdowns: { [Player]: number } = {} -- goes up with every start and cancel
+
+local function clearJoin(player: Player)
+	player:SetAttribute("JoinAt", nil)
+	player:SetAttribute("JoinTeam", nil)
+	player:SetAttribute("JoinPosition", nil)
+	lastSwitch[player] = os.clock()
+end
+
+local function countDown(player: Player)
+	local this = (countdowns[player] or 0) + 1
+	countdowns[player] = this
+	player:SetAttribute("JoinAt", workspace:GetServerTimeNow() + Config.Lobby.JoinCountdown)
+	task.wait(Config.Lobby.JoinCountdown)
+	while switching[player] and countdowns[player] == this do
+		task.wait() -- a lobby character is just loading (they fell or reset)
+	end
+	if countdowns[player] ~= this or not player.Parent then
+		return -- called off, or they left
+	end
+	toIce(player)
+	clearJoin(player)
+end
+
+local function busy(player: Player): boolean
+	return switching[player] or os.clock() - (lastSwitch[player] or -math.huge) < Config.Lobby.SwitchCooldown
+end
+
+local joinIce = Instance.new("RemoteFunction")
+joinIce.Name = "JoinIce"
+joinIce.OnServerInvoke = function(player: Player, team: any, position: any): { [string]: any }
+	if (team ~= "Home" and team ~= "Away") or not table.find(TeamSlots.Order, position) then
+		return { ok = false, message = "Pick a spot first." }
+	end
+	if skaters[player] or player:GetAttribute("JoinAt") then
+		return { ok = false, message = "You're already going in." }
+	end
+	if busy(player) then
+		return { ok = false, message = "One moment, try again." }
+	end
+	local open, why = TeamSlots.check(TeamSlots.read(player), team, position)
+	if not open then
+		return { ok = false, message = why }
+	end
+	lastSwitch[player] = os.clock()
+	player:SetAttribute("JoinTeam", team)
+	player:SetAttribute("JoinPosition", position)
+	task.spawn(countDown, player)
+	return { ok = true }
+end
+joinIce.Parent = ReplicatedStorage
+
+local leaveIce = Instance.new("RemoteEvent")
+leaveIce.Name = "LeaveIce"
+leaveIce.OnServerEvent:Connect(function(player: Player)
+	if player:GetAttribute("JoinAt") then
+		countdowns[player] = (countdowns[player] or 0) + 1
+		clearJoin(player)
+	elseif skaters[player] and not busy(player) then
+		lastSwitch[player] = os.clock()
+		toLobby(player)
+	end
+end)
+leaveIce.Parent = ReplicatedStorage
+
+local function onPlayerAdded(player: Player)
+	player:SetAttribute("OnIce", false)
+	local inputs = ReplicatedStorage.Inputs:Clone()
+	inputs.Parent = player
+	toLobby(player)
+end
+
 local function onPlayerRemoving(player: Player)
+	switching[player] = nil
+	lastSwitch[player] = nil
+	countdowns[player] = nil
 	local model = skaters[player]
 	if model then
 		model:Destroy()
@@ -68,5 +218,5 @@ end
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(onPlayerRemoving)
 for _, player in Players:GetPlayers() do
-	onPlayerAdded(player)
+	task.spawn(onPlayerAdded, player)
 end

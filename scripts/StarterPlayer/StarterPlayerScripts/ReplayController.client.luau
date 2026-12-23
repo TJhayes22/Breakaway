@@ -26,6 +26,7 @@ local PuckGoal = require(ReplicatedStorage.Simulation.PuckGoal)
 local ReplayCamera = require(script.Parent:WaitForChild("ReplayCamera"))
 
 local RP = Config.Replay
+local localPlayer = game:GetService("Players").LocalPlayer
 local camera = workspace.CurrentCamera
 local skaterFolder = workspace:WaitForChild("Skaters")
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -608,6 +609,13 @@ RunService:BindToRenderStep("ReplayController", Enum.RenderPriority.Last.Value +
 	end
 	local state = match:GetAttribute("State")
 	local t = os.clock()
+	-- Replays are for players on the ice; the lobby keeps its own camera.
+	if localPlayer:GetAttribute("OnIce") ~= true then
+		if phase ~= "record" or last >= first then
+			finish()
+		end
+		return
+	end
 
 	if phase == "record" then
 		if state == "Faceoff" or state == "Live" then

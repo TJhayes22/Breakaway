@@ -61,7 +61,19 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 
+local wasOnIce = false
 RunService.RenderStepped:Connect(function()
+	-- In the lobby the mouse belongs to Roblox's camera: free it once, then leave it alone.
+	local onIce = player:GetAttribute("OnIce") == true
+	if not onIce then
+		if wasOnIce then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UserInputService.MouseIconEnabled = true
+		end
+		wasOnIce = false
+		return
+	end
+	wasOnIce = true
 	-- A menu is open (the Jersey panel sets MenuOpen): free mouse, the stick stays put.
 	if player:GetAttribute("MenuOpen") == true then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
@@ -93,7 +105,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 UserInputService.InputChanged:Connect(function(input, processed)
-	if processed or input.UserInputType ~= Enum.UserInputType.MouseWheel then
+	if processed or not wasOnIce or input.UserInputType ~= Enum.UserInputType.MouseWheel then
 		return
 	end
 	if input.Position.Z > 0 then

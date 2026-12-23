@@ -353,13 +353,29 @@ Config.Goal = {
 	Skin = 0.01, -- gap kept between puck and goal after contact
 }
 
+-- The lobby (docs/LOBBY_PLAN.md): an upstairs room looking down on the rink, in the same server.
+Config.Lobby = {
+	JoinCountdown = 3, -- s from picking a spot to being on the ice
+	ClearRadius = 10, -- studs a landing spot keeps from skaters, the puck, and where both are heading
+	SwitchCooldown = 1, -- s between going on and off the ice
+	Gravity = 196.2, -- the pull on lobby characters (the hockey's own gravity is much weaker)
+	RespawnTime = 3,
+	Volume = 0.35, -- how loud the horn, crowd and buzzer are up there (1 = as on the ice)
+}
+
 -- The match (docs/MATCH_PLAN.md, Q37-Q42 decided 2026-11-26). Run by ServerScriptService.MatchServer.
 -- Home defends the west goal (-X) and attacks east; Away the reverse. Teams don't switch ends.
 Config.Match = {
 	Periods = 3,
-	PeriodLength = 120, -- seconds of running clock per period. 120 for the first 3v3 test (Q70); the design is 180
+	PeriodLength = 180, -- seconds of running clock per period
 	IntermissionTime = 10, -- break after periods 1 and 2
-	FaceoffCountdown = 3, -- frozen before the puck drops (Q38)
+	-- Faceoffs: everyone lines up frozen (sticks can move) with the puck held over the dot, then
+	-- it falls, and play is on when it lands. The wait is random, so nobody can time it early.
+	FaceoffHoldMin = 1.2, -- s
+	FaceoffHoldMax = 2.2,
+	FirstFaceoffExtra = 1.5, -- s longer before a match's first drop: someone just came onto the ice
+	DropHeight = 3.5, -- studs the puck falls
+	DropTime = 0.45, -- s the fall takes
 	GoalCelebration = 3, -- after a goal, before the next faceoff
 	EndScreenTime = 8, -- final score on screen, then back to waiting
 	MaxPerTeam = 3,
@@ -369,7 +385,7 @@ Config.Match = {
 		Away = Color3.fromRGB(200, 50, 45),
 	},
 	-- Faceoff spots for Home as (x, z), facing +X (Away is mirrored in x, facing -X): center,
-	-- then wings. Extra players (above MaxPerTeam) go to the later spots.
+	-- left defense, right defense (TeamSlots.Order). Extra players go to the last one.
 	FaceoffSpots = {
 		Vector2.new(-5, 0),
 		Vector2.new(-12, -14),

@@ -6,12 +6,15 @@
 --
 -- F2 toggles the blade-yaw readout (also settable via the player attribute "StickDebug").
 -- G toggles the AI goalies' puck colliders (pads, five-hole, body) as see-through blocks.
--- F1 shows or hides the overlay. It starts shown in Studio and hidden in live servers, where a
--- one-line hint takes its place. The two "net" lines come from NetStats (playtest numbers,
--- docs/MATCH_PLAN.md §20.2).
+-- F1 shows or hides the overlay; it starts hidden. The "net" lines come from NetStats (playtest
+-- numbers, docs/MATCH_PLAN.md §20.2). Studio only: live players get neither the overlay nor its
+-- keys (user, 2026-12-22).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+if not RunService:IsStudio() then
+	return
+end
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -39,20 +42,7 @@ label.TextSize = 14
 label.TextXAlignment = Enum.TextXAlignment.Left
 label.TextYAlignment = Enum.TextYAlignment.Top
 label.Parent = gui
-label.Visible = RunService:IsStudio()
-
-local hint = Instance.new("TextLabel")
-hint.Size = UDim2.fromOffset(230, 20)
-hint.Position = UDim2.fromOffset(10, 10)
-hint.BackgroundTransparency = 0.6
-hint.BackgroundColor3 = Color3.new(0, 0, 0)
-hint.TextColor3 = Color3.new(1, 1, 1)
-hint.Font = Enum.Font.Code
-hint.TextSize = 14
-hint.Text = " F1  controls + net stats"
-hint.TextXAlignment = Enum.TextXAlignment.Left
-hint.Visible = not label.Visible
-hint.Parent = gui
+label.Visible = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local function myRoot(): BasePart?
@@ -113,6 +103,9 @@ skaterFolder.ChildAdded:Connect(function(model)
 end)
 
 RunService.RenderStepped:Connect(function()
+	if not label.Visible then
+		return
+	end
 	local root = myRoot()
 	local blade = root and root.Parent and root.Parent:FindFirstChild("Stick") and (root.Parent :: Instance).Stick:FindFirstChild("Blade") :: BasePart?
 	local speed = if root then Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude else 0
@@ -187,7 +180,6 @@ end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.F1 then
 		label.Visible = not label.Visible
-		hint.Visible = not label.Visible
 	elseif not processed and input.KeyCode == Enum.KeyCode.G then
 		showGoalieBoxes = not showGoalieBoxes
 		for _, model in skaterFolder:GetChildren() do

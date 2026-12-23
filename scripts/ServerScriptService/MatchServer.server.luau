@@ -37,8 +37,10 @@
 -- winning goal gets the usual Goal -> Replay before End (Q61). Everyone but the shooter is
 -- parked by the puck's "Shooter" attribute, inside the simulation.
 --
--- Teams: every skater model in workspace.Skaters (players and bots) gets a "Team" attribute,
--- the smaller team first, and its body takes the team color. A match needs at least one
+-- Teams: players pick a team and position in the lobby (PlayerSetup sets the skater's "Team" and
+-- "Position" attributes, see TeamSlots). A skater without them (bots) gets the smaller team and
+-- its first free position. The body takes the team color. The center takes the faceoffs; without
+-- one, a defenseman does (attribute TakesFaceoff). A match needs at least one
 -- skater on each team; if a team empties, the match is called off and we go back to Waiting.
 --
 -- AI goalies (docs/MATCH_PLAN.md §11): one per team, built here at match start (or always,
@@ -60,6 +62,7 @@ local Simulation = require(ReplicatedStorage.Simulation)
 local PuckGoal = require(ReplicatedStorage.Simulation.PuckGoal)
 local PuckSim = require(ReplicatedStorage.Simulation.PuckSim)
 local GoalieSim = require(ReplicatedStorage.Simulation.GoalieSim)
+local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 local Shootout = require(script.Parent.Shootout)
 
@@ -100,6 +103,7 @@ statsFolder.Parent = match
 match.Parent = ReplicatedStorage
 puck:SetAttribute("Practice", true)
 puck:SetAttribute("FaceoffFrames", 0)
+puck:SetAttribute("DropHeight", 0)
 
 ---------------------------------------------------------------------------------------------
 -- Teams
@@ -259,16 +263,15 @@ local function spotFor(team: string, spot: Vector2): (Vector3, number)
 end
 
 local function joinedMidMatch(model: Model, team: string)
-	-- Spread late joiners along their own half so two never land inside each other.
-	local n = 0
-	for _, m in skaters() do
-		if m ~= model and m:GetAttribute("Team") == team then
-			n += 1
+	-- Somewhere on their own half that's out of everyone's way (SkaterFactory.clearSpot).
+	local spots = {}
+	for _, dx in { 0, -14, 12 } do
+		for _, z in { 0, -12, 12, -24, 24 } do
+			table.insert(spots, (spotFor(team, Config.Match.JoinSpot + Vector2.new(dx, z))))
 		end
 	end
-	local spot = Config.Match.JoinSpot + Vector2.new(0, (n % 3 - 1) * 6)
-	local pos, heading = spotFor(team, spot)
-	SkaterFactory.place(model, pos, heading)
+	local _, heading = spotFor(team, Config.Match.JoinSpot)
+	SkaterFactory.place(model, SkaterFactory.clearSpot(spots, model), heading)
 end
 
 -- Set by the shootout section below: during a shootout, a joiner goes to its team's row.
@@ -289,6 +292,9 @@ local function assignTeam(model: Model)
 			warn("[MatchServer] both teams full; adding", model.Name, "to", team)
 		end
 		model:SetAttribute("Team", team)
+	end
+	if not isGoalie(model) and not model:GetAttribute("Position") then
+		model:SetAttribute("Position", TeamSlots.firstFree(TeamSlots.read(), team :: string))
 	end
 	local color = Config.Match.TeamColors[team :: string]
 	if isGoalie(model) then
@@ -412,20 +418,33 @@ local function stopClock()
 	end
 end
 
--- Center-ice faceoff: everyone to their spots, stamina full, the puck on the dot, and the
--- simulation's countdown (puck attribute FaceoffFrames) started. The drop itself happens
--- inside the simulation when the countdown runs out, on every machine at the same step.
+-- Center-ice faceoff: everyone to their position's spot, stamina full, the puck held over the
+-- dot, and the simulation's count (puck attribute FaceoffFrames) started. The drop itself happens
+-- inside the simulation at the end of the count, on every machine at the same step.
+local dropRandom = Random.new()
 local creaseTicks = 0 -- simulation steps the puck has sat in a crease (live play only)
 
-local function faceoff()
+local function faceoff(extraHold: number?)
 	stopClock()
-	local used: { [string]: number } = { Home = 0, Away = 0 }
-	for _, m in skaters() do
-		local team = m:GetAttribute("Team")
-		if team == "Home" or team == "Away" then
-			used[team] += 1
-			local spots = Config.Match.FaceoffSpots
-			local pos, heading = spotFor(team, spots[math.min(used[team], #spots)])
+	for _, team in GOALIE_TEAMS do
+		local spots = Config.Match.FaceoffSpots
+		local list = {}
+		for _, m in skaters() do
+			if m:GetAttribute("Team") == team then
+				table.insert(list, m)
+			end
+		end
+		local function rank(m: Model): number
+			return table.find(TeamSlots.Order, m:GetAttribute("Position") :: any) or #TeamSlots.Order + 1
+		end
+		table.sort(list, function(a, b)
+			local ra, rb = rank(a), rank(b)
+			return if ra ~= rb then ra < rb else a.Name < b.Name
+		end)
+		for i, m in list do
+			-- The first in line (the center, if there is one) takes the faceoff.
+			local pos, heading = spotFor(team, spots[if i == 1 then 1 else math.min(rank(m), #spots)])
+			m:SetAttribute("TakesFaceoff", i == 1)
 			SkaterFactory.place(m, pos, heading)
 			local root = m:FindFirstChild("Root") :: BasePart
 			root:SetAttribute("Stamina", 1)
@@ -438,8 +457,10 @@ local function faceoff()
 	PuckSim.place(puck, Config.Puck.StartPosition)
 	table.clear(touches)
 	creaseTicks = 0
-	puck:SetAttribute("FaceoffFrames", math.round(Config.Match.FaceoffCountdown * 60))
-	setState("Faceoff", Config.Match.FaceoffCountdown)
+	local M = Config.Match
+	puck:SetAttribute("DropHeight", M.DropHeight)
+	puck:SetAttribute("FaceoffFrames", math.round((dropRandom:NextNumber(M.FaceoffHoldMin, M.FaceoffHoldMax) + (extraHold or 0) + M.DropTime) * 60))
+	setState("Faceoff") -- no end time: when it drops is a surprise
 end
 
 ---------------------------------------------------------------------------------------------
@@ -542,6 +563,7 @@ local function startAttempt()
 	end
 	PuckSim.place(puck, Config.Puck.StartPosition)
 	table.clear(touches)
+	puck:SetAttribute("DropHeight", 0)
 	puck:SetAttribute("FaceoffFrames", math.round(SO.SetupTime * 60))
 	publishShootout()
 	setState("Shootout", SO.SetupTime)
@@ -615,7 +637,7 @@ local function startMatch()
 	clearShootout()
 	resetStats()
 	puck:SetAttribute("Practice", false)
-	faceoff()
+	faceoff(Config.Match.FirstFaceoffExtra)
 end
 
 local function backToWaiting()

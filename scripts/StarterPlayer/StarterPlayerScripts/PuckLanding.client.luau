@@ -63,7 +63,8 @@ RunService:BindToRenderStep("PuckLanding", Enum.RenderPriority.Last.Value, funct
 	end
 
 	local target: Vector3?, left = nil, 0
-	if flying and match:GetAttribute("State") ~= "Replay" then
+	local state = match:GetAttribute("State")
+	if flying and state ~= "Replay" and state ~= "Faceoff" then
 		target, left = PuckFlight.landing(position, velocity)
 	end
 

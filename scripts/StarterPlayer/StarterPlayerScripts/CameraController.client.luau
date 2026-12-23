@@ -65,6 +65,15 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 	if not (root and root.Parent) then
 		root = findRoot()
 		if not root then
+			-- In the lobby: Roblox's own third-person camera (docs/LOBBY_PLAN.md).
+			if camera.CameraType ~= Enum.CameraType.Custom then
+				camera.CameraType = Enum.CameraType.Custom
+				camera.FieldOfView = 70
+			end
+			local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if humanoid and camera.CameraSubject ~= humanoid then
+				camera.CameraSubject = humanoid
+			end
 			return
 		end
 		ownSmoother:reset()

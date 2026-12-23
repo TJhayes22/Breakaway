@@ -7,6 +7,7 @@
 --   * Music: the goal song. Its build-up comes in under the horn and its beat drops as the
 --     replay starts; fades out as the replay ends.
 --   * Buzzer: a period running out.
+-- Up in the lobby they're quieter (Config.Lobby.Volume), and without the song: no replay there.
 -- Settings: Config.Sound.Match.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,7 +39,21 @@ local tail = Instance.new("AudioReverb")
 tail.DecayTime = C.TailTime
 tail.WetLevel = C.TailLevel
 tail.Parent = folder
-wire(tail, output)
+local room = Instance.new("AudioFader")
+room.Parent = folder
+wire(tail, room)
+wire(room, output)
+local songRoom = Instance.new("AudioFader")
+songRoom.Parent = folder
+wire(songRoom, output)
+local localPlayer = game:GetService("Players").LocalPlayer
+local function setRoom()
+	local onIce = localPlayer:GetAttribute("OnIce") == true
+	room.Volume = if onIce then 1 else Config.Lobby.Volume
+	songRoom.Volume = if onIce then 1 else 0
+end
+setRoom()
+localPlayer:GetAttributeChangedSignal("OnIce"):Connect(setRoom)
 
 type Settings = { Asset: string, Starts: { number }, Volume: number, Pitch: number, Length: number, Fade: number }
 -- Returns a function that plays it, for `length` seconds before the fade (Length if not given).
@@ -91,7 +106,7 @@ music.Name = "Music"
 music.Asset = M.Asset
 music.Volume = 0
 music.Parent = folder
-wire(music, output) -- no arena echo: it muddies a song
+wire(music, songRoom) -- no arena echo: it muddies a song
 local musicTurn = 0 -- goes up with every change, so an old delayed step can tell it's outdated
 local musicFade: Tween? = nil
 

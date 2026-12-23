@@ -114,7 +114,7 @@
 ## 6. Questions
 
 - **Q37. Match format: ANSWERED 2026-11-26.** 3 periods × 3 min, ~10 s intermissions, no end switch. If tied, a penalty shootout: 1 shooter vs the AI goalie, 3 rounds, then sudden death (§2.6).
-- **Q38. Faceoffs: ANSWERED 2026-11-26.** Center ice at every period start and after every goal. **3 s frozen countdown**, ~3 s goal celebration. The centers battle with normal stick physics.
+- **Q38. Faceoffs: ANSWERED 2026-11-26.** *(2026-12-22: the 3 s countdown was replaced by a puck drop and the center takes it, see LOBBY_PLAN.md §11.)* Center ice at every period start and after every goal. **3 s frozen countdown**, ~3 s goal celebration. The centers battle with normal stick physics.
 - **Q39. Goalies: ANSWERED 2026-11-26.** **Wider hitbox (~1.5×, a Config knob)**; their own crease movement (slide in any direction, capped); difficulty starts at **"decent but beatable"** (~60–75% saves from the slot at medium range).
 - **Q40. Checking: ANSWERED 2026-11-26.** Stumble on hard hits, no knockdowns (stage 4).
 - **Q41. Team look: ANSWERED 2026-11-26.** Home blue, Away red on bodies only. Sticks keep each player's skin.
@@ -955,7 +955,7 @@ One client (me, via MCP) + 5 scripted bots + both goalies, network simulator at 
 - **Kept until the 3v3 test:** InputNet, F8, and `Miss_<UserId>` in the overlay.
 - **Studio network simulator restored** to 55 ms ±10 each way, 0.5% loss.
 - **Tested** (55 ms ±10): skating and stick on OWN: 0 rollbacks, missed 0%, inputs arrive 2 frames early. A real F8 key press switched to roblox, with one small stick fix at the switch. No InputStamp action exists any more, and there were no console errors.
-- **Still to do:** `PeriodLength` stays 120 for the 3v3 test, then goes back to 180.
+- **Still to do:** `PeriodLength` stays 120 for the 3v3 test, then goes back to 180. **Done 2026-12-22: back to 180.**
 
 ## 25. First live 1v1 playtest: fixes (2026-11-29)
 

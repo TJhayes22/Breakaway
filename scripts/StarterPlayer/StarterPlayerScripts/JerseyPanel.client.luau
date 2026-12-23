@@ -216,11 +216,10 @@ end)
 local function setOpen(open: boolean)
 	gui.Enabled = open
 	player:SetAttribute("MenuOpen", open)
-	controls.Enabled = not open -- no skating while typing
+	controls.Enabled = not open and player:GetAttribute("OnIce") == true -- no skating while typing
 	if open then
-		local skater = mySkater()
-		local name = skater and skater:GetAttribute("JerseyName")
-		local number = skater and skater:GetAttribute("JerseyNumber")
+		local name = player:GetAttribute("JerseyName")
+		local number = player:GetAttribute("JerseyNumber")
 		nameBox.Text = if typeof(name) == "string" then name else ""
 		numberBox.Text = if typeof(number) == "string" then number else ""
 		refresh()

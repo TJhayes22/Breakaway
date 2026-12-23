@@ -20,6 +20,7 @@ scripts/
   ServerScriptService/
     PlayerSetup.server.luau
   ServerStorage/
+    LobbyBuilder.luau                 dev tool: rebuilds Workspace.Lobby (run after ArenaBuilder)
     RinkBuilder.luau                  dev tool: rebuilds Workspace.Rink from Config
   StarterPlayer/
     StarterPlayerScripts/

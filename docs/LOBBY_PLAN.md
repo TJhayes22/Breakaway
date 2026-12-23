@@ -1,0 +1,98 @@
+# Lobby and joining matches: the plan
+
+Status 2026-12-22: **stage 1 built 2026-12-22, waiting for the user's playtest.**
+
+## 1. The user's direction
+- Main reference: **Ragdoll Soccer** (Roblox). You join and land right away in a quick play server, in a lobby with a big window onto the pitch.
+- A **PLAY** button, bottom middle: quick play, switch servers, practice server (just you, can invite friends), ranked modes and so on.
+- Other buttons: character customization and more.
+- Getting into a match: walk to a spot, **or** press Play and "Jump in now".
+- Matches can start at 1v1.
+- Friends can join each other's servers and queue together. Same team is likely, not guaranteed.
+
+## 2. What the research found
+From third-party guides, not from playing it, so treat it as likely rather than certain:
+- Modes the guides agree on: Practice (guided lessons and free play), 4v4 Quickplay, Clubs (make a named club, invite friends, play 4v4), and 8v8 Pro (referee, set pieces, VAR, offside).
+- No guide mentioned a mode called ranked. One listed public servers at 8 players. One mentioned a 49 Robux pass for private pro servers.
+- They didn't describe the lobby or its buttons; that part comes from the user.
+- Sources: [theclick.gg clubs guide](https://www.theclick.gg/ragdoll-soccer-clubs-mode/), [ragdollsoccer.com](https://ragdollsoccer.com/roblox/), [newgame.co.jp modes guide](https://newgame.co.jp/metaverse/en/roblox/106931373443671/ragdoll-soccer/guide/), [robloxdatabase.com](https://robloxdatabase.com/games/ragdoll-soccer/), [allthings.how starter guide](https://allthings.how/roblox-ragdoll-soccer-starter-guide-controls-and-shooting/)
+
+## 3. Structure: one place, lobby and rink together
+This replaces the earlier idea of a separate lobby place.
+- Every public server is a quick play server: one rink, one lobby looking down on it.
+- No loading screen between lobby and ice, and people waiting watch a real game.
+- Practice servers are private copies of the same place, so there is only one place to maintain.
+- Cost: lobby characters share a server with the match. A small server size keeps that light. Measure it in stage 1.
+
+## 4. How it works for a player
+1. Join: you stand in the lobby as a normal third-person character. PLAY is at the bottom.
+2. Stand on the glowing JUMP IN spot on the floor in front of the window, or press PLAY > Jump in.
+   Either one opens the spot picker: choose a team and a position (C, LD, RD), then JUMP IN. A 3 second countdown follows.
+3. You're on the ice in first person, in the spot you picked.
+   - Nobody else playing: free skate with a puck until a second player comes, then the match starts.
+   - Match running: you join it.
+   - The ice can't be full: a server holds 6 and so does the ice (L2).
+4. "Leave ice" brings you back to the lobby at any time.
+5. After a match, players on the ice stay for the next one.
+
+**Teams:** you pick your own, but can't join the team that already has more players. When sizes allow it, friends and Roblox party members go on the same team. If the teams end up two apart, the last to join moves over at the next faceoff.
+
+## 5. The lobby room
+- An upstairs viewing room behind the benches' side (-Z), above the snack bar, with one long window. It sees the whole rink over the glass.
+- Same Puddle Creek community rink style. Stage 1 is a plain room; the look gets its own stage.
+
+## 6. The PLAY menu
+| Button | Does | Stage |
+|---|---|---|
+| Quick play | Jump in here | 2 |
+| Switch server | Moves you to another public server with open spots | 4 |
+| Practice | Private rink: you, and friends you invite | 4 |
+| Ranked | Not shown until it exists | later |
+
+Side buttons: Customize (the jersey name and number panel we already have), Controls (needed now that the debug overlay is gone). Shop, stats and settings appear when they exist.
+
+## 7. Stages (each one approved before the next)
+1. **Lobby and ice in one server.** Joining gives a lobby character, not a skater. Plain room with the window, a join spot, a simple Jump in and Leave ice button. HUD, camera, replay and sounds switch between lobby and ice.
+2. **The menu.** PLAY, Customize, Controls, and who's playing.
+3. **The room's look.**
+4. **Servers.** Server size, switch server, practice servers, invites.
+5. **Friends and team balance.**
+
+Later, each with its own plan: XP and currency, shop and cosmetics, ranked, clubs, daily challenges.
+
+## 8. Technical notes and risks
+- `PlayerSetup` builds a skater for everyone who joins. That moves to "when you go on the ice". `CharacterAutoLoads` is off today, so the lobby character is spawned by us.
+- `MatchServer` already starts at one skater per team, calls the match off when a team empties, and takes joiners mid-match, so the match flow barely changes.
+- **Gravity is 32.7** (Roblox's normal is 196), set for the hockey. Lobby characters would jump and fall in slow motion, so they need their own extra pull. To solve in stage 1.
+- **Server Authority** covers the whole place. Roblox's normal characters are supported, but Tools aren't fully, so no Tool items in the lobby.
+- Spectators' clients shouldn't predict the puck and skaters, only show the server's version. Check in stage 1.
+- `CameraController` takes over the camera and must give it back when you leave the ice.
+- Private servers use `TeleportAsync` with a `ReservedServerId`. Roblox can now test teleports in Studio.
+- Still to check before stage 4: how an invited friend lands in a private practice server, and how to find a server with open spots (likely servers posting their player counts to a MemoryStore).
+- Max players is 60 in Studio today. It has to be set for real.
+- Ranked needs enough players online to fill fair matches, so it comes after the game has a crowd.
+
+## 9. Answers (2026-12-22)
+- **L1:** your own Roblox avatar in the lobby. Opening Customize shows your in-game hockey player in a default grey jersey (stage 2).
+- **L2:** 6 players per server (3v3), so everyone always fits on the ice.
+- **L3:** join a running match right away, after a 3 second countdown, and never land in someone's way.
+- **L4:** upstairs, centered above the team benches.
+
+## 10. Stage 1 as built (2026-12-22)
+- `ServerStorage.LobbyBuilder` builds `Workspace.Lobby` and cuts the window into the arena wall. Run it again after `ArenaBuilder`.
+- `PlayerSetup` swaps the lobby character for a skater and back. Player attributes: `OnIce`, and `JoinAt`, `JoinTeam`, `JoinPosition` while counting down. Remotes: `JoinIce(team, position)` and `LeaveIce`. The server decides everything; the client only asks.
+- The join spot is `Lobby.JoinZone`, a glowing circle in front of the middle pane (the user asked for it instead of a door). It's 16 studs wide. Stepping in opens the picker, stepping out closes it; closed with X, it stays closed until you step in again. The countdown only stops with CANCEL.
+- Window pieces each end at their own depth. The first version shared surfaces with the wall trim and stripe, which flickered.
+- `LobbyController` draws JUMP IN / CANCEL, the countdown, the fade to black, and L to go back.
+- `SkaterFactory.clearSpot` picks a landing spot 10 studs clear of every skater and the puck, and of where they'll be in the next second.
+- In the lobby: only the score strip shows, no replays, quieter horn and crowd, no goal song.
+- Tested in Studio with bots: button, cancel, floor spot (stepping in, out and back), L, joining a running match with the usual spots blocked, a goal seen from the lobby, dying, falling out, jersey panel, 60 fps in both places.
+- Not tested: two real players, a live server, touch screens, and how much a watching client's prediction costs on a weak device.
+- The place still allows 60 players; it has to be set to 6 in the game's settings (stage 4).
+
+## 11. Spot picker and puck drop (2026-12-22, asked for by the user)
+- **Picker** (`SpotPicker`): a small rink from above with six buttons where players line up. Taken spots show who has them. `ReplicatedStorage.TeamSlots` holds the rules for client and server: one skater per spot, and you can't join the team with more players. A spot is held for you during the countdown.
+- **Positions:** skater attribute `Position`. The center takes faceoffs; without one, LD then RD steps in (`TakesFaceoff`). They only decide where you line up. To change, go back to the lobby and pick again.
+- **Puck drop:** replaces the 3-2-1 countdown (Q38). Everyone lines up frozen with sticks free, the puck hangs 3.5 studs over the dot for a random 1.2-2.2 s (1.5 s longer at the start of a match), then falls in 0.45 s. Play and the clock start when it lands. It runs in the simulation, so everyone sees it land on the same step. Settings: `Config.Match`.
+- Shootout attempts keep their countdown.
+- Tested with bots: taken spots, uneven teams, bad requests, cancel, faceoffs with and without a center, faceoff after a goal. Not tested: two real players in a faceoff, or with lag.

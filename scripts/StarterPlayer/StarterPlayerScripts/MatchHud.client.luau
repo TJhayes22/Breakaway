@@ -19,6 +19,7 @@ local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Config)
+local TeamSlots = require(ReplicatedStorage.TeamSlots)
 
 local player = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -252,10 +253,10 @@ local function clock(seconds: number): string
 	return string.format("%d:%02d", s // 60, s % 60)
 end
 
-local function myTeam(): string?
+local function mySkater(): Instance?
 	for _, m in skaterFolder:GetChildren() do
 		if m:GetAttribute("UserId") == player.UserId then
-			return m:GetAttribute("Team") :: string?
+			return m
 		end
 	end
 	return nil
@@ -283,11 +284,15 @@ RunService.RenderStepped:Connect(function()
 		elseif inShootout then "SO"
 		else string.format("P%d  %s", period, clock(left))
 
-	local team = myTeam()
-	teamText.Text = if team then "You: " .. string.upper(team) else ""
+	local me = mySkater()
+	local team = me and me:GetAttribute("Team") :: string?
+	local position = me and TeamSlots.Names[me:GetAttribute("Position") :: any]
+	teamText.Text = if team then "You: " .. string.upper(team) .. (if position then "  " .. position else "") else ""
 	teamText.TextColor3 = if team == "Away" then AWAY elseif team == "Home" then Color3.fromRGB(120, 170, 255) else Color3.new(1, 1, 1)
 
-	local inMatch = state ~= "Waiting"
+	-- In the lobby only the score strip shows (docs/LOBBY_PLAN.md).
+	local onIce = player:GetAttribute("OnIce") == true
+	local inMatch = state ~= "Waiting" and onIce
 	setPlayerList(not inMatch)
 	statsButton.Visible = inMatch and UserInputService.TouchEnabled
 	if not inMatch then
@@ -306,8 +311,8 @@ RunService.RenderStepped:Connect(function()
 	if state == "Waiting" then
 		small = "Waiting for players: a match starts with one skater on each team"
 	elseif state == "Faceoff" then
-		big = tostring(math.max(1, math.ceil(stateLeft - 1e-3)))
-		small = if left >= Config.Match.PeriodLength - 1e-3 then "Period " .. period else "Faceoff"
+		big = if left >= Config.Match.PeriodLength - 1e-3 then "PERIOD " .. period else "FACEOFF"
+		small = if me and me:GetAttribute("TakesFaceoff") == true then "You take the faceoff: watch the puck" else ""
 	elseif state == "Goal" then
 		local team = attr("LastGoal") or ""
 		local scorer = attr("LastScorer") or ""
@@ -357,9 +362,18 @@ RunService.RenderStepped:Connect(function()
 		small = string.format("Final  %d - %d", home, away) .. (if attr("ShootoutWin") then " (SO)" else "")
 		color = if winner == "Away" then AWAY elseif winner == "Home" then Color3.fromRGB(120, 170, 255) else color
 	end
+	if not onIce then
+		big, small, assists, tag, tagAssists, info = "", "", "", "", "", ""
+	end
 	if showBoard then
 		big, small, assists = "", "", "" -- the open board covers the center: hide the banners
 	end
+	-- Faceoff text goes up under the score, clear of the puck about to drop.
+	local up = state == "Faceoff"
+	banner.Position = if up then UDim2.fromOffset(0, 74) else UDim2.fromScale(0, 0.3)
+	subBanner.Position = if up then UDim2.fromOffset(0, 124) else UDim2.new(0, 0, 0.3, 58)
+	banner.TextSize = if up then 32 else 44
+	subBanner.TextSize = if up then 18 else 22
 	banner.Text = big
 	replayTag.Text = if showBoard then "" else tag
 	replayTag.TextColor3 = color

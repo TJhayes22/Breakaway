@@ -132,6 +132,8 @@ local pieceOwner: { [StickPuckContact.Piece]: Model } = {}
 --   FaceoffFrames: simulation steps left before the puck drops. While above 0, skaters can't
 --     skate or turn (they hold still; their sticks still move), the puck is held on the dot
 --     and sticks don't touch it. Counted down here, on every machine.
+--   DropHeight: how high over the dot the puck is held during that wait. It falls during the
+--     last Config.Match.DropTime seconds and lands as the count ends. 0 = held on the dot.
 --   Practice: true or missing outside a match. The R key works only then.
 --   Shooter: during a shootout attempt (docs/MATCH_PLAN.md §16), the model name of the one
 --     skater who plays. Every other field skater is parked: frozen like a faceoff, and its
@@ -257,8 +259,17 @@ local function step(dt: number)
 	local touchedBy: StickPuckContact.Piece? = nil
 	if puck then
 		if frozen then
-			-- Faceoff countdown: the puck waits just above the dot and drops when it ends.
-			PuckSim.place(puck, Config.Puck.StartPosition)
+			-- Faceoff: the puck hangs over the dot, then falls and lands as the count ends.
+			local height = (puck:GetAttribute("DropHeight") :: number?) or 0
+			local fallTime = Config.Match.DropTime
+			local fell = math.clamp(1 - (faceoffFrames - 1) / 60 / fallTime, 0, 1) -- share of the fall
+			local up = height * (1 - fell * fell)
+			PuckSim.place(puck, Config.Puck.StartPosition + Vector3.new(0, up, 0))
+			if height > 0 and fell > 0 then
+				-- Falling for real, but never into the ice within this step.
+				local speed = math.min(2 * height * fell / fallTime, (up + Config.Puck.StartPosition.Y - 0.09) * 60)
+				puck.AssemblyLinearVelocity = Vector3.new(0, -speed, 0)
+			end
 			puck:SetAttribute("FaceoffFrames", faceoffFrames - 1)
 		else
 			PuckSim.step(puck, dt)

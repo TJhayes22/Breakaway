@@ -2,7 +2,8 @@
 -- JerseyService: each skater's jersey name and number (docs/CHARACTER_PLAN.md §16, §18).
 --
 -- The server decides what's on every jersey and puts it on the skater model as the
--- JerseyName and JerseyNumber attributes; SkaterLooks draws them on every screen.
+-- JerseyName and JerseyNumber attributes; SkaterLooks draws them on every screen. The Player has
+-- the same two, for the Jersey panel in the lobby.
 --   * Players start with their username (in capitals) and a number from their user id, or
 --     what they saved (PlayerProfile). A saved name is filtered again on every join.
 --   * ReplicatedStorage.SetJersey(name, number) changes it: checked against JerseyRules,
@@ -137,6 +138,7 @@ local function onPlayer(player: Player)
 		name = filter(saved, player) or "" -- saved text is refiltered on every join
 	end
 	jerseys[player] = { name = name, number = number }
+	apply(player, jerseys[player])
 	local model = skaterOf(player)
 	if model then
 		apply(model, jerseys[player])
@@ -186,6 +188,7 @@ local function setJersey(player: Player, rawName: any, rawNumber: any): { [strin
 	end
 
 	jersey.name, jersey.number = shown, number
+	apply(player, jersey)
 	local model = skaterOf(player)
 	if model then
 		apply(model, jersey)
