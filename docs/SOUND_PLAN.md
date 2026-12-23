@@ -25,7 +25,8 @@ Goal (user, 2026-12-22): everything should sound super satisfying. Your own skat
 - Stick: random taps from a stickhandling recording; from 25 studs/s a crack joins in, with a low thump under it (the crack slowed down with only its lows kept).
 - Boards, glass (the boards clip, pitched up, until there's a real one) and landing on the ice.
 - **Others' hits arrive as corrections.** Re-run steps count too, matched by simulation frame so nothing doubles. When a correction brings the puck already hit, a jump in its velocity next to a blade counts as that hit. Bot test: 3 of 4 shots heard before that, 12 of 12 after, about 0.07 s behind the server.
-- To do: posts, net, goalie saves (bodies are hit through Roblox's own collisions, so not reported here).
+- Posts and crossbar: "Metal Pole Impact With Wrench 7 (SFX)" (9116765275) at 0.57 speed, so the thin pipe (2800 Hz) becomes a bigger one (1600 Hz) that rings longer, with a quiet full-speed tink on top and a reverb tail. The crossbar is a little deeper. Carries across the rink. `PuckRink.step` now returns the goal piece touched; a post wins over the net behind it.
+- To do: net, goalie saves (bodies are hit through Roblox's own collisions, so not reported here).
 
 ## Stick on the ice (`StickSounds`)
 

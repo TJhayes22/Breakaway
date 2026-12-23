@@ -243,6 +243,12 @@ local BOX_MAX = Vector3.new(DB + NET + PUCK_R + SKIN, TOP + BAR + PUCK_H + SKIN,
 
 local live = table.create(#PIECES, true)
 
+-- The name to report when the puck touches several pieces in one step: a post or the
+-- crossbar wins over the net behind it (for the post sound).
+local function hitNameOf(old: string?, new: string): string
+	return if old and string.sub(old, 1, 3) ~= "Net" then old else new
+end
+
 -- Sweep the puck from s to e (goal space) this step, ending with velocity vel.
 local function sweepLocal(s: Vector3, e: Vector3, vel: Vector3, dt: number): (Vector3, Vector3, boolean, string?)
 	local hit, hitName = false, nil
@@ -259,7 +265,7 @@ local function sweepLocal(s: Vector3, e: Vector3, vel: Vector3, dt: number): (Ve
 				vel -= n * vn
 			end
 			disp = vel * dt
-			hit, hitName = true, piece.name
+			hit, hitName = true, hitNameOf(hitName, piece.name)
 		end
 	end
 	local rem = 1 -- share of the step still to move
@@ -305,7 +311,7 @@ local function sweepLocal(s: Vector3, e: Vector3, vel: Vector3, dt: number): (Ve
 			rem = 0
 			break
 		end
-		hit, hitName = true, contact.name
+		hit, hitName = true, hitNameOf(hitName, contact.name)
 		rem *= 1 - t / len
 		local vn = vel:Dot(cn)
 		if vn < 0 then
@@ -358,7 +364,7 @@ end
 
 -- The puck moves from startPos to endPos this step (world space) and ends with velocity
 -- endVel. If that path touches a goal, returns the corrected end position and velocity and
--- true (plus the name of the last piece hit); otherwise returns the inputs and false.
+-- true (plus the name of the piece hit, see hitNameOf); otherwise returns the inputs and false.
 function PuckGoal.sweep(startPos: Vector3, endPos: Vector3, endVel: Vector3, dt: number): (Vector3, Vector3, boolean, string?)
 	if not G.Enabled then
 		return endPos, endVel, false, nil

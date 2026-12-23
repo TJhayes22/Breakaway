@@ -80,9 +80,10 @@ PuckRink.RestY = REST_Y
 
 -- sweepFrom: where the puck really was at the start of the step, before stick contact
 -- rewrote its position (Simulation passes it); the goals are swept from there.
-function PuckRink.step(puck: BasePart, dt: number, sweepFrom: Vector3?)
+-- Returns the name of the goal piece it touched, if any (for sounds).
+function PuckRink.step(puck: BasePart, dt: number, sweepFrom: Vector3?): string?
 	if not R.Enabled then
-		return
+		return nil
 	end
 	local cf = puck.CFrame
 	local p = cf.Position
@@ -187,7 +188,7 @@ function PuckRink.step(puck: BasePart, dt: number, sweepFrom: Vector3?)
 	-- Swept from where the puck really was: when a stick pushed it this step, p is only the
 	-- start that lands on the stick's result, and a blade pressing the puck on the net could
 	-- put both p and the end past the thin net (it came out the other side; 2026-11-29 playtest).
-	local gPos, gVel, gHit = PuckGoal.sweep(sweepFrom or p, Vector3.new(x, yEnd, z), Vector3.new(vx, vyEnd, vz), dt)
+	local gPos, gVel, gHit, gName = PuckGoal.sweep(sweepFrom or p, Vector3.new(x, yEnd, z), Vector3.new(vx, vyEnd, vz), dt)
 	if gHit then
 		x, z, vx, vz = gPos.X, gPos.Z, gVel.X, gVel.Z
 		yEnd, vyEnd, hold = iceRule(gPos.Y, gVel.Y)
@@ -225,6 +226,7 @@ function PuckRink.step(puck: BasePart, dt: number, sweepFrom: Vector3?)
 		end
 		puck.CFrame = CFrame.new(xSet, ySet, zSet) * rot
 	end
+	return gName
 end
 
 return PuckRink

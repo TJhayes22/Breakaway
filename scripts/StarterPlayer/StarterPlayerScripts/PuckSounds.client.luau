@@ -6,11 +6,12 @@
 --   * Stick: a tap, picked at random from many. From ShotPower up a crack joins in, with a
 --     low thump under it.
 --   * Boards and glass, and the puck landing on the ice.
+--   * Posts and crossbar: a long ring with a sharp tink on top, heard across the rink.
 -- Someone else's hit is often only found when this screen is corrected, so corrected steps
 -- count too; hits are matched by simulation frame so none plays twice. If the correction
 -- brings the puck already hit, the jump in its velocity next to a stick is used instead.
--- Sounds come from where the puck was. Silent during goal replays. Not here yet: posts and
--- net (need clips), and the puck hitting bodies.
+-- Sounds come from where the puck was. Silent during goal replays. Not here yet: the
+-- net (needs a clip), and the puck hitting bodies.
 -- Settings: Config.Sound.Puck.
 
 local Players = game:GetService("Players")
@@ -53,7 +54,7 @@ local function wire(from: Instance, to: Instance)
 end
 
 local voices: { Voice } = {}
-local function pool(name: string, asset: string, count: number): { Voice }
+local function pool(name: string, asset: string, count: number, far: boolean?): { Voice }
 	local list = {}
 	for i = 1, count do
 		local player = Instance.new("AudioPlayer")
@@ -67,10 +68,21 @@ local function pool(name: string, asset: string, count: number): { Voice }
 		point.Name = "PuckSound"
 		point.Parent = workspace.Terrain
 		local emitter = Instance.new("AudioEmitter")
-		emitter:SetDistanceAttenuation({ [C.NearDistance] = 1, [C.FarDistance * 0.4] = 0.4, [C.FarDistance] = 0 })
 		emitter.Parent = point
 		wire(player, tone)
-		wire(tone, emitter)
+		if far then
+			-- The posts: carried across the rink, with an arena tail.
+			emitter:SetDistanceAttenuation({ [C.NearDistance] = 1, [60] = 0.65, [180] = 0.3 })
+			local tail = Instance.new("AudioReverb")
+			tail.DecayTime = C.Post.TailTime
+			tail.WetLevel = C.Post.TailLevel
+			tail.Parent = player
+			wire(tone, tail)
+			wire(tail, emitter)
+		else
+			emitter:SetDistanceAttenuation({ [C.NearDistance] = 1, [C.FarDistance * 0.4] = 0.4, [C.FarDistance] = 0 })
+			wire(tone, emitter)
+		end
 		local voice: Voice = { player = player, tone = tone, point = point, volume = 0, stopAt = 0 }
 		table.insert(list, voice)
 		table.insert(voices, voice)
@@ -80,9 +92,10 @@ end
 local taps = pool("Tap", C.Taps, 6)
 local slaps = pool("Slap", C.Slap, 8)
 local drops = pool("Drop", C.Drop, 3)
+local posts = pool("Post", C.Post.Asset, 6, true)
 local nextVoice: { [any]: number } = {}
 
-local function play(list: { Voice }, clip: { number }, at: Vector3, volume: number, pitch: number, tone: number)
+local function play(list: { Voice }, clip: { number }, at: Vector3, volume: number, pitch: number, tone: number, spread: number?)
 	local i = (nextVoice[list] or 0) % #list + 1
 	nextVoice[list] = i
 	local v = list[i]
@@ -95,7 +108,7 @@ local function play(list: { Voice }, clip: { number }, at: Vector3, volume: numb
 	v.stopAt = clip[2]
 	v.tone.Frequency = tone
 	v.player.Volume = volume
-	v.player.PlaybackSpeed = pitch * (1 + (math.random() * 2 - 1) * C.PitchSpread)
+	v.player.PlaybackSpeed = pitch * (1 + (math.random() * 2 - 1) * (spread or C.PitchSpread))
 	v.player.TimePosition = clip[1]
 	v.player:Play()
 end
@@ -112,7 +125,7 @@ local function pick(clips: { { number } }): { number }
 end
 
 -- ===== What the simulation reported since the last frame =====
-type Hit = { kind: "Stick" | "Boards" | "Ice", power: number, at: Vector3, mine: boolean, frame: number, rerun: boolean, guess: boolean? }
+type Hit = { kind: "Stick" | "Boards" | "Ice" | "Post", crossbar: boolean?, power: number, at: Vector3, mine: boolean, frame: number, rerun: boolean, guess: boolean? }
 local hits: { Hit } = {}
 local mySkater = "Skater_" .. localPlayer.Name
 local newest = 0 -- latest simulation frame reported
@@ -121,7 +134,7 @@ type Past = { frame: number, velocity: Vector3, at: Vector3 }
 local PAST = 64
 local past: { [number]: Past } = {}
 
-Simulation.SetPuckHook(function(from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, frame: number, rerun: boolean)
+Simulation.SetPuckHook(function(from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, goalPiece: string?, frame: number, rerun: boolean)
 	newest = math.max(newest, frame)
 	if #hits > 60 then
 		return -- no frames drawn for a while (window hidden): don't pile up
@@ -146,6 +159,12 @@ Simulation.SetPuckHook(function(from: Vector3, afterStick: Vector3, afterRink: V
 	if side >= C.Boards.MinPower and PuckRink.wallDistance(at.X, at.Z) > -WALL_ZONE then
 		table.insert(hits, { kind = "Boards", power = side, at = at, mine = false, frame = frame, rerun = rerun })
 	end
+	if goalPiece and string.sub(goalPiece, 1, 3) ~= "Net" then
+		local power = (afterRink - afterStick).Magnitude
+		if power >= C.Post.MinPower then
+			table.insert(hits, { kind = "Post", crossbar = goalPiece == "Crossbar", power = power, at = at, mine = false, frame = frame, rerun = rerun })
+		end
+	end
 	local falling = GRAVITY_STEP - afterStick.Y
 	if falling >= C.Ice.MinPower and afterRink.Y > afterStick.Y + C.Ice.MinPower and at.Y < 1 then
 		table.insert(hits, { kind = "Ice", power = falling, at = at, mine = false, frame = frame, rerun = rerun })
@@ -154,7 +173,7 @@ end)
 
 -- ===== Playing them =====
 type Heard = { frame: number, power: number }
-local played: { [string]: { Heard } } = { Stick = {}, Boards = {}, Ice = {} }
+local played: { [string]: { Heard } } = { Stick = {}, Boards = {}, Ice = {}, Post = {} }
 
 local function range(x: number, low: number, high: number): number
 	return math.clamp((x - low) / (high - low), 0, 1)
@@ -223,6 +242,14 @@ local function heard(h: Hit)
 		local t = range(h.power, B.MinPower, B.FullPower)
 		local glass = h.at.Y > Config.Rink.BoardHeight
 		play(slaps, C.BoardsPart, h.at, B.Volume * (0.12 + 0.88 * t), if glass then B.GlassPitch else 1, toneFor(t))
+	elseif h.kind == "Post" then
+		local P = C.Post
+		local t = range(h.power, P.MinPower, P.FullPower)
+		local loud = P.Softest + (1 - P.Softest) * t
+		local tone = P.SoftTone * (P.HardTone / P.SoftTone) ^ t
+		local size = if h.crossbar then P.CrossbarPitch else 1
+		play(posts, P.Part, h.at, P.RingVolume * loud, P.RingPitch * size, tone, P.PitchSpread)
+		play(posts, P.Part, h.at, P.TinkVolume * loud, P.TinkPitch * size, tone, P.PitchSpread)
 	else
 		local I = C.Ice
 		local t = range(h.power, I.MinPower, I.FullPower)

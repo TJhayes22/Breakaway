@@ -713,6 +713,26 @@ Config.Sound = {
 		-- of JumpMin (studs/s) with a blade within JumpReach (studs) counts as that stick's hit.
 		JumpMin = 8,
 		JumpReach = 5,
+		-- Posts and crossbar: the ring is a small pipe being hit, slowed down so it's a bigger one,
+		-- with a sharp tink on top and an arena tail. Heard across the whole rink.
+		Post = {
+			Asset = "rbxassetid://9116765275", -- "Metal Pole Impact With Wrench 7 (SFX)"
+			Part = { 0.098, 1.0 }, -- s
+			MinPower = 3,
+			FullPower = 70,
+			RingVolume = 0.65, -- at FullPower
+			RingPitch = 0.57, -- 2800 Hz -> 1600 Hz, and longer; lower = bigger, deeper pipe. Was 0.5 ("slightly higher")
+			CrossbarPitch = 0.88, -- times that for the crossbar: it's longer than a post
+			TinkVolume = 0.15,
+			TinkPitch = 1,
+			Softest = 0.15, -- share of the volume at MinPower
+			SoftTone = 3000, -- Hz; soft hits are duller
+			HardTone = 16000,
+			PitchSpread = 0.02, -- small: it's always the same post
+			TailTime = 2, -- s the arena tail lasts
+			TailLevel = -14, -- dB; lower = drier
+			Gap = 0.12,
+		},
 		SoftTone = 2500, -- Hz; weak hits are duller ...
 		HardTone = 14000, -- ... and strong ones crisp
 		PitchSpread = 0.07, -- each sound is up to this much higher or lower
