@@ -105,3 +105,24 @@ Later, each with its own plan: XP and currency, shop and cosmetics, ranked, club
 - **CONTROLS** (`ControlsScreen`): every key. H opens it anywhere; on the ice it frees the mouse and stops your skating input.
 - Tested in Studio: every button, typing and saving, the look carrying onto the ice, bad requests refused, the lobby camera coming back, the floor spot over an open PLAY screen, H on the ice.
 - Not tested: saving to the real data store (Studio has no access), touch screens, gamepad, small windows, two real players.
+
+## 13. Stage 3: the room's look (approved 2026-12-22)
+References: `reference_images/lobby` (Ragdoll Soccer's lobby; not in git). Dark brick and concrete, warm hanging lamps, one neon color and a glowing floor pad per section, with our own hockey pieces.
+
+**Step 1, the room (built):** window room (z -65 to -100: wood floor, steel beams, lamps, ring light, faceoff-dot rug), a concrete arch with plants, and the hall (z -102 to -134: glass roof, concrete floor, ice-blue neon line, printed strip, BREAKAWAY sign). All in `LobbyBuilder`.
+- Players start in a row across the rug, facing the window. The Customize stage moved to z -260, clear of the hall.
+- The place's lighting is unchanged. The room is darker because its walls and ceiling cast shadows and its materials are dark.
+- Text on signs can't be bigger than 100 pixels, so big signs use few pixels per stud.
+- Brick's light mortar can't be colored, so a see-through dark skin covers the brick walls.
+- Checked in Studio: walking around, Customize, joining the ice, 60 fps in the lobby and on the ice.
+
+**Step 2, the sections (next):**
+| Where | Section | Does |
+|---|---|---|
+| Hall, left | Locker room (purple): stalls with jerseys and helmets | Pad opens Customize |
+| Window room, left | Sticks (white): our two sticks on stands | Pad opens Customize |
+| Hall, right | Practice (green): net, shooting tarp, pucks, cones | Display only, "Coming soon" until stage 4 |
+| Window room, right | Live game board (gold): score, clock, who's playing | Works right away |
+| Hall, back | Trophy case with Puddle Creek joke trophies | Decoration |
+
+Left out until they exist: shop, packs, clubs, quests, stats, leaderboards. Later: seasonal decorations, and restyling the menu.

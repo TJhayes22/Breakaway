@@ -21,7 +21,7 @@ local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
 local StickSim = require(ReplicatedStorage.Simulation.StickSim)
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
-local AT = Vector3.new(0, Config.Rink.IceY, -160) -- the stage, behind the lobby
+local AT = Vector3.new(0, Config.Rink.IceY, -260) -- the stage, well behind the lobby
 local FOV, DISTANCE = 40, 14
 local FRONT, BACK = math.rad(-32), math.rad(180) -- the camera's side: 0 = straight in front
 local DRAG = 0.008 -- radians per pixel
