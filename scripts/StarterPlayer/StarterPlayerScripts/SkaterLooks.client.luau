@@ -34,7 +34,7 @@
 --
 -- Goalies (§21) are drawn from ReplicatedStorage.SkaterParts.Goalie: the skater's body
 -- crouched low over wide leg pads, with a caged mask. The crouch is baked into the pieces,
--- so goalies get no SkaterPose motion; their lettering is placed on the leaned back
+-- so goalies get their own small motion (GoaliePose, §25) instead of SkaterPose; their lettering is placed on the leaned back
 -- (Config.Look.GoalieCrouch), and they have no name tag.
 
 local Players = game:GetService("Players")
@@ -45,6 +45,7 @@ local Config = require(ReplicatedStorage.Config)
 local CorrectionSmoothing = require(script.Parent:WaitForChild("CorrectionSmoothing"))
 local JerseyLettering = require(script.Parent:WaitForChild("JerseyLettering"))
 local SkaterPose = require(script.Parent:WaitForChild("SkaterPose"))
+local GoaliePose = require(script.Parent:WaitForChild("GoaliePose"))
 
 local L = Config.Look
 local J = L.Jersey
@@ -70,6 +71,7 @@ type Look = {
 	shadow: BasePart,
 	smoother: CorrectionSmoothing.Smoother,
 	pose: SkaterPose.State?, -- nil for goalies (crouch baked in)
+	goaliePose: GoaliePose.State?, -- goalies only
 	conns: { RBXScriptConnection },
 }
 
@@ -260,6 +262,7 @@ local function build(skater: Model, root: BasePart): Look
 		shadow = shadow,
 		smoother = CorrectionSmoothing.new(L.MaxSmoothOffset),
 		pose = if goalie then nil else SkaterPose.new(rootY),
+		goaliePose = if goalie then GoaliePose.new(rootY) else nil,
 		conns = {},
 	}
 	-- The kit comes from the skater's team (MatchServer sets the "Team" attribute); the text
@@ -344,6 +347,7 @@ local SHADOW_TILT = CFrame.Angles(0, 0, math.pi / 2) -- the cylinder's axis (X) 
 RunService:BindToRenderStep("SkaterLooks", Enum.RenderPriority.Last.Value, function(dt: number)
 	table.clear(parts)
 	table.clear(cframes)
+	local puck = workspace:FindFirstChild("Puck") :: BasePart?
 	for _, look in looks do
 		local root = look.root
 		local drawn = look.smoother:update(root.CFrame, root.AssemblyLinearVelocity, root.AssemblyAngularVelocity, dt)
@@ -351,6 +355,9 @@ RunService:BindToRenderStep("SkaterLooks", Enum.RenderPriority.Last.Value, funct
 		if look.pose then
 			legs, torso, head = SkaterPose.step(look.pose, root, dt)
 			legs, torso, head = drawn * legs, drawn * torso, drawn * head
+		elseif look.goaliePose then
+			torso, head = GoaliePose.step(look.goaliePose, root, drawn, puck, dt)
+			torso, head = drawn * torso, drawn * head
 		end
 		for _, piece in look.pieces do
 			local group = piece.group

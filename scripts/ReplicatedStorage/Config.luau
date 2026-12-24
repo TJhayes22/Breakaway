@@ -615,6 +615,11 @@ Config.Look = {
 		CrouchSink = 0.35, -- carving (Ctrl): the upper body sinks this much...
 		CrouchLean = 20, -- ...and leans forward this much
 		CrouchTime = 0.10,
+		CarveRoll = 15, -- carving at the full turn rate: the upper body also leans into the turn this much
+		TurnRoll = 4, -- the same for a normal turn (no Ctrl)
+		RollFullAt = 0.7, -- share of the turn rate that gives the full lean (W + A/D together only reaches 0.71)
+		RollTime = 0.12,
+		RollCounter = 0.6, -- the head takes back this share of the roll, so it stays closer to level
 		SprintLean = 8, -- sprinting (Shift): a slight forward lean
 		SprintTime = 0.20,
 		HeadCounter = 0.6, -- the head tilts back this share of the lean, so the face looks ahead
@@ -640,6 +645,23 @@ Config.Look = {
 	-- the whole body sits Drop lower and the upper body leans Lean degrees forward around
 	-- Pose.HipY (dropped too). Here it places the jersey lettering on that leaned back.
 	GoalieCrouch = { Drop = 0.60, Lean = 15 },
+	-- Small goalie motion (CHARACTER_PLAN.md §25; GoaliePose), look only. Kept small: the hit
+	-- boxes (Goalie.BodyBoxes) don't move with it. Degrees and studs.
+	GoalieMotion = {
+		Enabled = true,
+		HeadYawMax = 40, -- the mask follows the puck, past where the body faces
+		HeadUpMax = 10,
+		HeadDownMax = 10,
+		HeadTime = 0.10,
+		SlideLean = 4, -- the upper body tips the way it slides...
+		SlideFullSpeed = 5, -- ...fully at this sideways speed (studs/s)
+		SlideTime = 0.12,
+		BobDepth = 0.05, -- ready bob: the upper body dips this much and comes back
+		BobRate = 0.6, -- bobs per second with the puck far away...
+		BobRateNear = 1.2, -- ...and with it within BobNearDistance
+		BobNearDistance = 30,
+		BobStopTime = 0.10, -- it holds still while a shot is coming
+	},
 	-- Where the goalie's lettering differs from Jersey above (heights before the crouch).
 	GoalieJersey = { NameY = 3.86, NumberY = 3.30, ShoulderY = 3.90, BackZ = 0.49, ShoulderX = 0.96, ShoulderTilt = 23 },
 	DefaultKit = "Home", -- a skater with no team yet

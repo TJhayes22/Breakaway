@@ -711,3 +711,19 @@ While you hold right mouse, your head turns to where you look on other players' 
 - **Tested:** seven poses by eye (both sides, up, down, crouched): no clipping. Server: values too big are limited; NaN, infinity, text and nothing are ignored; 300 messages at once are cut off. Right mouse button to server attribute, with a stand-in for the mouse movement (Studio's fake mouse gives none while the mouse is locked): the head turned and came back to exactly 0.
 - **User's two-player test (2026-12-23):** "The head movement looks great."
 - **Not included:** puck tracking (left click) doesn't turn the head; no shoulder turn past the limit; goalies don't turn their heads.
+
+## 24. Leaning into turns (2026-12-23)
+The user wanted no leg animation; the sprint lean and the carve crouch stay as they were. New: the upper body leans left or right into a turn (`SkaterPose`, from the Root's `TurnVel`). Look only.
+
+- **Numbers** (`Config.Look.Pose`): 15 degrees carving, 4 in a normal turn, none in the air. The head takes back 60% of it. `RollFullAt = 0.7`: W + A/D together only reaches 71% of the turn rate, so that already gives the full lean.
+- **Tested:** pictures from behind, in front and low down (no gap at the waist); on a real skater, W + Ctrl + A then D leaned left, then right, at the full amount; a normal turn gave 4.
+
+## 25. Goalie motion (2026-12-23)
+Three small movements (`GoaliePose`, `Config.Look.GoalieMotion`), look only. The legs, pads and hit boxes don't move, so they are kept small.
+
+- **Mask follows the puck:** up to 40 degrees past where the body faces, 10 up and down.
+- **Slide lean:** up to 4 degrees the way it slides.
+- **Ready bob:** 0.05 studs, 0.6 a second, 1.2 with the puck within 30 studs; it holds still while a shot is coming.
+- **Tested in a bot match** with placed pucks and shots to both sides: the mask pointed at the puck up to its limit, the lean went the right way, the bob stopped for shots. The lean and bob moved the top of the mask 0.20 studs at most. The mask's turn comes on top of that: turned fully to one side it sticks out up to about 0.2 past its hit box (worked out, not measured).
+- **Left out:** butterfly and glove saves, because the hit boxes would have to move too.
+- **Not tested:** a replay with the new motion, the frame rate with six skaters.
