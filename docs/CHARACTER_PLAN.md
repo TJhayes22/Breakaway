@@ -97,7 +97,7 @@ The rule throughout: **cosmetics are seen by others, never by you in a way that 
 - I draw them in our own style (not copied from Roblox's or other games' faces) and render each to an image.
 
 ### 5.3 Rarity
-**Common, Rare, Epic, Legendary.** Rarity sets the price and how often an item is featured. It is never a power level.
+**Uncommon (green), Rare (blue), Epic (purple), Legendary (gold-orange)** (user, 2026-12-23; the lowest was Common). The free starter gear has no rarity. Rarity sets the price and how often an item is featured. It is never a power level.
 
 ### 5.4 How you get them (Q112)
 **My recommendation:**

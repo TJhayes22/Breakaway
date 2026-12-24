@@ -254,7 +254,7 @@ local function offerTutorial(player: Player)
 	local profile = PlayerProfile.load(player)
 	task.wait(OFFER_AFTER)
 	local forced = RunService:IsStudio() and workspace:GetAttribute("DevTutorialOffer") == true
-	local new = PlayerProfile.isLoaded(player) and profile.tutorial == nil
+	local new = not RunService:IsStudio() and PlayerProfile.isLoaded(player) and profile.tutorial == nil
 	if player.Parent and (new or forced) and not Travel.isInvited(player) and not Travel.wantsSpot(player) then
 		player:SetAttribute("TutorialOffer", true)
 	end

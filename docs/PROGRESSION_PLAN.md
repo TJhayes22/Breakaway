@@ -1,0 +1,155 @@
+# XP, levels, coins, daily tasks and daily rewards
+
+Status: **approved 2026-12-23; answers in §11. Stage 1 built 2026-12-23 (§12), committed.** The currency is called **Biscuits**; "coins" below means biscuits.
+
+## 1. Decided by the user
+- Leveling up gives coins.
+- Every finished match gives a few coins, a win slightly more. It doesn't matter when you joined the match.
+- XP comes from finishing matches, goals and assists, and daily tasks.
+- A daily reward: a pack. Streaks make it better.
+- Earlier (CHARACTER_PLAN.md §11-13): cosmetics only, never an advantage. Rarities **Uncommon, Rare, Epic, Legendary** (user, 2026-12-23; was Common). Colors: green Uncommon (80, 200, 90), blue Rare (60, 140, 255), purple Epic (170, 85, 245), gold-orange Legendary (255, 165, 40); the exact shades are a first guess. The free starter gear has no rarity. Coins will also be sold for Robux one day, and packs will be sold for coins or Robux.
+- **Changed by this plan:** level-ups used to give a free pack and the daily reward used to be coins. Now it's the other way round (Q3 asks whether to keep a pack on some levels).
+
+**In one line:** XP shows how much you've played, coins are what you spend, packs are where new gear comes from.
+
+## 2. The currency
+| Name | Look | For | Against |
+|---|---|---|---|
+| **Biscuits** (recommended) | Golden, puck-shaped, crimped edge, a "B" pressed in | Real hockey slang for the puck. Funny, ours, fits Puddle Creek and its snack bar | New players may not know the slang, but the icon still works |
+| **Rink Tokens** | Brass arcade token, notched edge, crossed sticks | Clear at a glance, fits an old community rink | Many games have tokens |
+| **Gold Pucks** | A shiny gold puck, side ridges, a star on top | Most obviously hockey | "Get 50 pucks" is confusing in a game with a real puck |
+
+"Coins" stays the word in code, so the name can change without touching saves.
+
+## 3. XP
+| For | XP |
+|---|---|
+| Finishing a match | 100 |
+| Winning it | +50 |
+| Goal | 20 |
+| Assist | 15 |
+| Goals and assists together, most per match | 150 |
+| Daily tasks (§6) | up to 300 a day |
+| Finishing the tutorial, once | 200 (exactly level 2) |
+
+- A typical match is about **160 XP**.
+- Goals and assists count right away and you keep them if you leave. The 100, the win bonus and the coins need you there at the end.
+- Shootout goals don't count as goals here (they already don't in the stats); the shootout decides who won.
+
+## 4. Levels
+- From level n to n+1: **200 XP + 40 more per level, at most 1,000**. There's no last level.
+- Every level gives **100 coins**; every 5th gives **250**.
+
+| Level | Total XP | At 4 matches (about 50 minutes) and all tasks a day |
+|---|---|---|
+| 2 | 200 | the tutorial, or 1-2 matches |
+| 5 | 1,040 | about 1 day |
+| 10 | 3,240 | 3-4 days |
+| 20 | 10,640 | 11 days |
+| 30 | 20,600 | 3 weeks |
+| 50 | 40,600 | 6 weeks |
+
+## 5. Coins
+| For | Coins |
+|---|---|
+| Finishing a match | 15 |
+| Winning it | 20 instead |
+| A level | 100 (250 every 5th) |
+| Daily streak (§7) | 0-300 a day |
+| A duplicate from a pack | Uncommon 20, Rare 60, Epic 150, Legendary 400 |
+
+**First idea of prices** (the shop gets its own plan): pack 250; Uncommon 150, Rare 400, Epic 1,000, Legendary 2,500. Someone playing 4 matches a day earns around 165 a day from matches and levels, so a pack every day or two, plus the free daily one.
+
+**Joining late:** you get the full amount whenever you joined, as you asked. One guard: **at least 60 seconds on the ice in that match**. Otherwise people could hop between servers and collect wins in the last seconds.
+
+**Other guards:** the server hands out everything; screens only show it. You must have moved in the last minute of the match (no sleeping for coins). Practice rink, tutorial and warm-up give nothing. A match called off because a team emptied gives everyone still there their share of the 100 XP and 15 coins (half the play time = half), if it ran at least 3 minutes. A full payout would let two friends quit every 3 minutes for triple pay.
+
+## 6. Daily tasks
+- **3 a day**, one easy, one medium, one hard: **50, 75 and 100 XP**. All three: **+75 XP**.
+- Picked per player, the same three all day. New ones at the daily reset. They're paid out by themselves the moment they're done.
+- Every task must be doable by any position, and none may make people play worse (no "take 20 shots").
+
+| Easy | Medium | Hard |
+|---|---|---|
+| Finish 1 match | Finish 3 matches | Win 2 matches |
+| Get 1 goal or assist | Get 3 goals or assists | Get 6 goals or assists |
+| Play 5 minutes | Win a match | Get 3 goals or assists in one match |
+| Get an assist or win a match | Score in 2 different matches | Get 2 assists in one match |
+
+## 7. Daily reward and streak
+**Come back each day and claim it in the lobby.** You don't have to play first.
+
+| Day | Reward |
+|---|---|
+| 1 | Daily Pack |
+| 2 | Daily Pack + 20 coins |
+| 3 | Daily Pack + 30 |
+| 4 | Daily Pack + 40 |
+| 5 | Daily Pack + 50 |
+| 6 | Daily Pack + 60 |
+| 7 | **Gold Pack** (Rare or better) + 100 |
+
+Longer streaks improve day 7: **week 2** gives +200 instead of +100, **week 3** +300, **week 4** the Gold Pack holds an **Epic or better**. Then it starts again at week 1.
+
+- **Missing a day:** one missed day a week is forgiven; you go on where you were. Miss more and you're back to day 1. (Losing a 20-day streak to one busy evening makes people quit, not come back.)
+- **The day changes at 08:00 UTC** everywhere: midnight in California (1 a.m. in summer), 3 or 4 a.m. in New York, morning in Europe. Tasks change at the same moment.
+
+**What's in a pack** (user, 2026-12-23): **only the Daily Pack** can hold biscuits or XP, with cosmetics much rarer in it. Every other pack (Gold, and the shop's later) always gives a cosmetic. First idea, one card per pack:
+
+| | Biscuits | XP | Cosmetic |
+|---|---|---|---|
+| Daily Pack | 55% (25-75) | 33% (50-150) | 12% |
+| Gold Pack | - | - | always |
+
+When the card is a cosmetic, its rarity:
+
+| | Uncommon | Rare | Epic | Legendary |
+|---|---|---|---|---|
+| Daily Pack | 70% | 23% | 6% | 1% |
+| Gold Pack | - | 78% | 18% | 4% |
+| Gold Pack, week 4 | - | - | 85% | 15% |
+
+**Roblox rules:** daily and level rewards are free, so they aren't paid random items. We show the odds anyway. Once coins can be bought, every pack *sold* for coins counts as one: odds before buying, and not sold to players whose region doesn't allow it (`PolicyService`). That belongs to the shop plan.
+
+**Fewer items needed:** at 12% most daily packs hold no cosmetic, so about 15 items are enough to launch the daily reward. The shop's packs always give a cosmetic, so they need more, roughly 30, before they go on sale. There are 2 stick looks today.
+
+## 8. What players see
+- **Lobby, top corner:** your level with its XP bar, and your coins.
+- **During a match:** a small "+20 XP" at a goal or assist. Nothing else.
+- **After the final score:** a short summary: XP line by line, the bar filling up, coins, a "LEVEL 6!" moment, tasks finished. The final screen is 8 seconds, so it has to fit in that.
+- **Lobby button "DAILY":** the 7-day track with CLAIM, and today's 3 tasks. A dot when something's waiting; it opens by itself once a day.
+- **Next to your name** on the stats board: your level.
+
+## 9. Building it, each stage tested before the next
+1. **Safe saving, XP, levels, coins.** Rewards after matches, the lobby corner, the summary. Playable and useful by itself.
+2. **Daily tasks**, with the DAILY window.
+3. **Items and packs.** About 15 items with rarities to start, saving what you own, the pack opening, wearing them through CUSTOMIZE.
+4. **Daily reward and streak**, which hands out those packs.
+5. Then the **shop**, with its own plan (prices, coins, later Robux).
+
+So the daily reward comes after the items: a streak that gives packs you can't open would be a let-down.
+
+## 10. Technical notes
+- **Saving has to change first.** `PlayerProfile` now writes the whole save from memory. Players hop servers all the time here (tutorial, practice, switch server), so an old server could overwrite what a new one just saved. For names and sticks that's harmless; for coins it isn't. Instead, each change is applied to what's stored at that moment ("add 20 coins", "claim today's reward if not claimed yet") inside `UpdateAsync`. That also stops claiming twice from two servers.
+- **When it saves:** at the end of a match, on a claim, on a level-up, and when leaving or switching servers. If a save fails, the change is kept and tried again.
+- **If your save didn't load:** you see "Progress unavailable" instead of level 1 with 0 coins.
+- **New on the server:** `Rewards` (what a match gives, called by `MatchServer`), `Progress` (XP, levels, coins), later `DailyTasks` and `DailyReward`. All numbers in `Config.Progress`.
+- **Private data:** all in the existing `User_<id>` key, so Roblox's deletion requests keep working.
+- **Studio** can't load saves, so there a stand-in save in memory is used for testing.
+- **Limits:** friends can still trade goals in a public 1v1. The 150 XP cap keeps that from paying off much. We can count how coins are earned and spent with Roblox's economy analytics.
+
+## 11. Answers (2026-12-23)
+- **Q1:** Biscuits.
+- **Q2:** yes, at least 60 seconds on the ice for the match reward.
+- **Q3:** yes, every 5th level also gives a pack, from stage 3 on: a regular one that always holds a cosmetic, not a Daily Pack.
+- **Q4:** yes for now, one missed day a week is forgiven.
+- **Q5:** the daily reward waits for the packs. The Daily Pack can hold biscuits, XP or, rarely, a cosmetic; all other packs always give a cosmetic (§7).
+
+All numbers are first guesses, in one place, easy to change after playtests.
+
+## 12. Stage 1 as built (2026-12-23)
+- `Levels` (shared), `PlayerProfile` (safe saving), `Rewards` (called by `MatchServer` and `Tutorial`), `ProgressHud` (client), `Ui.biscuit`, `Config.Progress`. The level shows on the stats board. The lobby bar sits top center.
+- The 60 seconds start over when you change teams, so nobody switches to the winners at the end.
+- Studio always uses a pretend save that lasts one playtest. `ServerStorage.TestProfile` and the workspace attribute `DevSaveFail` are for tests.
+- **When publishing:** restart the servers. One still running the older version writes whole saves without XP and biscuits.
+- **Not tested yet:** real saves on the published game, moving between servers with XP, two or more real players.

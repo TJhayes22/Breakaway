@@ -69,6 +69,43 @@ function Ui.button(parent: Instance, name: string, t: string, size: number, x: n
 	return b
 end
 
+-- The biscuit (docs/PROGRESSION_PLAN.md §2), drawn from circles: a crimped edge, the disc and a B.
+function Ui.biscuit(parent: Instance, x: number, y: number, size: number): Frame
+	local f = Ui.box(parent, "Biscuit", x, y, size, size, Ui.White)
+	f.BackgroundTransparency = 1
+	local function disc(cx: number, cy: number, d: number, color: Color3, z: number): Frame
+		local c = Instance.new("Frame")
+		c.AnchorPoint = Vector2.new(0.5, 0.5)
+		c.Position = UDim2.fromScale(cx, cy)
+		c.Size = UDim2.fromScale(d, d)
+		c.BackgroundColor3 = color
+		c.BorderSizePixel = 0
+		c.ZIndex = z
+		c.Parent = f
+		local round = Instance.new("UICorner")
+		round.CornerRadius = UDim.new(0.5, 0)
+		round.Parent = c
+		return c
+	end
+	for i = 1, 14 do
+		local a = i / 14 * 2 * math.pi
+		disc(0.5 + 0.41 * math.cos(a), 0.5 + 0.41 * math.sin(a), 0.19, Color3.fromRGB(205, 130, 45), 1)
+	end
+	disc(0.5, 0.5, 0.84, Color3.fromRGB(240, 180, 85), 2)
+	local b = Instance.new("TextLabel")
+	b.AnchorPoint = Vector2.new(0.5, 0.5)
+	b.Position = UDim2.fromScale(0.5, 0.5)
+	b.Size = UDim2.fromScale(1, 1)
+	b.BackgroundTransparency = 1
+	b.Font = Enum.Font.GothamBlack
+	b.TextSize = math.round(size * 0.56)
+	b.TextColor3 = Color3.fromRGB(140, 75, 20)
+	b.Text = "B"
+	b.ZIndex = 3
+	b.Parent = f
+	return f
+end
+
 function Ui.input(parent: Instance, name: string, placeholder: string, x: number, y: number, w: number): TextBox
 	local b = Instance.new("TextBox")
 	b.Name = name

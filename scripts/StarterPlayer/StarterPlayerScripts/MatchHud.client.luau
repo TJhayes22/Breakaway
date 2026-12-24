@@ -19,6 +19,7 @@ local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Config)
+local Levels = require(ReplicatedStorage.Levels)
 local TeamSlots = require(ReplicatedStorage.TeamSlots)
 
 local player = Players.LocalPlayer
@@ -107,7 +108,7 @@ local RESULT_TEXT = { Goal = "GOAL!", Save = "SAVE", Miss = "MISS", Time = "TIME
 ---------------------------------------------------------------------------------------------
 -- Stats board: two team panels side by side, rebuilt a few times a second while open.
 
-local PANEL_W, ROW_H = 260, 26
+local PANEL_W, ROW_H = 310, 26
 local statsBoard = Instance.new("Frame")
 statsBoard.Name = "StatsBoard"
 statsBoard.AnchorPoint = Vector2.new(0.5, 0)
@@ -197,6 +198,10 @@ local function rebuildBoard()
 				elseif r.Name == myKey then Color3.fromRGB(255, 220, 90)
 				else Color3.new(1, 1, 1)
 			local name = tostring(r:GetAttribute("Name") or r.Name) .. (if left then " (left)" else "")
+			local who = Players:GetPlayerByUserId(tonumber(r.Name:sub(2)) or 0)
+			if who and r.Name:sub(1, 1) == "u" and who:GetAttribute("XP") and not who:GetAttribute("ProgressOff") then
+				name = "Lv " .. Levels.fromXp(num(who, "XP")) .. "  " .. name
+			end
 			row(panel, i, name, { tostring(num(r, "Goals")), tostring(num(r, "Assists")), tostring(pts(r)) }, textColor, nil, 16)
 		end
 	end

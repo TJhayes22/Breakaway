@@ -183,14 +183,10 @@ local function saveLook(player: Player, rawName: any, rawNumber: any, rawStick: 
 			return { ok = false, message = "Couldn't check that name right now. Try again soon." }
 		end
 		shown = filtered
-		if profile then
-			profile.jersey.name = name
-		end
+		PlayerProfile.set(player, "name", name)
 	end
-	if profile then
-		profile.jersey.number = number
-		profile.stick = rawStick
-	end
+	PlayerProfile.set(player, "number", number)
+	PlayerProfile.set(player, "stick", rawStick)
 	player:SetAttribute("StickSkin", rawStick)
 
 	jersey.name, jersey.number = shown, number

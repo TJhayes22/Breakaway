@@ -18,6 +18,8 @@
 --   * ServerStorage.TestConfig(section, key, value) the same for any Config section (e.g.
 --     "Goalie", "InPractice", true). Server only: never change values the simulation reads
 --     this way while measuring prediction, since clients keep their own copy.
+--   * ServerStorage.TestProfile(what, player, ...): "Get" (memory), "Earn" (xp, coins), "Save",
+--     "Tutorial": the save system, whose module cache MCP can't reach.
 --   * F4 (DebugOverlay, remote DevToggleBotOpponent) adds or removes a standing bot that
 --     MatchServer puts on the other team, so one person can start a match (Q42).
 -- Does nothing outside Studio.
@@ -49,6 +51,22 @@ Players.PlayerAdded:Connect(onPlayerAdded)
 for _, p in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, p)
 end
+
+local PlayerProfile = require(script.Parent.PlayerProfile)
+local Rewards = require(script.Parent.Rewards)
+local profileTest = Instance.new("BindableFunction")
+profileTest.Name = "TestProfile"
+profileTest.OnInvoke = function(what: string, player: Player, xp: number?, coins: number?): any
+	if what == "Earn" then
+		PlayerProfile.earn(player, xp or 0, coins or 0)
+	elseif what == "Save" then
+		return PlayerProfile.save(player)
+	elseif what == "Tutorial" then
+		Rewards.tutorial(player)
+	end
+	return PlayerProfile.get(player)
+end
+profileTest.Parent = ServerStorage
 
 local reset = Instance.new("BindableFunction")
 reset.Name = "TestReset"

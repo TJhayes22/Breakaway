@@ -422,6 +422,28 @@ Config.Match = {
 	JoinSpot = Vector2.new(-30, 0),
 }
 
+-- XP, levels and biscuits (docs/PROGRESSION_PLAN.md). First guesses, to tune after playtests.
+Config.Progress = {
+	MatchXp = 100, -- finishing a match
+	WinXp = 50, -- on top, for the winners
+	GoalXp = 20,
+	AssistXp = 15,
+	PointXpMost = 150, -- goals and assists together, per match
+	TutorialXp = 200, -- once
+	MatchCoins = 15,
+	WinCoins = 5, -- on top
+	MinTime = 60, -- s on the ice, on that team, to be paid for the match
+	IdleTime = 60, -- s of play without moving, right up to the end: not paid
+	CalledOffAfter = 180, -- s of play before a match that's called off pays (its share of a full one)
+	LevelXpFirst = 200, -- level 1 to 2
+	LevelXpStep = 40, -- more for each level after
+	LevelXpMost = 1000,
+	LevelCoins = 100,
+	BigLevelEvery = 5,
+	BigLevelCoins = 250,
+	Autosave = 60, -- s
+}
+
 -- Body checks (docs/MATCH_PLAN.md §18, Q62-Q67). Simulation.Checking runs on every machine.
 -- Below HitSpeed a hit is just the physics bump; at HitSpeed and up the hit player is knocked
 -- down (both players on a head-on).

@@ -66,6 +66,7 @@ local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 local Shootout = require(script.Parent.Shootout)
 local PracticeRink = require(script.Parent.PracticeRink)
+local Rewards = require(script.Parent.Rewards)
 local Tutorial = require(script.Parent.Tutorial)
 
 local skaterFolder = workspace:WaitForChild("Skaters")
@@ -239,9 +240,10 @@ local function creditGoal(team: string): (Touch?, { Touch })
 	return scorer, assists
 end
 
-local function addStat(t: Touch, attrName: string)
+local function addStat(t: Touch, attrName: "Goals" | "Assists")
 	local row = statRow(t.model)
 	row:SetAttribute(attrName, ((row:GetAttribute(attrName) :: number?) or 0) + 1)
+	task.spawn(Rewards.point, t.model:GetAttribute("UserId"), attrName) -- XP
 end
 
 local function recordGoal(team: string)
@@ -613,6 +615,7 @@ end
 
 local function finishShootout()
 	match:SetAttribute("Winner", so.winner or "Tie")
+	Rewards.finish(skaters(), so.winner or "Tie")
 	clearShootout(true) -- everyone free again; the tally stays on the end screen
 	setState("End", Config.Match.EndScreenTime)
 end
@@ -640,6 +643,7 @@ local function startMatch()
 	match:SetAttribute("ShootoutWin", false)
 	clearShootout()
 	resetStats()
+	Rewards.start()
 	puck:SetAttribute("Practice", false)
 	faceoff(Config.Match.FirstFaceoffExtra)
 end
@@ -667,6 +671,7 @@ local function endPeriod()
 	end
 	local winner = if score.Home > score.Away then "Home" elseif score.Away > score.Home then "Away" else "Tie"
 	match:SetAttribute("Winner", winner)
+	Rewards.finish(skaters(), winner)
 	setState("End", Config.Match.EndScreenTime)
 end
 
@@ -701,11 +706,15 @@ Simulation.SetServerStepHook(function(p: BasePart?, toucher: Model?)
 	end
 end)
 
-RunService.Heartbeat:Connect(function()
+RunService.Heartbeat:Connect(function(dt: number)
 	syncGoalies()
+	if state ~= "Waiting" then
+		Rewards.step(dt, state == "Live", skaters())
+	end
 	if state ~= "Waiting" and not teamsReady() then
 		-- A team emptied: call the match off.
 		pendingGoal = nil
+		Rewards.calledOff(skaters())
 		backToWaiting()
 		return
 	end

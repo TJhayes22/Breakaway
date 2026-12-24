@@ -15,7 +15,7 @@ local Config = require(ReplicatedStorage.Config)
 local PuckGoal = require(ReplicatedStorage.Simulation.PuckGoal)
 local PuckSim = require(ReplicatedStorage.Simulation.PuckSim)
 local Steps = require(ReplicatedStorage.TutorialSteps)
-local PlayerProfile = require(script.Parent.PlayerProfile)
+local Rewards = require(script.Parent.Rewards)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 local Travel = require(script.Parent.Travel)
 
@@ -322,7 +322,7 @@ local function run(player: Player)
 		end
 	end
 	state:SetAttribute("Phase", "End")
-	PlayerProfile.setTutorial(player, "done")
+	Rewards.tutorial(player)
 end
 
 -- Makes this server the player's tutorial, for good. It begins once they're on the ice.
