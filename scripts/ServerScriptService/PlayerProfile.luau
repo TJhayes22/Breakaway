@@ -1,7 +1,8 @@
 --!strict
 -- PlayerProfile: each player's saved data (docs/CHARACTER_PLAN.md §18, PROGRESSION_PLAN.md §10).
 -- Server only: the jersey, the look (StickCosmetics, TapeCosmetics and CardCosmetics ids), the
--- tutorial, XP, biscuits ("coins" in code) and the items they own (Items keys).
+-- tutorial, XP, biscuits ("coins" in code), the items they own (Items keys)
+-- and their unopened packs (Packs ids).
 --
 -- One DataStore key per player, "User_<UserId>" in the "PlayerProfiles" store, so Roblox can
 -- delete it automatically on a right-to-be-forgotten request (once the User_{UserId} template
@@ -17,7 +18,8 @@
 -- Changes show right away and are written by save(): after a match, on leaving the ice or the
 -- game, and every Config.Progress.Autosave seconds. The player's attributes XP and Coins show the
 -- totals; ProgressOff is true while they couldn't be loaded. Daily holds today's tasks (DailyTasks.write).
--- The attributes of the folder "Owned" in the player are the items they own (Items.owns).
+-- The attributes of the folder "Owned" in the player are the items they own (Items.owns);
+-- those of "Packs" are how many unopened packs they have.
 --
 -- In Studio nothing real is read or written: a stand-in store lasts as long as the playtest.
 -- The workspace attribute DevSaveFail makes it fail: "Before" or "After" the write.
@@ -32,6 +34,7 @@ local Config = require(ReplicatedStorage.Config)
 local DailyTasks = require(ReplicatedStorage.DailyTasks)
 local Items = require(ReplicatedStorage.Items)
 local Levels = require(ReplicatedStorage.Levels)
+local Packs = require(ReplicatedStorage.Packs)
 
 local PlayerProfile = {}
 
@@ -51,10 +54,14 @@ export type Profile = {
 	saves: { string }, -- ids of the last batches written
 	daily: Daily?,
 	owned: { [string]: number }, -- item key -> when they got it (Unix time)
+	packs: { [string]: number }, -- unopened, by Packs id
+	packLevel: number, -- packs were given up to this level
 }
 
 -- Changes not written yet. set: "name", "number", "tutorial" or a LOOK field to its new value.
 -- daily: by day, that day's task ids and what was added to each. items: keys of items they got.
+-- packs: Packs ids of packs they were given (level packs come from the XP). opens: packs they
+-- opened, with what was inside.
 type DailyAdd = { ids: { string }, add: { [string]: number } }
 type Batch = {
 	id: string,
@@ -63,6 +70,8 @@ type Batch = {
 	coins: number,
 	daily: { [number]: DailyAdd },
 	items: { string },
+	packs: { string },
+	opens: { { pack: string, roll: Packs.Roll } },
 }
 type Entry = {
 	data: Profile,
@@ -134,7 +143,17 @@ local function key(player: Player): string
 end
 
 local function newBatch(): Batch
-	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {}, items = {} }
+	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {}, items = {}, packs = {}, opens = {} }
+end
+
+-- The packs for levels they reached and didn't get one for yet.
+local function levelPacks(p: Profile)
+	local level = Levels.fromXp(p.xp)
+	for reached = p.packLevel + 1, level do
+		local id = Packs.forLevel(reached)
+		p.packs[id] = (p.packs[id] or 0) + 1
+	end
+	p.packLevel = math.max(p.packLevel, level)
 end
 
 -- A copy with anything missing or damaged filled in. Fields this version doesn't know are kept,
@@ -166,6 +185,11 @@ local function clean(raw: any): Profile
 	if typeof(p.owned) ~= "table" then
 		p.owned = {}
 	end
+	if typeof(p.packs) ~= "table" then
+		p.packs = {}
+	end
+	p.packLevel = math.max(1, count(p.packLevel))
+	levelPacks(p)
 	return p
 end
 
@@ -203,6 +227,16 @@ local function applyDaily(p: Profile, day: number, change: DailyAdd): (number, {
 	return xp, finished
 end
 
+-- Adds an item; one they have already (maybe from another server) pays biscuits instead.
+local function gain(p: Profile, item: string)
+	if p.owned[item] then
+		local known = Items.find(item)
+		p.coins += if known then Items.Rarity[known.rarity].duplicate else 0
+	else
+		p.owned[item] = os.time()
+	end
+end
+
 -- Makes a batch's changes. The biscuits for new levels are worked out here, from the XP that's
 -- really stored, so a level never pays twice. The same goes for daily tasks: returns the XP they
 -- paid and the ids that just got done.
@@ -235,15 +269,24 @@ local function apply(p: Profile, b: Batch): (number, { string })
 		end
 	end
 	for _, item in b.items do
-		if p.owned[item] then -- got it before, maybe on another server: biscuits instead
-			local known = Items.find(item)
-			p.coins += if known then Items.Rarity[known.rarity].duplicate else 0
-		else
-			p.owned[item] = os.time()
-		end
+		gain(p, item)
 	end
 	p.coins += b.coins + Levels.coinsBetween(p.xp, p.xp + xp)
 	p.xp += xp
+	levelPacks(p)
+	for _, id in b.packs do
+		p.packs[id] = (p.packs[id] or 0) + 1
+	end
+	for _, open in b.opens do
+		local have = p.packs[open.pack] or 0
+		if have > 0 then -- else another server opened it first
+			p.packs[open.pack] = if have > 1 then have - 1 else nil
+			p.coins += open.roll.biscuits or 0
+			if open.roll.item then
+				gain(p, open.roll.item)
+			end
+		end
+	end
 	return taskXp, finished
 end
 
@@ -260,18 +303,26 @@ local function today(player: Player, p: Profile): { { id: string, n: number } }
 	return tasks
 end
 
+local function folder(player: Player, name: string): Instance
+	local found = player:FindFirstChild(name)
+	if not found then
+		local new = Instance.new("Folder")
+		new.Name = name
+		new.Parent = player
+		return new
+	end
+	return found
+end
+
 local function publish(player: Player)
 	local entry = entries[player]
 	if entry and player.Parent then
-		local owned = player:FindFirstChild("Owned")
-		if not owned then
-			local new = Instance.new("Folder")
-			new.Name = "Owned"
-			new.Parent = player
-			owned = new
-		end
+		local owned, packs = folder(player, "Owned"), folder(player, "Packs")
 		for item, when in entry.data.owned do
-			(owned :: Instance):SetAttribute(item, when)
+			owned:SetAttribute(item, when)
+		end
+		for _, pack in Packs.List do
+			packs:SetAttribute(pack.id, entry.data.packs[pack.id])
 		end
 		player:SetAttribute("XP", entry.data.xp)
 		player:SetAttribute("Coins", entry.data.coins)
@@ -345,6 +396,8 @@ local function change(player: Player, b: Batch): (number, { string })
 	entry.pending.xp += b.xp
 	entry.pending.coins += b.coins
 	table.move(b.items, 1, #b.items, #entry.pending.items + 1, entry.pending.items)
+	table.move(b.packs, 1, #b.packs, #entry.pending.packs + 1, entry.pending.packs)
+	table.move(b.opens, 1, #b.opens, #entry.pending.opens + 1, entry.pending.opens)
 	for day, more in b.daily do
 		local have = entry.pending.daily[day]
 		if have then
@@ -409,6 +462,45 @@ function PlayerProfile.give(player: Player, item: string): boolean
 	b.items = { item }
 	change(player, b)
 	return new
+end
+
+-- Gives them an unopened pack. Written by the next save().
+function PlayerProfile.givePack(player: Player, pack: string)
+	assert(Packs.find(pack), "no such pack: " .. pack)
+	local b = newBatch()
+	b.packs = { pack }
+	change(player, b)
+end
+
+-- Opens one of their packs: rolls it and gives what's inside. nil if they have none. For a
+-- duplicate, `new` is false and `biscuits` what it paid. Written by the next save().
+local random = Random.new()
+function PlayerProfile.open(player: Player, pack: string): { item: string?, new: boolean?, biscuits: number? }?
+	local entry = entries[player]
+	if not entry or (entry.data.packs[pack] or 0) < 1 then
+		return nil
+	end
+	local roll = Packs.roll(pack, random)
+	if RunService:IsStudio() then
+		local want = workspace:GetAttribute("DevPackRoll") -- an Items key, or "biscuits"
+		if Items.find(want) then
+			roll = { item = want }
+		elseif want == "biscuits" then
+			roll = { biscuits = 60 }
+		end
+	end
+	local new, biscuits = nil :: boolean?, roll.biscuits
+	if roll.item then
+		new = entry.data.owned[roll.item] == nil
+		if not new then
+			local item = Items.find(roll.item) :: Items.Item
+			biscuits = Items.Rarity[item.rarity].duplicate
+		end
+	end
+	local b = newBatch()
+	b.opens = { { pack = pack, roll = roll } }
+	change(player, b)
+	return { item = roll.item, new = new, biscuits = biscuits }
 end
 
 -- Writes one batch. After an error it stays, to be tried again as it is.

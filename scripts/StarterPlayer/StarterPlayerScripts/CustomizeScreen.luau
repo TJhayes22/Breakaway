@@ -5,7 +5,7 @@
 -- What you don't own yet (Items) has a lock: you can look at it here, but not save it.
 --
 -- The player is a display-only skater on this screen, standing still on a small stage outside
--- the arena, in workspace.PreviewSkaters. SkaterLooks and StickVisuals draw it with the same
+-- the arena (PreviewSkater). SkaterLooks and StickVisuals draw it with the same
 -- code as on the ice, from the same attributes, so what you see here is what everyone sees in a
 -- match. The simulation never knows about it.
 --
@@ -24,8 +24,8 @@ local JerseyRules = require(ReplicatedStorage.JerseyRules)
 local Levels = require(ReplicatedStorage.Levels)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
 local TapeCosmetics = require(ReplicatedStorage.TapeCosmetics)
-local StickSim = require(ReplicatedStorage.Simulation.StickSim)
 local PlayerCard = require(script.Parent:WaitForChild("PlayerCard"))
+local PreviewSkater = require(script.Parent:WaitForChild("PreviewSkater"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local AT = Vector3.new(0, Config.Rink.IceY, -260) -- the stage, well behind the lobby
@@ -40,31 +40,13 @@ local W, H = 340, PAGE_Y + 136 + LIST_H
 local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("SaveLook") :: RemoteFunction
 
-local folder = Instance.new("Folder")
-folder.Name = "PreviewSkaters"
-folder.Parent = workspace
-
 local stage: Folder? = nil
 local skater: Model? = nil
 local yaw, yawGoal = FRONT, FRONT
 local distance = DISTANCE
 local before: CFrame? = nil -- the lobby view, put back on closing
 
-local function still(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3): Part
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = false
-	p.Material = Enum.Material.SmoothPlastic
-	p.Size = size
-	p.CFrame = cf
-	p.Color = color
-	p.Parent = parent
-	return p
-end
+local still = PreviewSkater.still
 
 local function buildStage(): Folder
 	local f = Instance.new("Folder")
@@ -86,35 +68,12 @@ local function buildStage(): Folder
 	return f
 end
 
--- The body and stick the look scripts draw over, in the pose a skater stands in on the ice.
-local function buildSkater(): Model
-	local m = Instance.new("Model")
-	m.Name = "Preview"
-	m:SetAttribute("Preview", true)
-	m:SetAttribute("Team", "Plain") -- Config.Look.Kits.Plain
-	m:SetAttribute("StickSkin", player:GetAttribute("StickSkin"))
-	local size = Config.Skater.BodySize
-	local center = AT + Vector3.new(0, size.Y / 2 + 0.05, 0)
-	still(m, "Root", size, CFrame.new(center), Ui.Gray)
-	local stick = Instance.new("Model")
-	stick.Name = "Stick"
-	local S = Config.Stick
-	local pose = StickSim.computePose(center, 0, Vector2.new(0.2, 0.35), 0)
-	local shaft, grip = StickSim.shaftTargets(pose.blade, pose.toward, pose.tilt, pose.free, pose.shoulder)
-	still(stick, "Blade", S.BladeSize, pose.blade, Ui.Gray)
-	still(stick, "Shaft", Vector3.new(S.ShaftThickness, S.ShaftThickness, S.ShaftLength), shaft, Ui.Gray)
-	still(stick, "Handle", Vector3.new(S.GripThickness, S.GripThickness, S.GripLength), grip, Ui.Gray)
-	stick.Parent = m
-	m.Parent = folder
-	return m
-end
-
 local dress: () -> ()
 local function onShow()
 	yaw, yawGoal, distance = FRONT, FRONT, DISTANCE
 	before = workspace.CurrentCamera.CFrame
 	stage = buildStage()
-	skater = buildSkater()
+	skater = PreviewSkater.build("Preview", AT, { StickSkin = player:GetAttribute("StickSkin") })
 	player:SetAttribute("OwnCamera", true)
 	dress()
 end

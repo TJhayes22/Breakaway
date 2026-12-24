@@ -188,3 +188,26 @@ Stage 3 comes in three parts: **owning** (this one), **packs** (the odds of §14
 - **Testing in Studio:** F6 gives you every item for that playtest. `TestProfile("Give", player, "stick_galaxy")` gives one.
 - The items stay Studio only until packs hand them out.
 - **Not tested yet:** real saves on the published game, joining with something saved that you don't own, a save that didn't load.
+
+## 16. Stage 3, part 2 as built: packs (2026-12-23)
+- `Packs` (shared) has the packs, their odds and which level gives which; `PackServer` opens them; unopened ones are saved in `PlayerProfile` (`packs`). Levels reached before packs existed count too: those packs are waiting.
+- Odds that weren't set in §14 (first guesses):
+
+| Pack | Biscuits | Uncommon | Rare | Epic | Legendary |
+|---|---|---|---|---|---|
+| Rookie, level 2 | - | 70% | 23% | 6% | 1% |
+| Rookie | 75% (25-75) | 82% | 15% | 2.5% | 0.5% |
+| Pro | 60% (50-125) | 55% | 32% | 11% | 2% |
+| Puddle Creek (the "regular" pack) | - | 70% | 23% | 6% | 1% |
+| Gold | - | - | 78% | 18% | 4% |
+
+The rarity columns apply when it isn't biscuits.
+- The server decides and pays before the opening plays, so leaving halfway loses nothing.
+
+## 17. Stage 3, part 3 as built: the opening (2026-12-24)
+- The idea (user OK): the pack is frozen in a block at center ice, each click fires a puck at it. The cracks start white and climb green, blue, purple, gold up to the rarity inside. Biscuits, Uncommon and Rare take 3 hits, Epic 4, Legendary 5. Then the ice shatters, the pack tears open and the item floats in front of turning rays.
+- Every pack has its own look (`PackArt`): First red, white and blue; Rookie steel blue; Puddle Creek a sunset over the creek; Pro black with a red slash; Gold foil.
+- `PackScreen` is the menu (PACKS button in the lobby, odds shown for each pack, SKIP, WEAR IT, NEXT PACK), `PackStage` the 3D scene, `PackSounds` the sounds, `PreviewSkater` the skater or stick on display (Customize uses it too).
+- A ViewportFrame isn't drawn on a SurfaceGui in the world: the card's SurfaceGui is in PlayerGui with the card as Adornee.
+- Studio only: P gives one of every pack; the workspace attribute `DevPackRoll` (server) picks what's inside.
+- **Not live yet:** the 16 items still have `unreleased`, so the published game hides PACKS and keeps packs unopened. Before removing it: check real saves in the published game, and phones (not tested).

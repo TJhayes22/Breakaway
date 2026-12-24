@@ -1,7 +1,7 @@
 --!strict
 -- ProgressHud (client only): your level, XP and biscuits (docs/PROGRESSION_PLAN.md §8).
 --   * In the lobby, along the top: level, XP bar and biscuits (player attributes XP and Coins),
---     and the DAILY button (DailyScreen).
+--     and the DAILY (DailyScreen) and PACKS (PackScreen) buttons.
 --   * During a match only a short "+20 XP" for a goal, an assist or a finished daily task.
 --   * After the final score: what the match paid, line by line, with the bar filling up.
 -- The last two come from the server (RemoteEvent Rewards, ServerScriptService.Rewards).
@@ -12,7 +12,9 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Levels = require(ReplicatedStorage.Levels)
+local Items = require(ReplicatedStorage.Items)
 local DailyScreen = require(script.Parent:WaitForChild("DailyScreen"))
+local PackScreen = require(script.Parent:WaitForChild("PackScreen"))
 local Screens = require(script.Parent:WaitForChild("Screens"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
@@ -66,7 +68,7 @@ end
 
 local top = Ui.box(gui, "Lobby", 0, 0, 430, 46, Ui.Dark, 10)
 top.AnchorPoint = Vector2.new(0.5, 0)
-top.Position = UDim2.new(0.5, -66, 0, 12)
+top.Position = UDim2.new(0.5, -132, 0, 12)
 top.BackgroundTransparency = 0.15
 top.Visible = false
 local topBar = levelBar(top, 8, 8, 290)
@@ -80,18 +82,34 @@ daily.Activated:Connect(function()
 		Screens.open("Daily")
 	end
 end)
+local packs = Ui.button(top, "Packs", "PACKS", 16, 570, 0, 124, 46, Ui.Mid)
+packs.Activated:Connect(function()
+	if not player:GetAttribute("JoinAt") then
+		Screens.open("Packs")
+	end
+end)
+local badge = Ui.box(packs, "Badge", 106, -8, 28, 24, Color3.fromRGB(225, 50, 60), 12)
+local badgeCount = Ui.text(badge, "Count", "", 14, 0, 2, 28, nil, Ui.Middle)
 local off = Ui.text(top, "Off", "Progress unavailable right now", 15, 0, 12, 430, Ui.Gray, Ui.Middle)
 
 local function refresh()
 	local xp, have = player:GetAttribute("XP"), player:GetAttribute("Coins")
 	local ready = typeof(xp) == "number" and typeof(have) == "number"
-	top.Visible = ready and player:GetAttribute("OnIce") ~= true
+	local screen = Screens.current() -- on Packs it would give away what's inside, on Customize it's in the way
+	top.Visible = ready and player:GetAttribute("OnIce") ~= true and screen ~= "Packs" and screen ~= "Customize"
 	local isOff = player:GetAttribute("ProgressOff") == true
 	for _, child in top:GetChildren() do
 		if child:IsA("GuiObject") then
 			child.Visible = (child == off) == isOff
 		end
 	end
+	if #Items.List == 0 then
+		packs.Visible = false -- nothing to win yet
+	end
+	local waitingPacks = PackScreen.count()
+	badge.Visible = waitingPacks > 0
+	badgeCount.Text = if waitingPacks > 99 then "99+" else tostring(waitingPacks)
+	packs.BackgroundColor3 = if waitingPacks > 0 then Color3.fromRGB(214, 140, 20) else Ui.Mid
 	if ready then
 		topBar.set(xp :: number)
 		coins.Text = commas(have :: number)
@@ -104,6 +122,8 @@ end
 for _, name in { "XP", "Coins", "ProgressOff", "OnIce", "Daily" } do
 	player:GetAttributeChangedSignal(name):Connect(refresh)
 end
+Screens.Changed:Connect(refresh);
+(player:WaitForChild("Packs", math.huge) :: Instance).AttributeChanged:Connect(refresh)
 refresh()
 
 ---------------------------------------------------------------------------------------------
@@ -191,7 +211,7 @@ local function showSummary(info: any)
 			local now = bar.set(math.floor(info.from + (info.to - info.from) * eased + 0.5))
 			if now > level then
 				level = now
-				up.Text = "LEVEL " .. now .. "!"
+				up.Text = "LEVEL " .. now .. "!" .. (if #Items.List > 0 then "  +PACK" else "")
 				earned.Text = "+" .. info.coins + Levels.coinsBetween(info.from, info.from + (info.to - info.from) * eased + 0.5)
 			end
 			RunService.RenderStepped:Wait()

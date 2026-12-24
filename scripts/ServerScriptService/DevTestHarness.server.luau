@@ -23,6 +23,8 @@
 --   * F4 (DebugOverlay, remote DevToggleBotOpponent) adds or removes a standing bot that
 --     MatchServer puts on the other team, so one person can start a match (Q42).
 --   * F6 (DebugOverlay, remote DevOwnAll) gives you every item, for this playtest.
+--   * P (DebugOverlay, remote DevGivePacks) gives you one of every pack. The workspace attribute
+--     DevPackRoll (an item key like "stick_galaxy", or "biscuits") says what's in all packs.
 -- Does nothing outside Studio.
 
 local RunService = game:GetService("RunService")
@@ -84,6 +86,16 @@ ownAll.OnServerEvent:Connect(function(player: Player)
 	end
 end)
 ownAll.Parent = ReplicatedStorage
+
+local Packs = require(ReplicatedStorage.Packs)
+local givePacks = Instance.new("RemoteEvent")
+givePacks.Name = "DevGivePacks"
+givePacks.OnServerEvent:Connect(function(player: Player)
+	for _, pack in Packs.List do
+		PlayerProfile.givePack(player, pack.id)
+	end
+end)
+givePacks.Parent = ReplicatedStorage
 
 local reset = Instance.new("BindableFunction")
 reset.Name = "TestReset"

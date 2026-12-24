@@ -1,7 +1,7 @@
 --!strict
 -- Screens (client only): makes sure only one full screen menu is open at a time. Each screen
 -- registers how to show and hide itself; anything can open or close one by name:
--- "Play", "Servers", "Spots", "Customize", "Controls", "Daily", "TutorialOffer", "TutorialEnd".
+-- "Play", "Servers", "Spots", "Customize", "Controls", "Daily", "Packs", "TutorialOffer", "TutorialEnd".
 
 local Screens = {}
 

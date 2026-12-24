@@ -6,7 +6,8 @@
 -- the same two, for the Customize screen in the lobby.
 --   * Players start with their username (in capitals) and a number from their user id, or
 --     what they saved (PlayerProfile). A saved name is filtered again on every join.
---   * ReplicatedStorage.SaveLook(name, number, look), from the Customize screen, changes it. The
+--   * ReplicatedStorage.SaveLook(name, number, look), from the Customize screen, changes it
+--     (no name and number, from a pack: only the look). The
 --     look is a cosmetic id for each LOOK field, kept as player attributes (PlayerSetup puts them
 --     on the skater). They must own it (Items); what they don't own isn't worn. Names are checked against JerseyRules,
 --     one name change per JerseyRules.ChangeCooldown seconds, filtered with TextService
@@ -171,6 +172,11 @@ local function saveLook(player: Player, rawName: any, rawNumber: any, look: any)
 	if not jersey then
 		return { ok = false, message = "Still loading, try again in a moment." }
 	end
+	local profile = PlayerProfile.get(player)
+	local savedName = profile and profile.jersey.name or JerseyRules.defaultName(player.Name)
+	if rawName == nil and rawNumber == nil then
+		rawName, rawNumber = savedName, jersey.number
+	end
 	if typeof(rawName) ~= "string" or typeof(rawNumber) ~= "string" or #rawName > 64 or #rawNumber > 8 or typeof(look) ~= "table" then
 		return { ok = false, message = "That didn't work." }
 	end
@@ -193,8 +199,6 @@ local function saveLook(player: Player, rawName: any, rawNumber: any, look: any)
 	end
 
 	local shown = jersey.name
-	local profile = PlayerProfile.get(player)
-	local savedName = profile and profile.jersey.name or JerseyRules.defaultName(player.Name)
 	if name ~= savedName then
 		local since = os.clock() - (lastNameChange[player] or -math.huge)
 		if since < JerseyRules.ChangeCooldown then

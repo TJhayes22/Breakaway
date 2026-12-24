@@ -118,7 +118,7 @@ RunService.RenderStepped:Connect(function()
 		string.format(" blade steps %s", tostring((root and root:GetAttribute("BladeSteps")) or "-")),
 		" WASD skate | Shift sprint | Ctrl carve | C stop | Space jump | R puck",
 		" mouse stick | scroll blade | RMB look | LMB track puck | F2 stick debug | F3 stick skin",
-		" F4 add/remove bot opponent, F6 own every item (Studio) | G goalie boxes | R puck outside matches | F1 hide",
+		" F4 add/remove bot opponent, F6 own every item, P get packs (Studio) | G goalie boxes | R puck outside matches | F1 hide",
 	}, "\n") .. "\n" .. table.concat(NetStats.lines(), "\n")
 
 	if player:GetAttribute("StickDebug") == true then
@@ -205,6 +205,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		local ownAll = ReplicatedStorage:FindFirstChild("DevOwnAll")
 		if ownAll and ownAll:IsA("RemoteEvent") then
 			ownAll:FireServer()
+		end
+	elseif not processed and input.KeyCode == Enum.KeyCode.P then
+		-- Studio only too: one of every pack.
+		local givePacks = ReplicatedStorage:FindFirstChild("DevGivePacks")
+		if givePacks and givePacks:IsA("RemoteEvent") then
+			givePacks:FireServer()
 		end
 	end
 end)
