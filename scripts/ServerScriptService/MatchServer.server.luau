@@ -66,6 +66,7 @@ local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 local Shootout = require(script.Parent.Shootout)
 local PracticeRink = require(script.Parent.PracticeRink)
+local Tutorial = require(script.Parent.Tutorial)
 
 local skaterFolder = workspace:WaitForChild("Skaters")
 local puck = workspace:WaitForChild("Puck") :: BasePart
@@ -357,8 +358,10 @@ end
 
 local function syncGoalies()
 	local want = Config.Goalie.Enabled and (state ~= "Waiting" or Config.Goalie.InPractice or PracticeRink.wantsGoalies())
+	local tutorialNet = Tutorial.goalieNet() -- the tutorial has one goalie, on Easy
 	for _, team in GOALIE_TEAMS do
 		local name = "Goalie_" .. team
+		local want = want or tutorialNet == team
 		local existing = skaterFolder:FindFirstChild(name)
 		if want and not existing then
 			-- Built right at its spot (see placeGoalie).
@@ -369,7 +372,7 @@ local function syncGoalies()
 			m:SetAttribute("Brain", "Goalie")
 			m:SetAttribute("Goalie", true)
 			m:SetAttribute("Team", team)
-			m:SetAttribute("Difficulty", Config.Goalie.Difficulty)
+			m:SetAttribute("Difficulty", if tutorialNet then "Easy" else Config.Goalie.Difficulty)
 			local root = m:FindFirstChild("Root") :: BasePart
 			root:SetAttribute("Heading", heading)
 			resetGoaliePlan(m)

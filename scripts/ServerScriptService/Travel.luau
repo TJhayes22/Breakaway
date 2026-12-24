@@ -3,7 +3,11 @@
 -- practice rink is a reserved server of it, known by an id we make up.
 --   * Travel.practiceId(player): this server's id if it's a private practice rink, else nil.
 --   * Travel.toPractice(player): opens a new private rink and sends them there.
---   * Travel.home(player): back to a public server's lobby.
+--   * Travel.toTutorial(player): the same, but the new server is their tutorial (§16).
+--     Travel.isTutorial(player): did they arrive for that?
+--   * Travel.home(player): back to a public server's lobby. With pickSpot, the team and position
+--     picker opens there (Travel.wantsSpot).
+--   * Travel.isInvited(player): they're here on a friend's invite.
 --   * Travel.toServer(player, ids): to one of these public servers, trying them in order.
 --   * Travel.cameFrom(player): the public server they switched here from, if any.
 --   * Travel.homeOf(player): the region Roblox first put them in, normally the closest one, and
@@ -38,8 +42,8 @@ if not studio and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 
 	here = game.PrivateServerId
 end
 
--- reserved: a private rink's id. servers: public servers still to try, the current one first.
-type Trip = { tries: number, full: string, reserved: string?, servers: { string }? }
+-- extra: more teleport data for the server they arrive on. reserved: a private rink's id. servers: public servers still to try, the current one first.
+type Trip = { tries: number, full: string, reserved: string?, servers: { string }?, extra: { [string]: any }? }
 local trips: { [Player]: Trip } = {}
 
 local function failed(player: Player, why: string)
@@ -81,6 +85,9 @@ local function optionsFor(player: Player, trip: Trip): TeleportOptions
 			data.from = game.JobId
 		end
 	end
+	for key, value in trip.extra or {} do
+		data[key] = value
+	end
 	options:SetTeleportData(data)
 	return options
 end
@@ -115,7 +122,7 @@ local function try(player: Player, trip: Trip)
 	end
 end
 
-local function go(player: Player, text: string, id: string?, servers: { string }?)
+local function go(player: Player, text: string, id: string?, servers: { string }?, extra: { [string]: any }?)
 	if trips[player] then
 		return
 	end
@@ -124,6 +131,7 @@ local function go(player: Player, text: string, id: string?, servers: { string }
 		full = if servers then "That server just filled up. Try another one." else "That rink is full.",
 		reserved = id,
 		servers = servers,
+		extra = extra,
 	}
 	trips[player] = trip
 	player:SetAttribute("TravelNote", nil)
@@ -160,6 +168,10 @@ end)
 
 function Travel.practiceId(player: Player): string?
 	if studio and not here then
+		if workspace:GetAttribute("DevTutorial") then
+			here = "studio"
+			return here
+		end
 		local id = teleportData(player).practice
 		if typeof(id) == "string" then
 			here = id
@@ -172,8 +184,26 @@ function Travel.toPractice(player: Player)
 	go(player, "Opening your private rink...", HttpService:GenerateGUID(false))
 end
 
-function Travel.home(player: Player, text: string?)
-	go(player, text or "Back to the lobby...")
+function Travel.toTutorial(player: Player)
+	go(player, "Opening the tutorial...", HttpService:GenerateGUID(false), nil, { tutorial = true })
+end
+
+-- In Studio, the workspace attribute DevTutorial makes any playtest one.
+function Travel.isTutorial(player: Player): boolean
+	return teleportData(player).tutorial == true or (studio and workspace:GetAttribute("DevTutorial") == true)
+end
+
+function Travel.home(player: Player, text: string?, pickSpot: boolean?)
+	go(player, text or "Back to the lobby...", nil, nil, if pickSpot then { pick = true } else nil)
+end
+
+function Travel.wantsSpot(player: Player): boolean
+	return teleportData(player).pick == true
+end
+
+function Travel.isInvited(player: Player): boolean
+	local id = player:GetJoinData().LaunchData
+	return typeof(id) == "string" and id ~= "" and not teleportData(player).home
 end
 
 function Travel.toServer(player: Player, ids: { string })

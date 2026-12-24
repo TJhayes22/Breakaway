@@ -10,6 +10,8 @@
 --   * The practice rink: ReplicatedStorage.JoinPractice() sends you to a private server of your
 --     own (Travel). There's no lobby there: everyone who arrives goes straight on the ice, with
 --     no countdown, and LeaveIce takes them back to a public server.
+--   * The tutorial: JoinPractice("Tutorial") does the same with a server that runs the tutorial
+--     (Tutorial, §16) for that one player.
 --   * Otherwise going on takes Config.Lobby.JoinCountdown seconds: the player attribute JoinAt holds the
 --     server time it ends (nil = not counting). LeaveIce meanwhile calls it off.
 --   * To MatchServer, going on the ice is a skater appearing and leaving it is one removed, just
@@ -17,14 +19,18 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Config)
 local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local SkaterFactory = require(script.Parent.SkaterFactory)
+local PlayerProfile = require(script.Parent.PlayerProfile)
 local PracticeRink = require(script.Parent.PracticeRink)
 local ServerList = require(script.Parent.ServerList)
 local Travel = require(script.Parent.Travel)
+local Tutorial = require(script.Parent.Tutorial)
 
+local OFFER_AFTER = 1.5 -- s in the lobby before a new player is asked about the tutorial
 local LOOK_WAIT = 5 -- s an arriving player's saved stick look may take before they go on without it
 
 local skaterFolder = workspace:FindFirstChild("Skaters") or Instance.new("Folder")
@@ -35,6 +41,9 @@ skaterFolder.Parent = workspace
 -- During a match MatchServer moves the skater to its team's half right after.
 -- On the practice rink: behind the row of pucks, facing it. Also returns the heading.
 local function spawnFor(): (CFrame, number)
+	if Tutorial.isOn() then
+		return Tutorial.spawn()
+	end
 	local default = SkaterFactory.DefaultSpawn
 	if PracticeRink.isOn() then
 		local back = {}
@@ -211,14 +220,45 @@ joinIce.Parent = ReplicatedStorage
 
 local joinPractice = Instance.new("RemoteFunction")
 joinPractice.Name = "JoinPractice"
-joinPractice.OnServerInvoke = function(player: Player): { [string]: any }
+joinPractice.OnServerInvoke = function(player: Player, kind: any): { [string]: any }
 	if skaters[player] or player:GetAttribute("JoinAt") or player:GetAttribute("Travel") then
 		return { ok = false, message = "You're already going in." }
 	end
-	Travel.toPractice(player)
+	if kind == "Tutorial" then
+		player:SetAttribute("TutorialOffer", nil)
+		task.spawn(PlayerProfile.setTutorial, player, "started")
+		Travel.toTutorial(player)
+	else
+		Travel.toPractice(player)
+	end
 	return { ok = true }
 end
 joinPractice.Parent = ReplicatedStorage
+
+-- New players are asked once whether they want the tutorial (docs/LOBBY_PLAN.md §16): the
+-- player attribute TutorialOffer opens the question (TutorialScreens). Playing goes through
+-- JoinPractice; this is "skip". Nobody is asked if their save didn't load (it would come back
+-- every time), or on their way to a friend. In Studio, the workspace attribute DevTutorialOffer
+-- asks anyway.
+local skipOffer = Instance.new("RemoteEvent")
+skipOffer.Name = "TutorialSkipOffer"
+skipOffer.OnServerEvent:Connect(function(player: Player)
+	if player:GetAttribute("TutorialOffer") then
+		player:SetAttribute("TutorialOffer", nil)
+		PlayerProfile.setTutorial(player, "skipped")
+	end
+end)
+skipOffer.Parent = ReplicatedStorage
+
+local function offerTutorial(player: Player)
+	local profile = PlayerProfile.load(player)
+	task.wait(OFFER_AFTER)
+	local forced = RunService:IsStudio() and workspace:GetAttribute("DevTutorialOffer") == true
+	local new = PlayerProfile.isLoaded(player) and profile.tutorial == nil
+	if player.Parent and (new or forced) and not Travel.isInvited(player) and not Travel.wantsSpot(player) then
+		player:SetAttribute("TutorialOffer", true)
+	end
+end
 
 -- Arrived on a private rink: straight onto the ice.
 local function toPracticeIce(player: Player)
@@ -244,7 +284,7 @@ end
 local leaveIce = Instance.new("RemoteEvent")
 leaveIce.Name = "LeaveIce"
 leaveIce.OnServerEvent:Connect(function(player: Player)
-	if PracticeRink.isOn() then
+	if PracticeRink.isOn() or Tutorial.isOn() then
 		Travel.home(player)
 	elseif player:GetAttribute("JoinAt") then
 		countdowns[player] = (countdowns[player] or 0) + 1
@@ -261,13 +301,25 @@ local function onPlayerAdded(player: Player)
 	local inputs = ReplicatedStorage.Inputs:Clone()
 	inputs.Parent = player
 	local practiceId = Travel.practiceId(player)
-	if practiceId then
+	if Tutorial.isOn() then
+		Travel.home(player) -- someone else's tutorial
+	elseif practiceId and Travel.isTutorial(player) and not PracticeRink.isOn() then
+		if workspace:GetAttribute("DevTutorial") then
+			toLobby(player) -- Studio draws nothing until a new playtest has had a character
+		end
+		Tutorial.start(player)
+		toPracticeIce(player)
+	elseif practiceId then
 		PracticeRink.start(practiceId)
 		toPracticeIce(player)
 	else
 		ServerList.start()
 		task.spawn(Travel.followInvite, player)
 		toLobby(player)
+		if Travel.wantsSpot(player) then
+			player:SetAttribute("PickSpot", true) -- TutorialScreens opens the picker
+		end
+		offerTutorial(player)
 	end
 end
 

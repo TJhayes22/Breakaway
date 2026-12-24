@@ -165,12 +165,42 @@ Order: practice rink on its own private server with invites (built 2026-12-23, u
 
 **Server size:** set to 6 in the live settings on 2026-12-23 (was 50), with the user's OK. `Config.Servers.Size` has to match.
 
-## 16. Tutorial for new players: first ideas (to be planned after switch server)
-**The user (2026-12-23):** the first time someone joins, a pop-up asks if they want to play the tutorial. It should be its own mode, separate from the practice rink.
+## 16. Tutorial for new players: built 2026-12-23, user tested and approved in Studio
+**Decided by the user:** a pop-up the first time someone joins; its own mode, separate from the practice rink; the steps below in this order; short text plus glowing markers on the ice, no coach character for now.
 
-**Proposal:**
-- Pop-up in the lobby: PLAY TUTORIAL or SKIP. Shown once, remembered in `PlayerProfile`. Not shown if the save couldn't be loaded, or to someone who came through a friend's invite (they get it next time they land in a lobby). Always in the PLAY menu too, to replay it.
-- Its own private server, reusing the practice rink's moving code, but its own mode: one player, no invites, no practice keys, one step at a time, each step waits until you've done it.
-- Possible steps: skate and stop, turn and carve, look around, move the stick, carry the puck, pass to a target, shoot on an empty net, score on the goalie. Then "Jump in" to a real game.
+**Pop-up:** in the lobby, once your character is there: "New here? Learn the basics in about 2 minutes." PLAY TUTORIAL or SKIP. Shown once: either answer is remembered in `PlayerProfile`. Not shown if the save couldn't be loaded, or while an invite is taking you to a friend's rink (next time in a lobby instead). PLAY also gets a TUTORIAL button, so anyone can do it again.
 
-**Open:** which steps and how long (about 2 minutes suggested), and whether finishing gives a reward once rewards exist.
+**The mode:** your own private server, straight on the ice. One player, one puck, no invites, no practice keys, no clock. At the top: the step ("3 of 7"), what to do and its keys, and how far along you are. Every step waits until you've done it, then a short "Nice!" and the next one.
+
+| # | Step | On screen | Done when |
+|---|---|---|---|
+| 1 | Skate | W to skate, A and D to turn, mouse moves your stick | You've gone through 3 glowing rings, the last ones around a bend |
+| 2 | Stop | C to stop hard | You've stopped inside a marked box |
+| 3 | Stick | Move the mouse: touch the puck with your blade | You've pushed the puck a few studs, twice |
+| 4 | Carry | Keep the puck on your blade | You and the puck are through 4 gates between cones |
+| 5 | Pass | No pass button: sweep your stick through the puck | The puck has crossed the target twice |
+| 6 | Shoot | Swing faster for a harder shot. Scroll tilts the blade to lift it | A goal in the empty net |
+| 7 | Score | Beat the goalie | A goal on an Easy goalie |
+
+Then "You're ready!": JUMP IN (a public lobby, with the spot picker open) or PRACTICE RINK.
+
+**So nobody gets stuck:** R brings the puck back, and it comes back by itself when it's far from the step. After 20 s without progress a second hint shows. After 45 s "N: skip this step" shows. After 6 saves the goalie lets you move on. L leaves for the lobby at any time.
+
+**Left out on purpose** (one line at the end, "H shows all controls"): sprint, carve, jump, looking around, checking.
+
+**How:** the server runs the steps and decides when each is done, from the simulated skater and puck (`ServerScriptService.Tutorial`), and posts them as attributes; `TutorialHud` shows the text and `TutorialMarkers` the glow, only drawn, nothing to bump into. Cones are markers too: the puck goes through them. `Travel` gets a third kind of trip, `PlayerSetup` starts the mode on arrival. Gameplay code doesn't change, except that the server can ask for one goalie at Easy.
+
+**Limits:** keyboard and mouse only, like the game. One server per learner, which Roblox closes when they leave. The numbers (rings, times, target size) are first guesses, to be tuned by watching someone new.
+
+**Building it, each part tested before the next:**
+1. The mode with steps 1 to 3, from a TUTORIAL button in PLAY. The user tries it for feel.
+2. Steps 4 to 7 and the ending.
+3. The pop-up and remembering it, then a look and sound pass.
+
+**Later:** a reward for finishing, once rewards exist. The save remembers who finished, so they can get it afterwards. Counting where people quit (Roblox analytics) would show which step is too hard.
+
+**As built:** all three parts at once (the user tests the whole thing). Steps and positions are in `ReplicatedStorage.TutorialSteps`; windows in `TutorialScreens`. A soft ping marks progress. Every step starts from its own spot, facing what to do, with a short fade to black in between (user's playtest: finding the next spot was confusing). The pop-up shows once to everyone without an answer in their save, so also to people who played before it existed. A "try" on the goalie is a loose puck near the net for 3 s, or one that got away; after 6, N appears.
+
+**Testing in Studio:** workspace attribute `DevTutorial` = true makes a playtest start in the tutorial, `DevTutorialOffer` = true shows the pop-up (saves don't load in Studio). Remove them afterwards. The buttons move you to a server running the last *saved* place, so save first.
+
+**Not tested yet:** the real move from the TUTORIAL button and pop-up into the tutorial, JUMP IN and PRACTICE RINK at the end, and the saved answer (needs the published game).

@@ -36,7 +36,8 @@ Config.Skater = {
 	SprintDuration = 4, -- seconds of sprint from a full stamina bar
 	StaminaRegenDelay = 1, -- refill starts this long after stamina was last used
 	StaminaRegenTime = 5, -- empty to full
-	HardStopDecel = 55, -- C: braking of all horizontal speed (studs/s^2). 25 -> 0 in ~0.45 s
+	HardStopDecel = 42, -- C: braking of all horizontal speed (studs/s^2). Was 55, "too instant" (2026-12-23)
+	HardStopRampTime = 0.2, -- it eases in over this long. 23 -> 0 in ~0.65 s (was 0.42)
 	CarveTurnRate = math.rad(230), -- Ctrl: max yaw rate while carving (TurnRate is 150)
 	CarveEdgeGrip = 10, -- Ctrl: sideways bleed while carving (EdgeGrip is 6)
 

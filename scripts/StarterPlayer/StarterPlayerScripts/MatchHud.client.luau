@@ -26,6 +26,7 @@ local match = ReplicatedStorage:WaitForChild("Match")
 local statsFolder = match:WaitForChild("Stats")
 local skaterFolder = workspace:WaitForChild("Skaters")
 local practice = ReplicatedStorage:WaitForChild("Practice") -- the practice rink has its own bar (PracticeHud)
+local tutorial = ReplicatedStorage:WaitForChild("Tutorial") -- so does the tutorial (TutorialHud)
 
 local HOME = Config.Match.TeamColors.Home
 local AWAY = Config.Match.TeamColors.Away
@@ -288,7 +289,7 @@ RunService.RenderStepped:Connect(function()
 	local me = mySkater()
 	local team = me and me:GetAttribute("Team") :: string?
 	local position = me and TeamSlots.Names[me:GetAttribute("Position") :: any]
-	local practicing = practice:GetAttribute("On") == true
+	local practicing = practice:GetAttribute("On") == true or tutorial:GetAttribute("On") == true
 	teamText.Text = if team and not practicing then "You: " .. string.upper(team) .. (if position then "  " .. position else "") else ""
 	teamText.TextColor3 = if team == "Away" then AWAY elseif team == "Home" then Color3.fromRGB(120, 170, 255) else Color3.new(1, 1, 1)
 

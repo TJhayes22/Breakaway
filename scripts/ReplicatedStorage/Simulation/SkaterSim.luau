@@ -111,11 +111,13 @@ function SkaterSim.step(rec: any, input: any, dt: number)
 	end
 
 	-- Hard stop: skates turned across, all horizontal speed (forward and sideways) brakes
-	-- hard, with no ramp. Turning still works.
+	-- hard, easing in over HardStopRampTime. Turning still works.
 	if input.hardStop then
-		setAttr(root, "BrakeTime", 0)
+		local held = ((root:GetAttribute("BrakeTime") :: number?) or 0) + dt
+		setAttr(root, "BrakeTime", held)
+		local decel = C.HardStopDecel * math.min(1, held / C.HardStopRampTime)
 		local speed = math.sqrt(vf * vf + vr * vr)
-		local k = if speed > 1e-6 then math.max(speed - C.HardStopDecel * dt, 0) / speed else 0
+		local k = if speed > 1e-6 then math.max(speed - decel * dt, 0) / speed else 0
 		root.AssemblyLinearVelocity = (fwd * vf + right * vr) * k + Vector3.new(0, v.Y, 0)
 		return
 	end

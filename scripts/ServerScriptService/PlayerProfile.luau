@@ -20,6 +20,7 @@ export type Profile = {
 	version: number,
 	jersey: { name: string?, number: string? },
 	stick: string?,
+	tutorial: string?, -- "skipped", "started" or "done"; nil = never asked
 }
 
 type Entry = { data: Profile, loaded: boolean }
@@ -63,6 +64,9 @@ local function clean(raw: any): Profile
 		end
 		if typeof(raw.stick) == "string" then
 			p.stick = raw.stick
+		end
+		if typeof(raw.tutorial) == "string" then
+			p.tutorial = raw.tutorial
 		end
 	end
 	return p
@@ -125,6 +129,21 @@ function PlayerProfile.save(player: Player): boolean
 		warn("[PlayerProfile] save failed for", player.UserId, ":", err)
 	end
 	return ok
+end
+
+-- Did their save really load (and so can be saved)?
+function PlayerProfile.isLoaded(player: Player): boolean
+	local entry = entries[player]
+	return entry ~= nil and entry.loaded
+end
+
+-- Remembers how far they got with the tutorial, and saves. Yields. "done" stays done.
+function PlayerProfile.setTutorial(player: Player, value: string)
+	local data = PlayerProfile.load(player)
+	if data.tutorial ~= "done" and data.tutorial ~= value then
+		data.tutorial = value
+		PlayerProfile.save(player)
+	end
 end
 
 Players.PlayerRemoving:Connect(function(player)

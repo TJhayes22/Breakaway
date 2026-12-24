@@ -1,7 +1,7 @@
 --!strict
 -- PlayScreen (client only; "Play" in Screens): what the PLAY button opens (docs/LOBBY_PLAN.md
 -- §6). On the left, the ways to play: jump in here now, a private practice rink on its own
--- server (§14), and switching to another public server (§15). On the right, who's playing: the
+-- server (§14), switching to another public server (§15) and the tutorial (§16). On the right, who's playing: the
 -- score, both teams and who's in the lobby.
 
 local Players = game:GetService("Players")
@@ -14,7 +14,7 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local match = ReplicatedStorage:WaitForChild("Match")
 local joinPractice = ReplicatedStorage:WaitForChild("JoinPractice") :: RemoteFunction
-local W, H = 740, 400
+local W, H = 740, 476
 
 local update: () -> ()
 local _, panel = Ui.screen("Play", "PLAY", W, H, function()
@@ -36,10 +36,10 @@ do
 		Screens.open("Servers")
 	end)
 end
-do
-	local ABOUT = "Your own private rink. Invite friends"
-	local card = Ui.button(panel, "Practice", "", 17, 24, 302, 300, 66, Ui.Mid)
-	Ui.text(card, "Name", "PRACTICE RINK", 17, 20, 10, 260)
+-- A card that takes you to a private server of your own.
+local function private(kind: string, title: string, ABOUT: string, y: number)
+	local card = Ui.button(panel, kind, "", 17, 24, y, 300, 66, Ui.Mid)
+	Ui.text(card, "Name", title, 17, 20, 10, 260)
 	local about = Ui.text(card, "About", ABOUT, 13, 20, 36, 260, Ui.Gray)
 	local asking = false
 	card.Activated:Connect(function()
@@ -47,7 +47,7 @@ do
 			return
 		end
 		asking = true
-		local ok, answer = pcall(joinPractice.InvokeServer, joinPractice)
+		local ok, answer = pcall(joinPractice.InvokeServer, joinPractice, kind)
 		if ok and answer.ok then
 			Screens.close("Play")
 		else
@@ -59,6 +59,8 @@ do
 		asking = false
 	end)
 end
+private("Practice", "PRACTICE RINK", "Your own private rink. Invite friends", 302)
+private("Tutorial", "TUTORIAL", "New here? Learn the basics", 378)
 
 -- Right: who's playing.
 local side = Ui.box(panel, "Who", 344, 64, W - 368, H - 98, Ui.Low, 8)

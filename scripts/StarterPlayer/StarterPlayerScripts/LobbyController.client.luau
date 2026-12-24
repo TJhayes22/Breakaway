@@ -19,7 +19,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Config)
 local Screens = require(script.Parent:WaitForChild("Screens"))
-for _, name in { "PlayScreen", "ServersScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen" } do
+for _, name in { "PlayScreen", "ServersScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen", "TutorialScreens" } do
 	task.spawn(function()
 		(require :: any)(script.Parent:WaitForChild(name))
 	end)
@@ -34,6 +34,7 @@ local controls = player:WaitForChild("Inputs"):WaitForChild("Controls") :: Input
 local leaveIce = ReplicatedStorage:WaitForChild("LeaveIce") :: RemoteEvent
 local skaterFolder = workspace:WaitForChild("Skaters")
 local practice = ReplicatedStorage:WaitForChild("Practice")
+local tutorial = ReplicatedStorage:WaitForChild("Tutorial")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "LobbyGui"
@@ -173,7 +174,7 @@ local function goBack()
 	if asking or not isOnIce() then
 		return
 	end
-	if practice:GetAttribute("On") then
+	if practice:GetAttribute("On") or tutorial:GetAttribute("On") then
 		leaveIce:FireServer() -- to another server: TravelScreen covers it
 		return
 	end
