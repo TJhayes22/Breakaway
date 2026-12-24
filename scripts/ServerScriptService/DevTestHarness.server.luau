@@ -19,7 +19,7 @@
 --     "Goalie", "InPractice", true). Server only: never change values the simulation reads
 --     this way while measuring prediction, since clients keep their own copy.
 --   * ServerStorage.TestProfile(what, player, ...): "Get" (memory), "Earn" (xp, coins), "Save",
---     "Tutorial": the save system, whose module cache MCP can't reach.
+--     "Tutorial", "Task:<kind>" (n): the save system, whose module cache MCP can't reach.
 --   * F4 (DebugOverlay, remote DevToggleBotOpponent) adds or removes a standing bot that
 --     MatchServer puts on the other team, so one person can start a match (Q42).
 -- Does nothing outside Studio.
@@ -61,6 +61,8 @@ profileTest.OnInvoke = function(what: string, player: Player, xp: number?, coins
 		PlayerProfile.earn(player, xp or 0, coins or 0)
 	elseif what == "Save" then
 		return PlayerProfile.save(player)
+	elseif what:sub(1, 5) == "Task:" then
+		return { PlayerProfile.progress(player, what:sub(6), xp or 1) }
 	elseif what == "Tutorial" then
 		Rewards.tutorial(player)
 	end

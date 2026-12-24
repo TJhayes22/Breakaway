@@ -1,7 +1,8 @@
 --!strict
 -- ProgressHud (client only): your level, XP and biscuits (docs/PROGRESSION_PLAN.md §8).
---   * In the lobby, along the top: level, XP bar and biscuits (player attributes XP and Coins).
---   * During a match only a short "+20 XP" for a goal or an assist.
+--   * In the lobby, along the top: level, XP bar and biscuits (player attributes XP and Coins),
+--     and the DAILY button (DailyScreen).
+--   * During a match only a short "+20 XP" for a goal, an assist or a finished daily task.
 --   * After the final score: what the match paid, line by line, with the bar filling up.
 -- The last two come from the server (RemoteEvent Rewards, ServerScriptService.Rewards).
 
@@ -11,9 +12,11 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Levels = require(ReplicatedStorage.Levels)
+local DailyScreen = require(script.Parent:WaitForChild("DailyScreen"))
+local Screens = require(script.Parent:WaitForChild("Screens"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
-local TOAST_TIME = 2.5 -- s
+local TOAST_TIME = 2.2 -- s
 local SUMMARY_TIME = 7.6 -- s; the final score stays 8
 local LINE_EVERY = 0.3 -- s between the lines
 local FILL_TIME = 1.8 -- s the bar takes
@@ -63,12 +66,20 @@ end
 
 local top = Ui.box(gui, "Lobby", 0, 0, 430, 46, Ui.Dark, 10)
 top.AnchorPoint = Vector2.new(0.5, 0)
-top.Position = UDim2.new(0.5, 0, 0, 12)
+top.Position = UDim2.new(0.5, -66, 0, 12)
 top.BackgroundTransparency = 0.15
 top.Visible = false
 local topBar = levelBar(top, 8, 8, 290)
 Ui.biscuit(top, 312, 8, 30)
 local coins = Ui.text(top, "Coins", "", 18, 350, 11, 76)
+local daily = Ui.button(top, "Daily", "DAILY", 16, 438, 0, 124, 46, Ui.Go)
+daily.Activated:Connect(function()
+	if Screens.current() == "Daily" then
+		Screens.close("Daily")
+	elseif not player:GetAttribute("JoinAt") then
+		Screens.open("Daily")
+	end
+end)
 local off = Ui.text(top, "Off", "Progress unavailable right now", 15, 0, 12, 430, Ui.Gray, Ui.Middle)
 
 local function refresh()
@@ -84,31 +95,38 @@ local function refresh()
 	if ready then
 		topBar.set(xp :: number)
 		coins.Text = commas(have :: number)
+		local tasks = DailyScreen.read()
+		if tasks then
+			daily.Text = string.format("DAILY  %d/%d", DailyScreen.done(tasks), #tasks)
+		end
 	end
 end
-for _, name in { "XP", "Coins", "ProgressOff", "OnIce" } do
+for _, name in { "XP", "Coins", "ProgressOff", "OnIce", "Daily" } do
 	player:GetAttributeChangedSignal(name):Connect(refresh)
 end
 refresh()
 
 ---------------------------------------------------------------------------------------------
--- "+20 XP  Goal"
+-- "+20 XP  Goal", one after the other
 
-local toast = Ui.text(gui, "Toast", "", 22, 0, 0, 400, GOLD, Ui.Middle)
+local toast = Ui.text(gui, "Toast", "", 22, 0, 0, 600, GOLD, Ui.Middle)
 toast.AnchorPoint = Vector2.new(0.5, 0)
 toast.Position = UDim2.new(0.5, 0, 0.3, 122)
 toast.TextStrokeTransparency = 0.5
 toast.Visible = false
-local toasts = 0
+local waiting: { string } = {}
 local function showToast(text: string)
-	toasts += 1
-	local this = toasts
-	toast.Text = text
+	table.insert(waiting, text)
+	if toast.Visible then
+		return
+	end
 	toast.Visible = true
-	task.delay(TOAST_TIME, function()
-		if this == toasts then
-			toast.Visible = false
+	task.spawn(function()
+		while #waiting > 0 do
+			toast.Text = table.remove(waiting, 1) :: string
+			task.wait(TOAST_TIME)
 		end
+		toast.Visible = false
 	end)
 end
 
@@ -125,7 +143,8 @@ local function showSummary(info: any)
 	if shown then
 		shown:Destroy()
 	end
-	toast.Visible = false
+	table.clear(waiting) -- the summary says it all
+	toast.Text = ""
 	local rows = #info.lines + (if info.note then 1 else 0)
 	local panel = Ui.box(gui, "Summary", 0, 0, W, 50 + rows * ROW + 88, Ui.Dark, 12)
 	shown = panel

@@ -66,6 +66,7 @@ local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 local Shootout = require(script.Parent.Shootout)
 local PracticeRink = require(script.Parent.PracticeRink)
+local PuckWatch = require(script.Parent.PuckWatch)
 local Rewards = require(script.Parent.Rewards)
 local Tutorial = require(script.Parent.Tutorial)
 
@@ -684,6 +685,11 @@ local pendingStall = false
 Simulation.SetServerStepHook(function(p: BasePart?, toucher: Model?)
 	if state == "Live" and toucher and not pendingGoal then
 		logTouch(toucher)
+	end
+	if state == "Live" and p and not pendingGoal then
+		PuckWatch.step(p, toucher) -- for the daily tasks
+	else
+		PuckWatch.reset()
 	end
 	-- Crease stall (Q52), counted in simulation steps.
 	if Config.Goalie.CreaseStallTime > 0 and state == "Live" and p and inCrease(p.Position) then

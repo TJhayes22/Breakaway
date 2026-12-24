@@ -5,17 +5,25 @@
 --   * The match itself pays at the end, to everyone on the ice then, however late they came:
 --     only Config.Progress.MinTime seconds on that team are needed, and not standing still.
 --   * A match that's called off pays its share of a full one, without a winner.
+--   * What the daily tasks count goes to PlayerProfile.progress, which pays the finished ones
+--     (docs/PROGRESSION_PLAN.md §6). Only real matches count.
 -- The client hears about it through the RemoteEvent Rewards (ProgressHud), for show only.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
+local DailyTasks = require(ReplicatedStorage.DailyTasks)
 local Levels = require(ReplicatedStorage.Levels)
 local PlayerProfile = require(script.Parent.PlayerProfile)
+local PuckWatch = require(script.Parent.PuckWatch)
 
 local P = Config.Progress
 local MOVING = 3 -- studs/s
+local TIME_EVERY = 5 -- s of play reported at once
+local TIME_IDLE = 10 -- s without moving before the time stops counting
+local HIT_REACH = 7 -- studs between a skater going down and whoever did it
+local SHOT_GAP = 1.5 -- s: a goal this soon after a save is the same shot
 
 local Rewards = {}
 
@@ -23,7 +31,18 @@ local remote = Instance.new("RemoteEvent")
 remote.Name = "Rewards"
 remote.Parent = ReplicatedStorage
 
-type Tally = { team: any, time: number, idle: number, goals: number, assists: number, xp: number }
+type Tally = {
+	team: any,
+	time: number,
+	idle: number,
+	goals: number,
+	assists: number,
+	xp: number, -- for those
+	taskXp: number, -- daily tasks finished during this match
+	tasks: number,
+	active: number, -- s of play not reported yet
+	shotAt: number,
+}
 local tallies: { [number]: Tally } = {} -- by UserId
 local played = 0 -- s of play this match
 local paid = true
@@ -31,14 +50,65 @@ local paid = true
 local function tallyOf(userId: number): Tally
 	local t = tallies[userId]
 	if not t then
-		t = { team = nil, time = 0, idle = 0, goals = 0, assists = 0, xp = 0 }
+		t = { team = nil, time = 0, idle = 0, goals = 0, assists = 0, xp = 0, taskXp = 0, tasks = 0, active = 0, shotAt = -math.huge }
 		tallies[userId] = t
 	end
 	return t
 end
 
+-- Something the daily tasks count. quiet: no toast (the summary tells it).
+local function report(player: Player, t: Tally, kind: string, n: number, quiet: boolean?)
+	local xp, finished = PlayerProfile.progress(player, kind, n)
+	t.taskXp += xp
+	t.tasks += #finished
+	if quiet then
+		return
+	end
+	for _, id in finished do
+		local def = DailyTasks.get(id)
+		if def then
+			local own = DailyTasks.xp(def)
+			xp -= own
+			remote:FireClient(player, { kind = "Toast", text = def.text, xp = own })
+		end
+	end
+	if xp > 0 then
+		remote:FireClient(player, { kind = "Toast", text = "All daily tasks done", xp = xp })
+	end
+end
+
+local wasDown: { [Model]: boolean } = {}
+
+-- Whoever stood closest on the other team when a skater went down did it.
+local function checkHits(skaters: { Model })
+	for _, model in skaters do
+		local root = model:FindFirstChild("Root")
+		local down = root ~= nil and ((root:GetAttribute("DownFrames") :: number?) or 0) > 0
+		if down and not wasDown[model] and root and root:IsA("BasePart") then
+			local best, bestAt: Player?, number = nil, HIT_REACH
+			for _, other in skaters do
+				local otherRoot = other:FindFirstChild("Root")
+				if other:GetAttribute("Team") ~= model:GetAttribute("Team") and otherRoot and otherRoot:IsA("BasePart") then
+					local dist = (otherRoot.Position - root.Position).Magnitude
+					if dist < bestAt then
+						local userId = other:GetAttribute("UserId")
+						best = if typeof(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+						bestAt = dist
+					end
+				end
+			end
+			if best then
+				report(best, tallyOf(best.UserId), "hits", 1)
+			end
+		end
+		wasDown[model] = if down then true else nil
+	end
+end
+
 function Rewards.start()
 	table.clear(tallies)
+	table.clear(wasDown)
+	PuckWatch.clear()
 	played = 0
 	paid = false
 end
@@ -48,8 +118,20 @@ function Rewards.step(dt: number, live: boolean, skaters: { Model })
 	if paid then
 		return
 	end
+	for _, event in PuckWatch.take() do
+		local userId = event.model:GetAttribute("UserId")
+		local player = if typeof(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+		if player then
+			local t = tallyOf(userId :: number)
+			if event.kind == "shots" then
+				t.shotAt = os.clock()
+			end
+			report(player, t, event.kind, 1)
+		end
+	end
 	if live then
 		played += dt
+		checkHits(skaters)
 	end
 	for _, model in skaters do
 		local userId = model:GetAttribute("UserId")
@@ -64,6 +146,14 @@ function Rewards.step(dt: number, live: boolean, skaters: { Model })
 			if live then
 				local v = root.AssemblyLinearVelocity
 				t.idle = if Vector2.new(v.X, v.Z).Magnitude > MOVING then 0 else t.idle + dt
+				t.active += if t.idle < TIME_IDLE then dt else 0
+				if t.active >= TIME_EVERY then
+					t.active -= TIME_EVERY
+					local player = Players:GetPlayerByUserId(userId)
+					if player then
+						report(player, t, "time", TIME_EVERY)
+					end
+				end
 			end
 		end
 	end
@@ -89,6 +179,13 @@ function Rewards.point(userId: any, kind: "Goals" | "Assists")
 		PlayerProfile.earn(player, xp, 0)
 		remote:FireClient(player, { kind = "Toast", text = if kind == "Goals" then "Goal" else "Assist", xp = xp })
 	end
+	report(player, t, "points", 1)
+	if kind == "Goals" then
+		report(player, t, "goals", 1)
+		if os.clock() - t.shotAt > SHOT_GAP then
+			report(player, t, "shots", 1)
+		end
+	end
 end
 
 local function plural(n: number, word: string): string
@@ -98,6 +195,7 @@ end
 local function pay(player: Player, t: Tally, title: string, won: boolean, share: number)
 	local lines: { { text: string, xp: number } } = {}
 	local xp, coins, note = 0, 0, nil :: string?
+	PlayerProfile.load(player)
 	if t.time < P.MinTime then
 		note = string.format("The match reward needs %d seconds on the ice", P.MinTime)
 	elseif t.idle >= P.IdleTime then
@@ -110,6 +208,10 @@ local function pay(player: Player, t: Tally, title: string, won: boolean, share:
 			coins += P.WinCoins
 			table.insert(lines, { text = "Win", xp = P.WinXp })
 		end
+		report(player, t, "match", 1, true)
+		if won then
+			report(player, t, "win", 1, true)
+		end
 	end
 	if t.xp > 0 then
 		local parts = {}
@@ -121,13 +223,15 @@ local function pay(player: Player, t: Tally, title: string, won: boolean, share:
 		end
 		table.insert(lines, { text = table.concat(parts, ", "), xp = t.xp })
 	end
-	PlayerProfile.load(player)
+	if t.tasks > 0 then
+		table.insert(lines, { text = plural(t.tasks, "daily task"), xp = t.taskXp })
+	end
 	PlayerProfile.earn(player, xp, coins)
 	local data = PlayerProfile.get(player)
 	if not data then
 		return -- they left meanwhile
 	end
-	local before = data.xp - xp - t.xp -- the goals were paid during the match
+	local before = data.xp - xp - t.xp - t.taskXp -- paid during the match
 	remote:FireClient(player, {
 		kind = "Match",
 		title = title,

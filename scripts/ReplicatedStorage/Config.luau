@@ -442,6 +442,9 @@ Config.Progress = {
 	BigLevelEvery = 5,
 	BigLevelCoins = 250,
 	Autosave = 60, -- s
+	TaskXp = { 50, 75, 100 }, -- daily tasks: easy, medium, hard
+	AllTasksXp = 75, -- on top, for all three
+	DayStartHour = 8, -- UTC: when the new day's tasks come
 }
 
 -- Body checks (docs/MATCH_PLAN.md §18, Q62-Q67). Simulation.Checking runs on every machine.

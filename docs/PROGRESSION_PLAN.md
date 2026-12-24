@@ -71,10 +71,14 @@ Status: **approved 2026-12-23; answers in §11. Stage 1 built 2026-12-23 (§12),
 
 | Easy | Medium | Hard |
 |---|---|---|
-| Finish 1 match | Finish 3 matches | Win 2 matches |
-| Get 1 goal or assist | Get 3 goals or assists | Get 6 goals or assists |
-| Play 5 minutes | Win a match | Get 3 goals or assists in one match |
-| Get an assist or win a match | Score in 2 different matches | Get 2 assists in one match |
+| Finish a match | Finish 2 matches | Win a match |
+| Play for 5 minutes | Get a goal or an assist | Get 3 goals or assists |
+| Skate with the puck for 30 seconds | Carry the puck past 3 opponents | Carry the puck past 5 opponents |
+| Get 2 shots on target | Get 4 shots on target | Get 6 shots on target |
+| Take the puck from an opponent 2 times | ... 5 times | Score 2 goals |
+| | Knock down 2 opponents | |
+
+(User, 2026-12-23: puck and shot tasks too, and all fairly easy.) Two alike never come on the same day. None needs teammates, since a 1v1 has none.
 
 ## 7. Daily reward and streak
 **Come back each day and claim it in the lobby.** You don't have to play first.
@@ -153,3 +157,10 @@ All numbers are first guesses, in one place, easy to change after playtests.
 - Studio always uses a pretend save that lasts one playtest. `ServerStorage.TestProfile` and the workspace attribute `DevSaveFail` are for tests.
 - **When publishing:** restart the servers. One still running the older version writes whole saves without XP and biscuits.
 - **Not tested yet:** real saves on the published game, moving between servers with XP, two or more real players.
+
+## 13. Stage 2 as built (2026-12-23)
+- `DailyTasks` (the list and who gets what), `PuckWatch` (follows the puck in `MatchServer`'s step hook, read only, 0.003 ms a step), `DailyScreen`; progress is saved by `PlayerProfile.progress` and reported by `Rewards`. DAILY button beside the lobby bar.
+- A **shot on target** is a goal, or a puck that was going in and the goalie stopped. **Past an opponent**: they're in front of you, then behind, while you keep the puck; the same opponent counts again after 3 s. **Taking the puck**: you hold it 0.4 s, within 3 s of an opponent having it. A **knockdown** goes to the closest opponent.
+- Only matches count, not practice or warm-up. Roblox allows 50 letters in a text attribute, so task ids stay short.
+- **Testing in Studio:** workspace attribute `DevDayOffset` = 1, 2, ... gives other days' tasks.
+- **Not tested yet:** real play by hand (whether puck tasks count the way it feels), several real players, real saves.

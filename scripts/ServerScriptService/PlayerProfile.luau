@@ -16,7 +16,7 @@
 --
 -- Changes show right away and are written by save(): after a match, on leaving the ice or the
 -- game, and every Config.Progress.Autosave seconds. The player's attributes XP and Coins show the
--- totals; ProgressOff is true while they couldn't be loaded.
+-- totals; ProgressOff is true while they couldn't be loaded. Daily holds today's tasks (DailyTasks.write).
 --
 -- In Studio nothing real is read or written: a stand-in store lasts as long as the playtest.
 -- The workspace attribute DevSaveFail makes it fail: "Before" or "After" the write.
@@ -28,9 +28,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Config)
+local DailyTasks = require(ReplicatedStorage.DailyTasks)
 local Levels = require(ReplicatedStorage.Levels)
 
 local PlayerProfile = {}
+
+-- A day's tasks (DailyTasks ids) and how far each is.
+type Daily = { day: number, tasks: { { id: string, n: number } } }
 
 export type Profile = {
 	version: number,
@@ -40,10 +44,19 @@ export type Profile = {
 	xp: number,
 	coins: number,
 	saves: { string }, -- ids of the last batches written
+	daily: Daily?,
 }
 
 -- Changes not written yet. set: "name", "number", "stick" or "tutorial" to its new value.
-type Batch = { id: string, set: { [string]: string }, xp: number, coins: number }
+-- daily: by day, that day's task ids and what was added to each.
+type DailyAdd = { ids: { string }, add: { [string]: number } }
+type Batch = {
+	id: string,
+	set: { [string]: string },
+	xp: number,
+	coins: number,
+	daily: { [number]: DailyAdd },
+}
 type Entry = {
 	data: Profile,
 	loaded: boolean,
@@ -112,7 +125,7 @@ local function key(player: Player): string
 end
 
 local function newBatch(): Batch
-	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0 }
+	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {} }
 end
 
 -- A copy with anything missing or damaged filled in. Fields this version doesn't know are kept,
@@ -135,13 +148,63 @@ local function clean(raw: any): Profile
 	if typeof(p.saves) ~= "table" then
 		p.saves = {}
 	end
+	if typeof(p.daily) ~= "table" or typeof(p.daily.day) ~= "number" or typeof(p.daily.tasks) ~= "table" then
+		p.daily = nil
+	end
 	return p
 end
 
+-- Adds to a day's tasks. Returns the XP they paid and the ids that just got done. A day older than the
+-- stored one is over; a newer one starts fresh.
+local function applyDaily(p: Profile, day: number, change: DailyAdd): (number, { string })
+	local daily = p.daily
+	if daily and daily.day > day then
+		return 0, {}
+	end
+	if not daily or daily.day < day then
+		local tasks = {}
+		for _, id in change.ids do
+			table.insert(tasks, { id = id, n = 0 })
+		end
+		daily = { day = day, tasks = tasks }
+		p.daily = daily
+	end
+	local xp, finished, open = 0, {}, 0
+	for _, item in (daily :: Daily).tasks do
+		local t = DailyTasks.get(item.id)
+		if t and item.n < t.need then
+			item.n = math.min(t.need, item.n + (change.add[item.id] or 0))
+			if item.n >= t.need then
+				xp += DailyTasks.xp(t)
+				table.insert(finished, item.id)
+			else
+				open += 1
+			end
+		end
+	end
+	if #finished > 0 and open == 0 then
+		xp += Config.Progress.AllTasksXp
+	end
+	return xp, finished
+end
+
 -- Makes a batch's changes. The biscuits for new levels are worked out here, from the XP that's
--- really stored, so a level never pays twice.
-local function apply(p: Profile, b: Batch)
+-- really stored, so a level never pays twice. The same goes for daily tasks: returns the XP they
+-- paid and the ids that just got done.
+local function apply(p: Profile, b: Batch): (number, { string })
 	local xp = b.xp
+	local taskXp, finished = 0, {}
+	local days = {}
+	for day in b.daily do
+		table.insert(days, day)
+	end
+	table.sort(days)
+	for _, day in days do
+		local more, ids = applyDaily(p, day, b.daily[day])
+		taskXp += more
+		table.move(ids, 1, #ids, #finished + 1, finished)
+	end
+	xp += taskXp
 	for field, value in b.set do
 		if field == "name" then
 			p.jersey.name = value
@@ -158,6 +221,20 @@ local function apply(p: Profile, b: Batch)
 	end
 	p.coins += b.coins + Levels.coinsBetween(p.xp, p.xp + xp)
 	p.xp += xp
+	return taskXp, finished
+end
+
+-- Today's tasks with their progress.
+local function today(player: Player, p: Profile): { { id: string, n: number } }
+	local day = DailyTasks.day()
+	if p.daily and p.daily.day >= day then
+		return p.daily.tasks
+	end
+	local tasks = {}
+	for _, id in DailyTasks.pick(player.UserId, day) do
+		table.insert(tasks, { id = id, n = 0 })
+	end
+	return tasks
 end
 
 local function publish(player: Player)
@@ -165,6 +242,7 @@ local function publish(player: Player)
 	if entry and player.Parent then
 		player:SetAttribute("XP", entry.data.xp)
 		player:SetAttribute("Coins", entry.data.coins)
+		player:SetAttribute("Daily", DailyTasks.write(today(player, entry.data)))
 		player:SetAttribute("ProgressOff", if entry.loaded then nil else true)
 	end
 end
@@ -222,19 +300,55 @@ function PlayerProfile.isLoaded(player: Player): boolean
 	return entry ~= nil and entry.loaded
 end
 
-local function change(player: Player, b: Batch)
+local function change(player: Player, b: Batch): (number, { string })
 	local entry = entries[player]
 	if not entry then
-		return
+		return 0, {}
 	end
-	apply(entry.data, b)
+	local taskXp, finished = apply(entry.data, b)
 	for field, value in b.set do
 		entry.pending.set[field] = value
 	end
 	entry.pending.xp += b.xp
 	entry.pending.coins += b.coins
+	for day, more in b.daily do
+		local have = entry.pending.daily[day]
+		if have then
+			for id, n in more.add do
+				have.add[id] = (have.add[id] or 0) + n
+			end
+		else
+			entry.pending.daily[day] = more
+		end
+	end
 	entry.dirty = true
 	publish(player)
+	return taskXp, finished
+end
+
+-- They did something daily tasks count (a DailyTasks kind), `n` times. Returns the XP that paid
+-- and the ids of the tasks it finished. Written by the next save().
+function PlayerProfile.progress(player: Player, kind: string, n: number): (number, { string })
+	local entry = entries[player]
+	if not entry then
+		return 0, {}
+	end
+	local ids, add, any = {}, {}, false
+	for _, item in today(player, entry.data) do
+		table.insert(ids, item.id)
+		local t = DailyTasks.get(item.id)
+		if t and t.kind == kind and item.n < t.need then
+			add[item.id] = n
+			any = true
+		end
+	end
+	if not any then
+		return 0, {}
+	end
+	local b = newBatch()
+	local day = DailyTasks.day()
+	b.daily[if entry.data.daily then math.max(day, entry.data.daily.day) else day] = { ids = ids, add = add }
+	return change(player, b)
 end
 
 -- field: "name", "number" (the jersey's), "stick" or "tutorial". Written by the next save().
@@ -346,6 +460,7 @@ task.spawn(function()
 	while true do
 		task.wait(Config.Progress.Autosave)
 		for player, entry in entries do
+			publish(player) -- a new day brings new tasks
 			if (entry.dirty or entry.batch) and not entry.leaving then
 				task.spawn(PlayerProfile.save, player)
 			end
