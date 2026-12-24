@@ -19,9 +19,9 @@ local TAPES: { Tape } = {
 	{ id = "none", displayName = "None" },
 	{ id = "black", displayName = "Black", color = Color3.fromRGB(25, 25, 28) },
 	{ id = "white", displayName = "White", color = Color3.fromRGB(240, 240, 235) },
-	{ id = "skate_lace", rarity = "Uncommon", displayName = "Skate Lace", color = Color3.fromRGB(46, 40, 42), art = true, unreleased = true },
-	{ id = "knit", rarity = "Uncommon", displayName = "Grandma's Knit", color = Color3.fromRGB(186, 44, 48), art = true, unreleased = true },
-	{ id = "dragon_scale", rarity = "Rare", displayName = "Dragon Scale", color = Color3.fromRGB(24, 72, 58), art = true, unreleased = true },
+	{ id = "skate_lace", rarity = "Uncommon", displayName = "Skate Lace", color = Color3.fromRGB(46, 40, 42), art = true },
+	{ id = "knit", rarity = "Uncommon", displayName = "Grandma's Knit", color = Color3.fromRGB(186, 44, 48), art = true },
+	{ id = "dragon_scale", rarity = "Rare", displayName = "Dragon Scale", color = Color3.fromRGB(24, 72, 58), art = true },
 }
 
 local TapeCosmetics = {}

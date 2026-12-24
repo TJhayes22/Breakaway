@@ -14,9 +14,9 @@ export type Card = {
 
 local CARDS: { Card } = {
 	{ id = "classic", displayName = "Team Card", colors = { Color3.fromRGB(0, 72, 190), Color3.fromRGB(245, 245, 245) } },
-	{ id = "rookie_74", rarity = "Uncommon", displayName = "'74 Rookie", colors = { Color3.fromRGB(232, 214, 176), Color3.fromRGB(212, 112, 44) }, unreleased = true },
-	{ id = "stained_glass", rarity = "Rare", displayName = "Stained Glass", colors = { Color3.fromRGB(36, 104, 190), Color3.fromRGB(214, 146, 32) }, unreleased = true },
-	{ id = "holo_foil", rarity = "Epic", displayName = "Holo Foil", colors = { Color3.fromRGB(150, 230, 255), Color3.fromRGB(255, 150, 230) }, unreleased = true },
+	{ id = "rookie_74", rarity = "Uncommon", displayName = "'74 Rookie", colors = { Color3.fromRGB(232, 214, 176), Color3.fromRGB(212, 112, 44) } },
+	{ id = "stained_glass", rarity = "Rare", displayName = "Stained Glass", colors = { Color3.fromRGB(36, 104, 190), Color3.fromRGB(214, 146, 32) } },
+	{ id = "holo_foil", rarity = "Epic", displayName = "Holo Foil", colors = { Color3.fromRGB(150, 230, 255), Color3.fromRGB(255, 150, 230) } },
 }
 
 local CardCosmetics = {}

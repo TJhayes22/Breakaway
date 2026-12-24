@@ -210,4 +210,5 @@ The rarity columns apply when it isn't biscuits.
 - `PackScreen` is the menu (PACKS button in the lobby, odds shown for each pack, SKIP, WEAR IT, NEXT PACK), `PackStage` the 3D scene, `PackSounds` the sounds, `PreviewSkater` the skater or stick on display (Customize uses it too).
 - A ViewportFrame isn't drawn on a SurfaceGui in the world: the card's SurfaceGui is in PlayerGui with the card as Adornee.
 - Studio only: P gives one of every pack; the workspace attribute `DevPackRoll` (server) picks what's inside.
-- **Not live yet:** the 16 items still have `unreleased`, so the published game hides PACKS and keeps packs unopened. Before removing it: check real saves in the published game, and phones (not tested).
+- **Live from the next publish (2026-12-24):** the 16 items lost `unreleased`. The user published v289 without them first and checked real saves (solo): fine. `unreleased` stays for future items that aren't ready.
+- **Not tested yet:** opening packs in the published game, phones, controllers.

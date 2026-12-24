@@ -63,7 +63,6 @@ local SKINS: { Skin } = {
 		knob = { color = Color3.fromRGB(130, 110, 245) },
 		bareBlade = true,
 		live = "aurora",
-		unreleased = true,
 	},
 	-- The designed sticks (StickDesigns).
 	{
@@ -78,7 +77,6 @@ local SKINS: { Skin } = {
 		bareBlade = true,
 		live = "galaxy",
 		art = true,
-		unreleased = true,
 	},
 	{
 		id = "duct_tape",
@@ -91,7 +89,6 @@ local SKINS: { Skin } = {
 		grip = { color = Color3.fromRGB(176, 180, 186) },
 		knob = { color = Color3.fromRGB(176, 180, 186) },
 		art = true,
-		unreleased = true,
 	},
 	{
 		id = "birch",
@@ -103,7 +100,6 @@ local SKINS: { Skin } = {
 		grip = { color = Color3.fromRGB(186, 144, 88) },
 		knob = { color = Color3.fromRGB(232, 226, 214) },
 		art = true,
-		unreleased = true,
 	},
 	{
 		id = "carbon",
@@ -116,7 +112,6 @@ local SKINS: { Skin } = {
 		grip = { color = Color3.fromRGB(34, 34, 38) },
 		knob = { color = Color3.fromRGB(40, 40, 45) },
 		art = true,
-		unreleased = true,
 	},
 	{
 		id = "nachos",
@@ -129,7 +124,6 @@ local SKINS: { Skin } = {
 		knob = { color = Color3.fromRGB(222, 48, 42) },
 		bareBlade = true,
 		art = true,
-		unreleased = true,
 	},
 	{
 		id = "resurfacer",
@@ -142,7 +136,6 @@ local SKINS: { Skin } = {
 		grip = { color = Color3.fromRGB(255, 190, 20) },
 		knob = { color = Color3.fromRGB(196, 202, 210) },
 		art = true,
-		unreleased = true,
 	},
 	{
 		id = "damascus",
@@ -154,7 +147,6 @@ local SKINS: { Skin } = {
 		grip = { color = Color3.fromRGB(120, 68, 40) },
 		knob = { color = Color3.fromRGB(226, 174, 92) },
 		art = true,
-		unreleased = true,
 	},
 	{
 		id = "icicle",
@@ -167,7 +159,6 @@ local SKINS: { Skin } = {
 		knob = { color = Color3.fromRGB(178, 226, 255) },
 		bareBlade = true,
 		art = true,
-		unreleased = true,
 	},
 	{
 		id = "kintsugi",
@@ -180,7 +171,6 @@ local SKINS: { Skin } = {
 		knob = { color = Color3.fromRGB(255, 196, 92) },
 		bareBlade = true,
 		art = true,
-		unreleased = true,
 	},
 }
 
