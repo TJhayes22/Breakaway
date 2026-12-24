@@ -73,6 +73,7 @@ type Look = {
 	-- Eases the drawn stick over after a correction (stage 3 of docs/MULTIPLAYER_PLAN.md), on
 	-- every stick, yours included (docs/MATCH_PLAN.md §24).
 	smoother: CorrectionSmoothing.Smoother,
+	shaftBlend: CorrectionSmoothing.Blend, -- the shaft swings on its own, so it's drawn in between steps on its own
 	phys: { BasePart },
 }
 
@@ -169,6 +170,7 @@ local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: Ba
 		-- Every stick is smoothed, yours too: on a live server your own stick gets small
 		-- corrections when your mouse moves (docs/MATCH_PLAN.md §24).
 		smoother = CorrectionSmoothing.new(Config.Smoothing.MaxStickOffset),
+		shaftBlend = CorrectionSmoothing.newBlend(),
 		phys = phys,
 	}
 end
@@ -230,7 +232,7 @@ RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, func
 	table.clear(cframes)
 	for _, look in looks do
 		local first = #cframes + 1
-		local bladeCF = look.bladePhys.CFrame
+		local drawn, bladeCF, shift, snap = look.smoother:update(look.bladePhys.CFrame, look.bladePhys.AssemblyLinearVelocity, look.bladePhys.AssemblyAngularVelocity, dt)
 		for _, piece in look.onBlade do
 			table.insert(parts, piece.part)
 			table.insert(cframes, bladeCF * piece.offset)
@@ -242,7 +244,7 @@ RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, func
 		local butt = upperCF * Vector3.new(0, 0, -look.handlePhys.Size.Z / 2)
 		-- Exactly heel -> butt (LookVector toward the butt, like the physical pieces), keeping
 		-- the lower piece's roll (its up = the blade's face normal, rolled with the tilt).
-		local shaftCF = CFrame.lookAt((heel + butt) / 2, butt, lowerCF.UpVector)
+		local shaftCF = look.shaftBlend:step(CFrame.lookAt((heel + butt) / 2, butt, lowerCF.UpVector), look.handlePhys.AssemblyLinearVelocity, shift, snap)
 		local shaftToModel = shaftCF * CANON_SHAFT_INV -- the model's shaft pose -> this frame
 		for _, piece in look.onShaft do
 			table.insert(parts, piece.part)
@@ -253,7 +255,6 @@ RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, func
 		look.shaftBone.Transform = look.boneRestInv * bladeCF:Inverse() * shaftToModel * look.boneRest
 		-- Move the whole drawn stick rigidly by the blade's smoothing offset (zero except just
 		-- after a correction). The bone's Transform is relative, so it needs no change.
-		local drawn = look.smoother:update(bladeCF, look.bladePhys.AssemblyLinearVelocity, look.bladePhys.AssemblyAngularVelocity, dt)
 		if drawn ~= bladeCF then
 			local w = drawn * bladeCF:Inverse()
 			for i = first, #cframes do

@@ -996,3 +996,16 @@ S while moving forward still **brakes first** (~0.7 s from 17 studs/s) before yo
 - Settings: `Config.Replay.Camera`, `Trail`, `Bars`, `Blur`. Length and slow motion are unchanged (Q55).
 
 **Tested** with a bot skating in, the puck nudged by its blade, then a scripted shot: no console errors, puck always in view, top camera speed 26 studs/s (the first version: 74). A puck left in the crease for 6 s stayed in play. **Not tested:** a goal by a real player, a one-timer or rebound, the shootout winner's replay.
+
+## Smooth drawing above 60 fps (2026-12-23)
+**Seen:** jitter on the published game at 120 fps. A first version helped, but the user still saw the stick doubled while turning, and 60 fps was still smoother.
+
+**Cause:** the simulation takes 60 steps a second, but the physics moves parts in quarters of a step (measured in Studio), so above 60 fps a frame can fall inside a step. Two things went wrong:
+- Frames showed uneven amounts of movement. The first version assumed whole steps.
+- The stick had moved partway through a step, while the view had already turned the whole step (`Heading` changes once a step). In the simulated test that put the stick up to 0.11 studs off in the view.
+
+**Fix (drawing only, `CorrectionSmoothing`):** above 75 fps, the view, sticks, pucks and skaters are drawn a few milliseconds behind the physics, in between the last few poses, on one shared clock. The view turns by the same share of the step as the physics (`stepShare`). Below 66 fps the newest pose is drawn as before. Big jumps (R, faceoffs) aren't drawn in between.
+
+**Tested:** the real module on a made-up clock with quarter steps, 75 to 360 fps: even movement, stick within 0.0005 studs of its place in the view, normally about 4 ms behind. In Studio (60 fps only): forced on with uneven frames, the stick stayed steady in the view while turning; with normal settings a bot match, goal and replay ran as usual. **User, on the published game:** smooth at 120 and 240 fps.
+
+The temporary F6 comparison key was removed after that test. If jitter comes back only at high fps with a high ping, look at the [reported Roblox issue](https://devforum.roblox.com/t/server-authority-mispredictions-scale-with-client-fps-under-high-latency/4739385) with server corrections.

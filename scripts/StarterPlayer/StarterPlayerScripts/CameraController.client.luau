@@ -23,6 +23,9 @@ local player = Players.LocalPlayer
 -- heading get small corrections when your inputs change. The view eases them out over
 -- Config.Smoothing.Time instead of snapping.
 local ownSmoother = CorrectionSmoothing.new(Config.Smoothing.MaxOwnOffset)
+-- The puck being watched, placed exactly as PuckVisuals draws it.
+local puckSmoother = CorrectionSmoothing.new(Config.Smoothing.MaxPuckOffset)
+local watched: BasePart? = nil
 local camera = workspace.CurrentCamera
 local skaterFolder = workspace:WaitForChild("Skaters")
 
@@ -112,9 +115,13 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 	local r = root :: BasePart
 	camera.CameraType = Enum.CameraType.Scriptable
 	local heading = (r:GetAttribute("Heading") :: number?) or 0
+	local turnVel = (r:GetAttribute("TurnVel") :: number?) or 0
+	-- Heading is where the current step ends. Above 60 fps the physics can be partway through it, so
+	-- turn by the same share, or the stick and the view would turn on different frames (seen as two
+	-- sticks).
+	heading -= turnVel / 60 * (1 - CorrectionSmoothing.stepShare())
 	-- Your body as drawn: eased over after a correction.
 	local pose = CFrame.new(r.Position) * CFrame.Angles(0, heading, 0)
-	local turnVel = (r:GetAttribute("TurnVel") :: number?) or 0
 	local drawn = ownSmoother:update(pose, r.AssemblyLinearVelocity, Vector3.new(0, turnVel, 0), dt)
 	local base = drawn.Position
 	local _, yawOffset = (pose.Rotation:Inverse() * drawn.Rotation):ToEulerAnglesYXZ()
@@ -163,8 +170,13 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 	local puck = MyPuck.get()
 	local tracking = puck ~= nil and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
 	track = ease(track, if tracking then 1 else 0, if tracking then CC.TrackInTime else CC.TrackOutTime, dt)
-	if puck and track > 1e-3 then
-		local to = puck.Position - eye
+	if puck ~= watched then
+		watched = puck
+		puckSmoother:reset()
+	end
+	local puckAt = if puck then puckSmoother:update(puck.CFrame, puck.AssemblyLinearVelocity, puck.AssemblyAngularVelocity, dt).Position else nil
+	if puckAt and track > 1e-3 then
+		local to = puckAt - eye
 		local puckYaw = math.atan2(-to.X, -to.Z)
 		local puckPitch = math.clamp(math.atan2(to.Y, math.sqrt(to.X * to.X + to.Z * to.Z)), CC.LookPitchMin, CC.LookPitchMax)
 		yaw += wrapAngle(puckYaw - yaw) * track
