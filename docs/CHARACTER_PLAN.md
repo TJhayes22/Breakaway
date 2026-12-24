@@ -702,3 +702,12 @@ You brought `reference_images/BreakawaySkater.glb` as a base: keep our smooth st
 **Not checked:** a second real player, the frame rate with six skaters, the save percentage (the hit boxes are the same).
 
 **Next:** head turning with free look (about 80 degrees each side); new sprint and carve motion (plan first).
+
+## 23. Head turning with free look (2026-12-23)
+While you hold right mouse, your head turns to where you look on other players' screens, and eases back when you let go. Look only: the simulation, stick and hit boxes don't read it.
+
+- **Limits** (`Config.Look.HeadTurn`): 80 degrees to each side (the view itself goes to 180, straight behind; it was 120 until the user asked for it), 25 up, 12 down (the chin sits just above the collar).
+- **How it works:** `CameraController` gives the free look to `HeadLook` (client), which sends it only while it changes, at most 15 times a second. `HeadLookServer` checks and limits it and sets `HeadYaw` / `HeadPitch` on that player's own skater model. `SkaterPose` turns the head group around the neck, after the lean. Knocked down, the head goes straight.
+- **Tested:** seven poses by eye (both sides, up, down, crouched): no clipping. Server: values too big are limited; NaN, infinity, text and nothing are ignored; 300 messages at once are cut off. Right mouse button to server attribute, with a stand-in for the mouse movement (Studio's fake mouse gives none while the mouse is locked): the head turned and came back to exactly 0.
+- **User's two-player test (2026-12-23):** "The head movement looks great."
+- **Not included:** puck tracking (left click) doesn't turn the head; no shoulder turn past the limit; goalies don't turn their heads.

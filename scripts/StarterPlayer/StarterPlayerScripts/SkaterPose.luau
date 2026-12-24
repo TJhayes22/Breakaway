@@ -10,7 +10,8 @@
 --   * Airborne: a tuck in the air (the pants pull up under the jersey, a little lean), and
 --     on landing (Airborne true -> false) a squash that springs back.
 --   * DownFrames > 0 (knocked down): standing pose, so the tumble looks as it always has.
--- The head tilts back part of the lean around the neck, so the face keeps looking ahead.
+-- The head tilts back part of the lean around the neck, so the face keeps looking ahead. Then it
+-- turns to where the player is free looking (§23), from the skater model's HeadYaw / HeadPitch.
 -- The pants don't move for a crouch: the jersey slides down over them, which reads as bent
 -- legs without resizing anything.
 --
@@ -22,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
 
 local P = Config.Look.Pose
+local HEAD_EASE = Config.Look.HeadTurn.EaseTime
 
 local SkaterPose = {}
 
@@ -33,6 +35,8 @@ export type State = {
 	tuck: number, -- 0..1, eased
 	land: number, -- 1 on touching down, then fades
 	airborne: boolean, -- last frame's Airborne
+	headYaw: number, -- free look, eased (radians; + is left / up)
+	headPitch: number,
 	hip: Vector3, -- pivots in the Root's frame
 	neck: Vector3,
 }
@@ -58,6 +62,8 @@ function SkaterPose.new(rootY: number): State
 		tuck = 0,
 		land = 0,
 		airborne = false,
+		headYaw = 0,
+		headPitch = 0,
 		hip = Vector3.new(0, P.HipY - rootY, 0),
 		neck = Vector3.new(0, P.NeckY - rootY, 0),
 	}
@@ -80,6 +86,7 @@ function SkaterPose.step(s: State, root: BasePart, dt: number): (CFrame, CFrame,
 	if down then
 		-- Knocked down: the body follows the Root's tumble exactly, as before.
 		s.crouch, s.sprint, s.tuck, s.land, s.airborne = 0, 0, 0, 0, airborne
+		s.headYaw, s.headPitch = 0, 0
 		return CFrame.identity, CFrame.identity, CFrame.identity
 	end
 	if s.airborne and not airborne then
@@ -94,7 +101,11 @@ function SkaterPose.step(s: State, root: BasePart, dt: number): (CFrame, CFrame,
 	local sink = math.min(P.MaxSink, P.CrouchSink * s.crouch + P.LandSink * s.land)
 	local lean = math.max(P.CrouchLean * s.crouch, P.SprintLean * s.sprint) + P.TuckLean * s.tuck + P.LandLean * s.land
 	local torso = CFrame.new(0, -sink, 0) * leanAround(s.hip, lean)
-	local head = torso * leanAround(s.neck, -P.HeadCounter * lean)
+	local model = root.Parent :: Instance
+	s.headYaw = ease(s.headYaw, (model:GetAttribute("HeadYaw") :: number?) or 0, HEAD_EASE, dt)
+	s.headPitch = ease(s.headPitch, (model:GetAttribute("HeadPitch") :: number?) or 0, HEAD_EASE, dt)
+	local turn = CFrame.new(s.neck) * CFrame.Angles(0, s.headYaw, 0) * CFrame.Angles(s.headPitch, 0, 0) * CFrame.new(-s.neck)
+	local head = torso * leanAround(s.neck, -P.HeadCounter * lean) * turn
 	local legs = CFrame.new(0, P.TuckLift * s.tuck, 0)
 	return legs, torso, head
 end

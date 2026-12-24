@@ -626,6 +626,16 @@ Config.Look = {
 		LandTime = 0.12,
 		MaxSink = 0.40, -- the upper body never sinks more than this (crouch + landing)
 	},
+	-- Free look turns the head on other players' screens (CHARACTER_PLAN.md §23; HeadLook,
+	-- SkaterPose). Look only. Degrees from straight ahead.
+	HeadTurn = {
+		Enabled = true,
+		YawMax = 80, -- the head stops here; the view itself goes on to Camera.LookYawMax
+		UpMax = 25,
+		DownMax = 12, -- small: the chin sits just above the collar
+		SendRate = 15, -- most messages per second, and only while the look changes
+		EaseTime = 0.06, -- time constant (s) that smooths the steps between messages
+	},
 	-- The goalie's crouch is baked into its pieces (tools/blender/build_goalie.py CROUCH_*):
 	-- the whole body sits Drop lower and the upper body leans Lean degrees forward around
 	-- Pose.HipY (dropped too). Here it places the jersey lettering on that leaned back.
@@ -657,7 +667,7 @@ Config.Camera = {
 	-- Milestone 2 stage 3 (docs/SKATER_CAMERA_PLAN.md §2.2, Q24-Q25). Times are how long an
 	-- ease takes to get ~95% of the way.
 	LookSensitivity = 0.004, -- free-look (hold RMB): radians per mouse pixel
-	LookYawMax = math.rad(120), -- free-look: furthest left/right from the heading
+	LookYawMax = math.rad(180), -- free-look: furthest left/right from the heading (straight behind). Was 120; the drawn head stops at Look.HeadTurn.YawMax
 	LookPitchMin = math.rad(-75), -- lowest the view can point (free-look and puck tracking)
 	LookPitchMax = math.rad(45), -- highest
 	LookReturnTime = 0.2, -- RMB released: back to the heading

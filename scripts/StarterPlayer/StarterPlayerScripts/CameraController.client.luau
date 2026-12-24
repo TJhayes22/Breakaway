@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
 local CorrectionSmoothing = require(script.Parent:WaitForChild("CorrectionSmoothing"))
+local HeadLook = require(script.Parent:WaitForChild("HeadLook"))
 
 local player = Players.LocalPlayer
 -- Your own corrections (docs/MATCH_PLAN.md §24): on a live server the body's position and
@@ -105,6 +106,7 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 			return
 		end
 		ownSmoother:reset()
+		HeadLook.reset()
 	end
 	local r = root :: BasePart
 	camera.CameraType = Enum.CameraType.Scriptable
@@ -151,6 +153,7 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 		lookYaw = ease(lookYaw, 0, CC.LookReturnTime, dt)
 		lookPitch = ease(lookPitch, 0, CC.LookReturnTime, dt)
 	end
+	HeadLook.report(lookYaw, lookPitch) -- turns your head on other players' screens
 	local yaw = heading + lookYaw
 	local pitch = -CC.PitchDown + lookPitch
 
