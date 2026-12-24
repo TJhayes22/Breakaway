@@ -69,7 +69,7 @@ Later, each with its own plan: XP and currency, shop and cosmetics, ranked, club
 - `CameraController` takes over the camera and must give it back when you leave the ice.
 - Private servers use `TeleportAsync` with a `ReservedServerId`. Roblox can now test teleports in Studio.
 - Still to check before stage 4: how an invited friend lands in a private practice server, and how to find a server with open spots (likely servers posting their player counts to a MemoryStore).
-- Max players is 60 in Studio today. It has to be set for real.
+- Max players: set to 6 on the live game 2026-12-23 (§15).
 - Ranked needs enough players online to fill fair matches, so it comes after the game has a crowd.
 
 ## 9. Answers (2026-12-22)
@@ -132,7 +132,7 @@ References: `reference_images/lobby` (Ragdoll Soccer's lobby; not in git). Dark 
 Left out until they exist: shop, packs, clubs, quests, stats, leaderboards. Later: seasonal decorations, and restyling the menu.
 
 ## 14. Stage 4: servers and the practice rink
-Order: practice rink on its own private server with invites (built 2026-12-23, waiting for the user's playtest), then switch server, then the tutorial (below). Setting 6 players is a live game setting: ask the user first.
+Order: practice rink on its own private server with invites (built 2026-12-23, user happy, pushed), then switch server, then the tutorial (below). Server size is set to 6 (§15).
 
 **Practice rink, as built** (PLAY > PRACTICE RINK):
 - Always its own private server (user, 2026-12-23): you arrive straight on the ice, with no lobby and no countdown. **L** goes back to a public server's lobby. Goes live with the next publish.
@@ -151,4 +151,26 @@ Order: practice rink on its own private server with invites (built 2026-12-23, w
 
 **Tested in Studio:** lobby to private rink to lobby, arriving on the ice, the keys, and quick play still counting down. **Not tested (needs a published game and a friend):** the invite window and a friend arriving through an invite, a full rink, a failed move. Studio opens the last *saved* place when a test changes servers, so save before testing a move.
 
-**Tutorial for new players (the user's idea, 2026-12-23):** probably on the practice rink. To be planned with the user once the rink feels right.
+## 15. Switch server (built 2026-12-23, waiting for the user's test on the published game)
+**PLAY > SWITCH SERVER** opens a list of the other public servers, with **JOIN RANDOM** on top (the user's choice, 2026-12-23).
+- Each row: players out of 6, how the match is going, region (NA, SA, EU, ASIA, OCE, ME, AF) and ping. Your own region first, the busiest on top, then the nearest others. Full ones are last, say FULL and can't be joined.
+- JOIN RANDOM picks a random server with room in your region, else the nearest one elsewhere, trying up to three. The one you just switched from comes last. Nobody is locked to a region.
+- You land in that server's lobby. No other server: "No other servers open right now", and you stay.
+
+**How:** `ServerScriptService.ServerList` keeps one entry per public server in a shared list (`MemoryStoreService` sorted map `PublicServers`): posted every 30 s, or 5 s after a change at the soonest, gone 90 s after the last post or when the server closes. Practice rinks and Roblox private servers never post. Servers on an older version of the game aren't shown. `Travel.toServer` moves the player (`ServerInstanceId`). Screen: `ServersScreen`. Remote: `ReplicatedStorage.Servers` (`ServerScriptService.ServerSwitch`, which sorts and picks). Settings: `Config.Servers`.
+
+**Regions and ping (the user's request, 2026-12-23):** each server posts its `game.ServerRegion`, an airport code; `ServerScriptService.Regions` turns it into an area (an unknown code is shown as is, without a ping). Your region is that of the first server Roblox put you on, and it travels along with your ping there on every move. If that first join was through a friend far away, the guess is wrong until you next join normally. Ping can only be measured on the server you're on, so the list shows an estimate (~): your ping in your own region plus about 1 ms per 77 km. Plain joins are placed by Roblox, which weighs ping; the weights can be changed on the Creator Dashboard (Custom matchmaking). Studio has no region: set the workspace attribute `DevServerRegion` (such as `IAD`) while testing.
+
+**Tested in Studio:** the list (made-up servers around the world), sorting and picking for players from the US, EU, SA and an unknown region, an empty list, full servers, both ways of joining, every kind of failed move (stand-in teleport), the server taking itself off the list, and the practice rink still opening. **Not tested (needs the published game with two servers):** real region codes, how close the ping estimate is, landing in the server you picked, and two real servers seeing each other.
+
+**Server size:** set to 6 in the live settings on 2026-12-23 (was 50), with the user's OK. `Config.Servers.Size` has to match.
+
+## 16. Tutorial for new players: first ideas (to be planned after switch server)
+**The user (2026-12-23):** the first time someone joins, a pop-up asks if they want to play the tutorial. It should be its own mode, separate from the practice rink.
+
+**Proposal:**
+- Pop-up in the lobby: PLAY TUTORIAL or SKIP. Shown once, remembered in `PlayerProfile`. Not shown if the save couldn't be loaded, or to someone who came through a friend's invite (they get it next time they land in a lobby). Always in the PLAY menu too, to replay it.
+- Its own private server, reusing the practice rink's moving code, but its own mode: one player, no invites, no practice keys, one step at a time, each step waits until you've done it.
+- Possible steps: skate and stop, turn and carve, look around, move the stick, carry the puck, pass to a target, shoot on an empty net, score on the goalie. Then "Jump in" to a real game.
+
+**Open:** which steps and how long (about 2 minutes suggested), and whether finishing gives a reward once rewards exist.

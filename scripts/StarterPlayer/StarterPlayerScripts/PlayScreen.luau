@@ -1,7 +1,8 @@
 --!strict
 -- PlayScreen (client only; "Play" in Screens): what the PLAY button opens (docs/LOBBY_PLAN.md
 -- §6). On the left, the ways to play: jump in here now, a private practice rink on its own
--- server (§14), and switching servers, which comes later in stage 4. On the right, who's playing: the score, both teams and who's in the lobby.
+-- server (§14), and switching to another public server (§15). On the right, who's playing: the
+-- score, both teams and who's in the lobby.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,12 +28,14 @@ Ui.text(go, "About", "Pick a team and a position", 15, 20, 78, 260, Color3.fromR
 go.Activated:Connect(function()
 	Screens.open("Spots")
 end)
-local function soon(name: string, title: string, about: string, y: number)
-	local card = Ui.box(panel, name, 24, y, 300, 66, Ui.Low, 8)
-	Ui.text(card, "Name", title, 17, 20, 10, 260, Ui.Gray)
-	Ui.text(card, "About", about, 13, 20, 36, 260, Color3.fromRGB(110, 120, 136))
+do
+	local card = Ui.button(panel, "SwitchServer", "", 17, 24, 226, 300, 66, Ui.Mid)
+	Ui.text(card, "Name", "SWITCH SERVER", 17, 20, 10, 260)
+	Ui.text(card, "About", "Join a random game or pick one", 13, 20, 36, 260, Ui.Gray)
+	card.Activated:Connect(function()
+		Screens.open("Servers")
+	end)
 end
-soon("SwitchServer", "SWITCH SERVER", "Coming soon", 226)
 do
 	local ABOUT = "Your own private rink. Invite friends"
 	local card = Ui.button(panel, "Practice", "", 17, 24, 302, 300, 66, Ui.Mid)

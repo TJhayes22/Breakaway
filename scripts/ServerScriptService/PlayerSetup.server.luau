@@ -22,6 +22,7 @@ local Config = require(ReplicatedStorage.Config)
 local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 local PracticeRink = require(script.Parent.PracticeRink)
+local ServerList = require(script.Parent.ServerList)
 local Travel = require(script.Parent.Travel)
 
 local LOOK_WAIT = 5 -- s an arriving player's saved stick look may take before they go on without it
@@ -264,6 +265,7 @@ local function onPlayerAdded(player: Player)
 		PracticeRink.start(practiceId)
 		toPracticeIce(player)
 	else
+		ServerList.start()
 		task.spawn(Travel.followInvite, player)
 		toLobby(player)
 	end

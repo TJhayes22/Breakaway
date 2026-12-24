@@ -4,6 +4,10 @@
 --   * Travel.practiceId(player): this server's id if it's a private practice rink, else nil.
 --   * Travel.toPractice(player): opens a new private rink and sends them there.
 --   * Travel.home(player): back to a public server's lobby.
+--   * Travel.toServer(player, ids): to one of these public servers, trying them in order.
+--   * Travel.cameFrom(player): the public server they switched here from, if any.
+--   * Travel.homeOf(player): the region Roblox first put them in, normally the closest one, and
+--     their ping there. Every move takes it along.
 --   * Travel.followInvite(player): an invite carries the rink's id as launch data. Roblox may put
 --     the friend on a public server first; this sends them on. (A made-up id only gives whoever
 --     made it up an empty private rink.)
@@ -16,6 +20,8 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
+
+local Regions = require(script.Parent.Regions)
 
 local TRIES = 3
 local RETRY_AFTER = 1.5 -- s
@@ -32,7 +38,8 @@ if not studio and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 
 	here = game.PrivateServerId
 end
 
-type Trip = { tries: number }
+-- reserved: a private rink's id. servers: public servers still to try, the current one first.
+type Trip = { tries: number, full: string, reserved: string?, servers: { string }? }
 local trips: { [Player]: Trip } = {}
 
 local function failed(player: Player, why: string)
@@ -46,10 +53,52 @@ local function failed(player: Player, why: string)
 	end)
 end
 
+local function teleportData(player: Player): { [string]: any }
+	local data = player:GetJoinData().TeleportData
+	return if typeof(data) == "table" then data else {}
+end
+
+function Travel.homeOf(player: Player): (string, number)
+	local data = teleportData(player)
+	local here, ping = Regions.here(), player:GetNetworkPing() * 1000
+	if typeof(data.region) == "string" and data.region ~= "" and data.region ~= here then
+		return data.region, if typeof(data.ping) == "number" then data.ping else ping
+	end
+	return here, ping
+end
+
+local function optionsFor(player: Player, trip: Trip): TeleportOptions
+	local options = Instance.new("TeleportOptions")
+	local region, ping = Travel.homeOf(player)
+	local data: { [string]: any } = { region = region, ping = ping }
+	if trip.reserved then
+		options.ReservedServerId = trip.reserved
+		data.practice = trip.reserved
+	else
+		data.home = true
+		if trip.servers then
+			options.ServerInstanceId = trip.servers[1]
+			data.from = game.JobId
+		end
+	end
+	options:SetTeleportData(data)
+	return options
+end
+
+-- Moves on to the next public server, if there is one to try.
+local function nextServer(trip: Trip): boolean
+	if trip.servers and #trip.servers > 1 then
+		table.remove(trip.servers, 1)
+		return true
+	end
+	return false
+end
+
 -- Asks Roblox until it says yes or the tries run out.
-local function try(player: Player, trip: Trip, options: TeleportOptions)
+local function try(player: Player, trip: Trip)
 	while trips[player] == trip and player.Parent do
 		trip.tries += 1
+		local options = optionsFor(player, trip)
 		local ok, why = pcall(function()
 			return TeleportService:TeleportAsync(game.PlaceId, { player }, options)
 		end)
@@ -61,58 +110,53 @@ local function try(player: Player, trip: Trip, options: TeleportOptions)
 			failed(player, "That didn't work. Try again in a moment.")
 			return
 		end
+		nextServer(trip)
 		task.wait(RETRY_AFTER)
 	end
 end
 
-local function go(player: Player, text: string, id: string?)
+local function go(player: Player, text: string, id: string?, servers: { string }?)
 	if trips[player] then
 		return
 	end
-	local trip: Trip = { tries = 0 }
+	local trip: Trip = {
+		tries = 0,
+		full = if servers then "That server just filled up. Try another one." else "That rink is full.",
+		reserved = id,
+		servers = servers,
+	}
 	trips[player] = trip
 	player:SetAttribute("TravelNote", nil)
 	player:SetAttribute("Travel", text)
-	local options = Instance.new("TeleportOptions")
-	if id then
-		options.ReservedServerId = id
-		options:SetTeleportData({ practice = id })
-	else
-		options:SetTeleportData({ home = true })
-	end
 	task.delay(GIVE_UP, function()
 		if trips[player] == trip and player.Parent then
 			failed(player, "That didn't work. Try again in a moment.")
 		end
 	end)
-	task.spawn(try, player, trip, options)
+	task.spawn(try, player, trip)
 end
 
 -- Roblox said yes, but the move failed after all.
-TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum.TeleportResult, why: string, _place: number, options: any)
+TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum.TeleportResult, why: string, _place: number, _options: any)
 	local trip = trips[player]
 	if not trip then
 		return
 	end
 	warn("[Travel]", player.Name, result.Name, why)
-	if result == Enum.TeleportResult.GameFull then
-		failed(player, "That rink is full.")
+	local more = nextServer(trip)
+	if result == Enum.TeleportResult.GameFull and not more then
+		failed(player, trip.full)
 	elseif trip.tries >= TRIES then
 		failed(player, "That didn't work. Try again in a moment.")
 	else
 		task.wait(RETRY_AFTER)
-		try(player, trip, options)
+		try(player, trip)
 	end
 end)
 
 Players.PlayerRemoving:Connect(function(player)
 	trips[player] = nil
 end)
-
-local function teleportData(player: Player): { [string]: any }
-	local data = player:GetJoinData().TeleportData
-	return if typeof(data) == "table" then data else {}
-end
 
 function Travel.practiceId(player: Player): string?
 	if studio and not here then
@@ -130,6 +174,15 @@ end
 
 function Travel.home(player: Player, text: string?)
 	go(player, text or "Back to the lobby...")
+end
+
+function Travel.toServer(player: Player, ids: { string })
+	go(player, "Switching servers...", nil, table.clone(ids))
+end
+
+function Travel.cameFrom(player: Player): string?
+	local id = teleportData(player).from
+	return if typeof(id) == "string" then id else nil
 end
 
 function Travel.followInvite(player: Player)

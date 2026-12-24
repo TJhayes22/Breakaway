@@ -229,6 +229,17 @@ Config.Practice = {
 	CommandCooldown = 0.4, -- s between line-ups or goalie switches
 }
 
+-- Public servers and the list of them (ServerList, docs/LOBBY_PLAN.md §15).
+Config.Servers = {
+	Size = 6, -- players; shown as full from here. Should match the game's max players setting.
+	Read = 40, -- most servers looked at, the busiest with room
+	Shown = 20, -- most of them listed, the player's own region first
+	PostEvery = 30, -- s between a server's updates when nothing changes
+	PostGap = 5, -- s at least between two updates
+	Expires = 90, -- s an entry lasts without an update
+	ReadEvery = 5, -- s between looks at the list
+}
+
 -- Stick-vs-puck contact, computed by Simulation.StickPuckContact instead of Roblox's
 -- collision solver (docs/STICK_DESIGN.md §11). Collision groups Puck x Sticks and
 -- Puck x Shafts must be off while this is enabled.

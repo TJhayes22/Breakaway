@@ -19,7 +19,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Config)
 local Screens = require(script.Parent:WaitForChild("Screens"))
-for _, name in { "PlayScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen" } do
+for _, name in { "PlayScreen", "ServersScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen" } do
 	task.spawn(function()
 		(require :: any)(script.Parent:WaitForChild(name))
 	end)
