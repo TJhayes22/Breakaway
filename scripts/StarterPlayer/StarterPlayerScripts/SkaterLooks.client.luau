@@ -46,6 +46,7 @@ local CorrectionSmoothing = require(script.Parent:WaitForChild("CorrectionSmooth
 local JerseyLettering = require(script.Parent:WaitForChild("JerseyLettering"))
 local SkaterPose = require(script.Parent:WaitForChild("SkaterPose"))
 local GoaliePose = require(script.Parent:WaitForChild("GoaliePose"))
+local MyPuck = require(script.Parent:WaitForChild("MyPuck"))
 
 local L = Config.Look
 local J = L.Jersey
@@ -347,7 +348,6 @@ local SHADOW_TILT = CFrame.Angles(0, 0, math.pi / 2) -- the cylinder's axis (X) 
 RunService:BindToRenderStep("SkaterLooks", Enum.RenderPriority.Last.Value, function(dt: number)
 	table.clear(parts)
 	table.clear(cframes)
-	local puck = workspace:FindFirstChild("Puck") :: BasePart?
 	for _, look in looks do
 		local root = look.root
 		local drawn = look.smoother:update(root.CFrame, root.AssemblyLinearVelocity, root.AssemblyAngularVelocity, dt)
@@ -356,7 +356,7 @@ RunService:BindToRenderStep("SkaterLooks", Enum.RenderPriority.Last.Value, funct
 			legs, torso, head = SkaterPose.step(look.pose, root, dt)
 			legs, torso, head = drawn * legs, drawn * torso, drawn * head
 		elseif look.goaliePose then
-			torso, head = GoaliePose.step(look.goaliePose, root, drawn, puck, dt)
+			torso, head = GoaliePose.step(look.goaliePose, root, drawn, MyPuck.watchedBy(root), dt)
 			torso, head = drawn * torso, drawn * head
 		end
 		for _, piece in look.pieces do

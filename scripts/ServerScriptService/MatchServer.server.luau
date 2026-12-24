@@ -44,7 +44,7 @@
 -- skater on each team; if a team empties, the match is called off and we go back to Waiting.
 --
 -- AI goalies (docs/MATCH_PLAN.md §11): one per team, built here at match start (or always,
--- with Config.Goalie.InPractice) as models "Goalie_Home" / "Goalie_Away" with attributes
+-- with Config.Goalie.InPractice, or while the practice rink wants them) as models "Goalie_Home" / "Goalie_Away" with attributes
 -- Bot, Goalie, Team and Difficulty, and removed in Waiting. They're placed in their crease at
 -- every faceoff, don't count toward team size, and earn no stats. The simulation moves them
 -- (Simulation.GoalieSim, on every machine). With Config.Goalie.CreaseStallTime above 0, a puck
@@ -65,6 +65,7 @@ local GoalieSim = require(ReplicatedStorage.Simulation.GoalieSim)
 local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local SkaterFactory = require(script.Parent.SkaterFactory)
 local Shootout = require(script.Parent.Shootout)
+local PracticeRink = require(script.Parent.PracticeRink)
 
 local skaterFolder = workspace:WaitForChild("Skaters")
 local puck = workspace:WaitForChild("Puck") :: BasePart
@@ -355,7 +356,7 @@ local function placeGoalie(m: Model)
 end
 
 local function syncGoalies()
-	local want = Config.Goalie.Enabled and (state ~= "Waiting" or Config.Goalie.InPractice)
+	local want = Config.Goalie.Enabled and (state ~= "Waiting" or Config.Goalie.InPractice or PracticeRink.wantsGoalies())
 	for _, team in GOALIE_TEAMS do
 		local name = "Goalie_" .. team
 		local existing = skaterFolder:FindFirstChild(name)
@@ -707,7 +708,7 @@ RunService.Heartbeat:Connect(function()
 	end
 
 	if state == "Waiting" then
-		if teamsReady() then
+		if teamsReady() and not PracticeRink.isOn() then
 			startMatch()
 		end
 	elseif state == "Faceoff" then

@@ -33,6 +33,7 @@ local player = Players.LocalPlayer
 local controls = player:WaitForChild("Inputs"):WaitForChild("Controls") :: InputContext
 local leaveIce = ReplicatedStorage:WaitForChild("LeaveIce") :: RemoteEvent
 local skaterFolder = workspace:WaitForChild("Skaters")
+local practice = ReplicatedStorage:WaitForChild("Practice")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "LobbyGui"
@@ -170,6 +171,10 @@ local covered = false -- the screen is already going black for the swap on its w
 local asking = false
 local function goBack()
 	if asking or not isOnIce() then
+		return
+	end
+	if practice:GetAttribute("On") then
+		leaveIce:FireServer() -- to another server: TravelScreen covers it
 		return
 	end
 	asking = true

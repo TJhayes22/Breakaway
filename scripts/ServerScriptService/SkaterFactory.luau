@@ -229,6 +229,12 @@ function SkaterFactory.clearSpot(spots: { Vector3 }, ignore: Model?): Vector3
 	if puck and puck:IsA("BasePart") then
 		table.insert(movers, puck)
 	end
+	local extras = workspace:FindFirstChild("PracticePucks")
+	for _, p in if extras then extras:GetChildren() else {} do
+		if p:IsA("BasePart") then
+			table.insert(movers, p)
+		end
+	end
 	local flat = Vector3.new(1, 0, 1)
 	local best, bestRoom = spots[1], -1
 	for _, spot in spots do

@@ -180,7 +180,8 @@ end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.F1 then
 		label.Visible = not label.Visible
-	elseif not processed and input.KeyCode == Enum.KeyCode.G then
+	elseif not processed and input.KeyCode == Enum.KeyCode.G and not ReplicatedStorage.Practice:GetAttribute("On") then
+		-- (On the practice rink G is the goalie switch: PracticeHud.)
 		showGoalieBoxes = not showGoalieBoxes
 		for _, model in skaterFolder:GetChildren() do
 			applyGoalieBoxes(model)

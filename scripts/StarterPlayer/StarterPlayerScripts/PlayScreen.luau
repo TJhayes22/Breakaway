@@ -1,7 +1,7 @@
 --!strict
 -- PlayScreen (client only; "Play" in Screens): what the PLAY button opens (docs/LOBBY_PLAN.md
--- §6). On the left, the ways to play: jump in here now, and the ones that come with stage 4. On
--- the right, who's playing: the score, both teams and who's in the lobby.
+-- §6). On the left, the ways to play: jump in here now, a private practice rink on its own
+-- server (§14), and switching servers, which comes later in stage 4. On the right, who's playing: the score, both teams and who's in the lobby.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +12,7 @@ local Screens = require(script.Parent:WaitForChild("Screens"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local match = ReplicatedStorage:WaitForChild("Match")
+local joinPractice = ReplicatedStorage:WaitForChild("JoinPractice") :: RemoteFunction
 local W, H = 740, 400
 
 local update: () -> ()
@@ -26,10 +27,34 @@ Ui.text(go, "About", "Pick a team and a position", 15, 20, 78, 260, Color3.fromR
 go.Activated:Connect(function()
 	Screens.open("Spots")
 end)
-for i, spec in { { "SwitchServer", "SWITCH SERVER", "Coming soon" }, { "Practice", "PRACTICE RINK", "Just you and friends. Coming soon" } } do
-	local card = Ui.box(panel, spec[1], 24, 226 + (i - 1) * 76, 300, 66, Ui.Low, 8)
-	Ui.text(card, "Name", spec[2], 17, 20, 10, 260, Ui.Gray)
-	Ui.text(card, "About", spec[3], 13, 20, 36, 260, Color3.fromRGB(110, 120, 136))
+local function soon(name: string, title: string, about: string, y: number)
+	local card = Ui.box(panel, name, 24, y, 300, 66, Ui.Low, 8)
+	Ui.text(card, "Name", title, 17, 20, 10, 260, Ui.Gray)
+	Ui.text(card, "About", about, 13, 20, 36, 260, Color3.fromRGB(110, 120, 136))
+end
+soon("SwitchServer", "SWITCH SERVER", "Coming soon", 226)
+do
+	local ABOUT = "Your own private rink. Invite friends"
+	local card = Ui.button(panel, "Practice", "", 17, 24, 302, 300, 66, Ui.Mid)
+	Ui.text(card, "Name", "PRACTICE RINK", 17, 20, 10, 260)
+	local about = Ui.text(card, "About", ABOUT, 13, 20, 36, 260, Ui.Gray)
+	local asking = false
+	card.Activated:Connect(function()
+		if asking then
+			return
+		end
+		asking = true
+		local ok, answer = pcall(joinPractice.InvokeServer, joinPractice)
+		if ok and answer.ok then
+			Screens.close("Play")
+		else
+			about.Text = if ok then tostring(answer.message) else "That didn't work, try again."
+			task.delay(3, function()
+				about.Text = ABOUT
+			end)
+		end
+		asking = false
+	end)
 end
 
 -- Right: who's playing.

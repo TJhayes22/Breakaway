@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
 local CorrectionSmoothing = require(script.Parent:WaitForChild("CorrectionSmoothing"))
 local HeadLook = require(script.Parent:WaitForChild("HeadLook"))
+local MyPuck = require(script.Parent:WaitForChild("MyPuck"))
 
 local player = Players.LocalPlayer
 -- Your own corrections (docs/MATCH_PLAN.md §24): on a live server the body's position and
@@ -159,7 +160,7 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 
 	-- Puck tracking (hold left click): the view eases onto the puck and follows it. The mouse
 	-- keeps driving the stick (Q24).
-	local puck = workspace:FindFirstChild("Puck") :: BasePart?
+	local puck = MyPuck.get()
 	local tracking = puck ~= nil and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
 	track = ease(track, if tracking then 1 else 0, if tracking then CC.TrackInTime else CC.TrackOutTime, dt)
 	if puck and track > 1e-3 then

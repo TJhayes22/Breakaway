@@ -7,7 +7,10 @@
 --   * On the ice: ReplicatedStorage.JoinIce(team, position), from the lobby's spot picker. The
 --     server checks the spot is open (TeamSlots) and holds it: player attributes JoinTeam and
 --     JoinPosition. Off: ReplicatedStorage.LeaveIce.
---   * Going on takes Config.Lobby.JoinCountdown seconds: the player attribute JoinAt holds the
+--   * The practice rink: ReplicatedStorage.JoinPractice() sends you to a private server of your
+--     own (Travel). There's no lobby there: everyone who arrives goes straight on the ice, with
+--     no countdown, and LeaveIce takes them back to a public server.
+--   * Otherwise going on takes Config.Lobby.JoinCountdown seconds: the player attribute JoinAt holds the
 --     server time it ends (nil = not counting). LeaveIce meanwhile calls it off.
 --   * To MatchServer, going on the ice is a skater appearing and leaving it is one removed, just
 --     as joining and leaving the game were.
@@ -18,6 +21,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
 local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local SkaterFactory = require(script.Parent.SkaterFactory)
+local PracticeRink = require(script.Parent.PracticeRink)
+local Travel = require(script.Parent.Travel)
+
+local LOOK_WAIT = 5 -- s an arriving player's saved stick look may take before they go on without it
 
 local skaterFolder = workspace:FindFirstChild("Skaters") or Instance.new("Folder")
 skaterFolder.Name = "Skaters"
@@ -25,24 +32,37 @@ skaterFolder.Parent = workspace
 
 -- A free spot on the ice near center, along the line of the default spawn or further back.
 -- During a match MatchServer moves the skater to its team's half right after.
-local function spawnFor(): CFrame
+-- On the practice rink: behind the row of pucks, facing it. Also returns the heading.
+local function spawnFor(): (CFrame, number)
 	local default = SkaterFactory.DefaultSpawn
+	if PracticeRink.isOn() then
+		local back = {}
+		for _, dx in { 0, 12 } do
+			for _, z in { 0, -12, 12, -24, 24 } do
+				table.insert(back, Vector3.new(-Config.Practice.SpawnBack - dx, SkaterFactory.StandY, z))
+			end
+		end
+		local heading = -math.pi / 2 -- toward +X
+		return CFrame.Angles(0, heading, 0) + SkaterFactory.clearSpot(back), heading
+	end
 	local spots = {}
 	for _, dz in { 0, 12 } do
 		for _, dx in { 0, -12, 12, -24, 24, -36, 36 } do
 			table.insert(spots, default.Position + Vector3.new(dx, 0, dz))
 		end
 	end
-	return default.Rotation + SkaterFactory.clearSpot(spots)
+	return default.Rotation + SkaterFactory.clearSpot(spots), 0
 end
 
 local function buildSkater(player: Player): Model
-	local model = SkaterFactory.build("Skater_" .. player.Name, spawnFor())
+	local at, heading = spawnFor()
+	local model = SkaterFactory.build("Skater_" .. player.Name, at)
 	model:SetAttribute("UserId", player.UserId)
 	-- Our own input delivery (Simulation.InputNet, docs/MATCH_PLAN.md §24); F8 switches it.
 	local root = model:FindFirstChild("Root")
 	if root then
 		root:SetAttribute("OwnInput", Config.Input.OwnDelivery)
+		root:SetAttribute("Heading", heading)
 	end
 	-- The stick look picked in Customize (JerseyService loads it; nil = the factory default).
 	local stick = player:GetAttribute("StickSkin")
@@ -188,10 +208,44 @@ joinIce.OnServerInvoke = function(player: Player, team: any, position: any): { [
 end
 joinIce.Parent = ReplicatedStorage
 
+local joinPractice = Instance.new("RemoteFunction")
+joinPractice.Name = "JoinPractice"
+joinPractice.OnServerInvoke = function(player: Player): { [string]: any }
+	if skaters[player] or player:GetAttribute("JoinAt") or player:GetAttribute("Travel") then
+		return { ok = false, message = "You're already going in." }
+	end
+	Travel.toPractice(player)
+	return { ok = true }
+end
+joinPractice.Parent = ReplicatedStorage
+
+-- Arrived on a private rink: straight onto the ice.
+local function toPracticeIce(player: Player)
+	player:SetAttribute("Travel", "Getting the rink ready...")
+	local start = os.clock()
+	while player.Parent and not player:GetAttribute("StickSkin") and os.clock() - start < LOOK_WAIT do
+		task.wait()
+	end
+	local slots = TeamSlots.read(player)
+	local team = if slots.Home.count <= slots.Away.count then "Home" else "Away"
+	local position = TeamSlots.firstFree(slots, team)
+	if not position then
+		Travel.home(player, "That rink is full. Taking you to a lobby...")
+		return
+	end
+	player:SetAttribute("JoinTeam", team)
+	player:SetAttribute("JoinPosition", position)
+	toIce(player)
+	clearJoin(player)
+	player:SetAttribute("Travel", nil)
+end
+
 local leaveIce = Instance.new("RemoteEvent")
 leaveIce.Name = "LeaveIce"
 leaveIce.OnServerEvent:Connect(function(player: Player)
-	if player:GetAttribute("JoinAt") then
+	if PracticeRink.isOn() then
+		Travel.home(player)
+	elseif player:GetAttribute("JoinAt") then
 		countdowns[player] = (countdowns[player] or 0) + 1
 		clearJoin(player)
 	elseif skaters[player] and not busy(player) then
@@ -205,7 +259,14 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("OnIce", false)
 	local inputs = ReplicatedStorage.Inputs:Clone()
 	inputs.Parent = player
-	toLobby(player)
+	local practiceId = Travel.practiceId(player)
+	if practiceId then
+		PracticeRink.start(practiceId)
+		toPracticeIce(player)
+	else
+		task.spawn(Travel.followInvite, player)
+		toLobby(player)
+	end
 end
 
 local function onPlayerRemoving(player: Player)

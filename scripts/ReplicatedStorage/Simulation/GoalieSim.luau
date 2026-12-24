@@ -87,6 +87,43 @@ local function angleSpot(pOut: number, pLat: number, maxDepth: number): (number,
 	return depth, pLat * depth / pOut
 end
 
+-- Where a puck's path crosses the goal line, if it's a shot (coming at the net fast enough and
+-- on target), else nil. pOut, pLat: where it is, in goal terms; closing: its speed at the line.
+local function shotAt(pOut: number, pLat: number, closing: number, across: number): number?
+	if pOut > 0 and closing >= G.ShotMinSpeed then
+		local cross = pLat + across * (pOut / closing)
+		if math.abs(cross) <= Config.Goal.Width / 2 + G.ShotMargin then
+			return cross
+		end
+	end
+	return nil
+end
+
+-- Practice rink, several pucks: the one this goalie plays. The shot that gets there first; with
+-- none, the nearest puck someone touched lately, then the nearest lying around; pucks in or
+-- behind the net last. frame: the simulation frame (the pucks' Touched attribute counts in them).
+function GoalieSim.pickPuck(rec: any, pucks: { BasePart }, frame: number): BasePart?
+	local center, out = GoalieSim.netFor(rec.model:GetAttribute("Team"))
+	local best: BasePart?, bestScore = nil, math.huge
+	for _, puck in pucks do
+		local at, v = puck.Position - center, puck.AssemblyLinearVelocity
+		local pOut, closing = at:Dot(out), -v:Dot(out)
+		local score
+		if shotAt(pOut, at.Z, closing, v.Z) then
+			score = pOut / closing
+		else
+			local touched = (puck:GetAttribute("Touched") :: number?) or 0
+			local recent = touched > 0 and frame - touched < Config.Practice.RecentTime * 60
+			score = at.Magnitude + (if pOut <= 0 then 1e6 elseif recent then 1e3 else 1e4)
+		end
+		if score < bestScore then
+			best, bestScore = puck, score
+		end
+	end
+	setAttr(rec.root, "Watch", if best then best.Name else nil) -- for the drawn head (SkaterLooks)
+	return best
+end
+
 function GoalieSim.step(rec: any, puck: BasePart?, dt: number)
 	local root: BasePart = rec.root
 	local model: Model = rec.model
@@ -111,13 +148,7 @@ function GoalieSim.step(rec: any, puck: BasePart?, dt: number)
 		local closing = -pv:Dot(out) -- puck speed toward the goal line
 
 		-- Shot detection, and the reaction countdown in simulation ticks.
-		local shotCross: number? = nil
-		if pOut > 0 and closing >= G.ShotMinSpeed then
-			local cross = pLat + pv.Z * (pOut / closing)
-			if math.abs(cross) <= Config.Goal.Width / 2 + G.ShotMargin then
-				shotCross = cross
-			end
-		end
+		local shotCross = shotAt(pOut, pLat, closing, pv.Z)
 		local ticks = (root:GetAttribute("ShotTicks") :: number?) or -1
 		if shotCross then
 			local prev = (root:GetAttribute("ShotCross") :: number?) or 0

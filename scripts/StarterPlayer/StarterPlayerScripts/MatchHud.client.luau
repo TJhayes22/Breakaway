@@ -25,6 +25,7 @@ local player = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
 local statsFolder = match:WaitForChild("Stats")
 local skaterFolder = workspace:WaitForChild("Skaters")
+local practice = ReplicatedStorage:WaitForChild("Practice") -- the practice rink has its own bar (PracticeHud)
 
 local HOME = Config.Match.TeamColors.Home
 local AWAY = Config.Match.TeamColors.Away
@@ -287,13 +288,14 @@ RunService.RenderStepped:Connect(function()
 	local me = mySkater()
 	local team = me and me:GetAttribute("Team") :: string?
 	local position = me and TeamSlots.Names[me:GetAttribute("Position") :: any]
-	teamText.Text = if team then "You: " .. string.upper(team) .. (if position then "  " .. position else "") else ""
+	local practicing = practice:GetAttribute("On") == true
+	teamText.Text = if team and not practicing then "You: " .. string.upper(team) .. (if position then "  " .. position else "") else ""
 	teamText.TextColor3 = if team == "Away" then AWAY elseif team == "Home" then Color3.fromRGB(120, 170, 255) else Color3.new(1, 1, 1)
 
 	-- None of this shows in the lobby: the board over its window has the score (LobbyBoard).
 	local onIce = player:GetAttribute("OnIce") == true
 	local inMatch = state ~= "Waiting" and onIce
-	board.Visible = onIce
+	board.Visible = onIce and not practicing
 	setPlayerList(not inMatch)
 	statsButton.Visible = inMatch and UserInputService.TouchEnabled
 	if not inMatch then
@@ -363,7 +365,7 @@ RunService.RenderStepped:Connect(function()
 		small = string.format("Final  %d - %d", home, away) .. (if attr("ShootoutWin") then " (SO)" else "")
 		color = if winner == "Away" then AWAY elseif winner == "Home" then Color3.fromRGB(120, 170, 255) else color
 	end
-	if not onIce then
+	if not onIce or practicing then
 		big, small, assists, tag, tagAssists, info = "", "", "", "", "", ""
 	end
 	if showBoard then

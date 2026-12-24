@@ -14,6 +14,7 @@
 -- Goalie pads and bodies stop the puck through Roblox's own physics, between steps, so those
 -- hits are found the same way: a jump in velocity next to a body.
 -- Sounds come from where the puck was. Silent during goal replays.
+-- The practice rink has several pucks (each its own past), and two that meet click softly.
 -- Settings: Config.Sound.Puck.
 
 local Players = game:GetService("Players")
@@ -33,7 +34,8 @@ end
 local WALL_ZONE = 0.3 -- studs from the boards that still count as a boards hit
 local GRAVITY_STEP = Config.World.Gravity / 60
 local localPlayer = Players.LocalPlayer
-local puck = workspace:WaitForChild("Puck") :: BasePart
+local MyPuck = require(script.Parent:WaitForChild("MyPuck"))
+workspace:WaitForChild("Puck")
 local match = ReplicatedStorage:WaitForChild("Match")
 
 -- ===== Voices: a few players per recording, reused in turn =====
@@ -151,14 +153,14 @@ local function pick(clips: { { number } }): { number }
 end
 
 -- ===== What the simulation reported since the last frame =====
-type Hit = { kind: "Stick" | "Boards" | "Ice" | "Post" | "Net" | "Body", crossbar: boolean?, power: number, at: Vector3, mine: boolean, frame: number, rerun: boolean, guess: boolean? }
+type Hit = { kind: "Stick" | "Boards" | "Ice" | "Post" | "Net" | "Body" | "Puck", crossbar: boolean?, power: number, at: Vector3, mine: boolean, frame: number, rerun: boolean, guess: boolean? }
 local hits: { Hit } = {}
 local mySkater = "Skater_" .. localPlayer.Name
 local newest = 0 -- latest simulation frame reported
 -- This screen's last known puck at the end of each frame, to spot jumps.
 type Past = { frame: number, velocity: Vector3, at: Vector3 }
 local PAST = 64
-local past: { [number]: Past } = {}
+local pasts: { [BasePart]: { [number]: Past } } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Whether a jump in the puck's velocity was a body stopping it: it was heading for one that's
 -- close enough, and got pushed away from it.
@@ -177,14 +179,22 @@ local function bodyHit(at: Vector3, velocity: Vector3, jump: Vector3): boolean
 	return false
 end
 
-Simulation.SetPuckHook(function(from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, goalPiece: string?, frame: number, rerun: boolean)
+Simulation.SetPuckHook(function(puck: BasePart, bump: number, from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, goalPiece: string?, frame: number, rerun: boolean)
 	newest = math.max(newest, frame)
 	if #hits > 60 then
 		return -- no frames drawn for a while (window hidden): don't pile up
 	end
 	local at = puck.Position
+	local past = pasts[puck]
+	if not past then
+		past = {}
+		pasts[puck] = past
+	end
+	if bump >= C.Stick.MinPower then
+		table.insert(hits, { kind = "Puck", power = bump, at = at, mine = false, frame = frame, rerun = rerun })
+	end
 	local before = past[(frame - 1) % PAST]
-	if before and before.frame == frame - 1 then
+	if bump == 0 and before and before.frame == frame - 1 then -- (another puck's push isn't a body's)
 		local jump = (from - before.velocity) * Vector3.new(1, 0, 1)
 		local close = (at - before.at).Magnitude < C.JumpReach * 2
 		if close and jump.Magnitude >= C.Body.MinPower and bodyHit(at, before.velocity, jump) then
@@ -220,7 +230,7 @@ end)
 
 -- ===== Playing them =====
 type Heard = { frame: number, power: number }
-local played: { [string]: { Heard } } = { Stick = {}, Boards = {}, Ice = {}, Post = {}, Net = {}, Body = {} }
+local played: { [string]: { Heard } } = { Stick = {}, Boards = {}, Ice = {}, Post = {}, Net = {}, Body = {}, Puck = {} }
 
 local function range(x: number, low: number, high: number): number
 	return math.clamp((x - low) / (high - low), 0, 1)
@@ -266,7 +276,7 @@ local function heard(h: Hit)
 	end
 	-- Too close to one already played (or the same one, re-run), unless clearly stronger.
 	local list = played[h.kind]
-	local gap = if h.rerun then C.LateMatch else (C :: any)[h.kind].Gap
+	local gap = if h.rerun then C.LateMatch elseif h.kind == "Puck" then C.Stick.Gap else (C :: any)[h.kind].Gap
 	for _, p in list do
 		if math.abs(h.frame - p.frame) / 60 < gap and h.power < p.power * C.Stick.Stronger then
 			return
@@ -285,6 +295,9 @@ local function heard(h: Hit)
 	end
 	if h.kind == "Stick" then
 		stick(h)
+	elseif h.kind == "Puck" then
+		local t = range(h.power, C.Stick.MinPower, C.Stick.ShotPower)
+		play(taps, pick(C.SoftTaps), h.at, C.Stick.TapVolume * C.Stick.OthersVolume * (0.3 + 0.7 * t), 1.2, toneFor(t))
 	elseif h.kind == "Boards" then
 		local B = C.Boards
 		local t = range(h.power, B.MinPower, B.FullPower)
@@ -318,6 +331,7 @@ local function heard(h: Hit)
 end
 
 RunService.PreRender:Connect(function()
+	local mine = MyPuck.get()
 	if match:GetAttribute("State") ~= "Replay" then
 		for _, h in hits do
 			heard(h)
@@ -334,9 +348,9 @@ RunService.PreRender:Connect(function()
 				local fade = math.min(left / C.FadeOut, 1) * math.exp((v.startedAt - os.clock()) / v.decay)
 				v.player.Volume = v.volume * fade * heardAt(v.point.WorldPosition, v.falloff)
 			end
-		else
+		elseif mine then
 			-- Idle ones wait at the puck, so the next hit starts from the right direction.
-			v.point.WorldPosition = puck.Position
+			v.point.WorldPosition = mine.Position
 		end
 	end
 end)

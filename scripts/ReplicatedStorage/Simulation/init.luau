@@ -20,6 +20,7 @@ local PuckSim = require(script.PuckSim)
 local StickPuckContact = require(script.StickPuckContact)
 local StickStick = require(script.StickStick)
 local PuckRink = require(script.PuckRink)
+local PuckPuck = require(script.PuckPuck)
 local SkaterInput = require(script.SkaterInput)
 local InputNet = require(script.InputNet)
 local BotBrain = require(script.BotBrain)
@@ -70,7 +71,10 @@ local function rebuildOrder()
 		return a.model.Name < b.model.Name
 	end)
 end
-local puck: BasePart? = nil
+local puck: BasePart? = nil -- the match puck; its attributes hold the match rules (below)
+-- Every puck on the ice: the match puck first, then the practice rink's extras by name
+-- (Workspace.PracticePucks, docs/LOBBY_PLAN.md §14). A match has only the first.
+local pucks: { BasePart } = {}
 
 local ACTION_NAMES = { "Move", "Sprint", "Carve", "Jump", "HardStop", "ResetPuck", "StickAim", "BladeAngle" }
 
@@ -105,7 +109,33 @@ local function readInput(actions: { [string]: InputAction }): SkaterInput
 	)
 end
 
--- Practice: R drops the puck in front of you. Edge-triggered via an attribute so it
+-- Several pucks (practice rink): who last touched each and when, in simulation frames, on the
+-- puck (attributes By and Touched). R, the goalies and each screen's own puck (MyPuck) use it.
+-- A carry touches the puck every step, so it's noted only a few times a second.
+local TOUCH_NOTE = 15 -- frames
+local function noteTouch(p: BasePart, by: string)
+	local frame = InputNet.frame()
+	if p:GetAttribute("By") ~= by then
+		p:SetAttribute("By", by)
+	elseif frame - ((p:GetAttribute("Touched") :: number?) or 0) < TOUCH_NOTE then
+		return
+	end
+	p:SetAttribute("Touched", frame)
+end
+
+-- The puck R brings: the one untouched the longest (0 = still in the row).
+local function puckToDrop(): BasePart?
+	local best: BasePart?, oldest = nil, math.huge
+	for _, p in pucks do
+		local touched = (p:GetAttribute("Touched") :: number?) or 0
+		if touched < oldest then
+			best, oldest = p, touched
+		end
+	end
+	return best
+end
+
+-- Practice: R drops a puck in front of you. Edge-triggered via an attribute so it
 -- resimulates correctly. Only outside a match (the puck's "Practice" attribute, set by
 -- MatchServer): during a match it would be a teleport cheat.
 local function handlePuckReset(rec: SkaterRecord, input: SkaterInput, practice: boolean)
@@ -113,11 +143,15 @@ local function handlePuckReset(rec: SkaterRecord, input: SkaterInput, practice: 
 	if input.resetPuck ~= wasHeld then
 		rec.root:SetAttribute("ResetHeld", input.resetPuck)
 	end
-	if practice and input.resetPuck and not wasHeld and puck then
+	local drop = if practice and input.resetPuck and not wasHeld then puckToDrop() else nil
+	if drop then
 		local heading = rec.root:GetAttribute("Heading") :: number? or 0
 		local fwd = Vector3.new(-math.sin(heading), 0, -math.cos(heading))
 		local pos = rec.root.Position + fwd * 3.5
-		PuckSim.place(puck, Vector3.new(pos.X, Config.Puck.StartPosition.Y, pos.Z))
+		PuckSim.place(drop, Vector3.new(pos.X, Config.Puck.StartPosition.Y, pos.Z))
+		if #pucks > 1 then
+			noteTouch(drop, rec.model.Name)
+		end
 	end
 end
 
@@ -154,7 +188,7 @@ end
 -- Server only: called at the end of every simulation step (MatchServer's goal check and
 -- touch log). toucher = the skater whose stick last pushed on the puck this step, or nil.
 local serverStepHook: ((puck: BasePart?, toucher: Model?) -> ())? = nil
-type PuckHook = (from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, goalPiece: string?, frame: number, rerun: boolean) -> ()
+type PuckHook = (puck: BasePart, bump: number, from: Vector3, afterStick: Vector3, afterRink: Vector3, toucher: Model?, goalPiece: string?, frame: number, rerun: boolean) -> ()
 local puckHook: PuckHook? = nil
 type StickHook = (a: Model, b: Model, at: Vector3, speed: number, frame: number, rerun: boolean) -> ()
 local stickHook: StickHook? = nil
@@ -209,6 +243,50 @@ local function stepSkater(rec: SkaterRecord, dt: number, frozen: boolean, practi
 	handlePuckReset(rec, input, practice)
 end
 
+-- One step of every puck: ice drag, the sticks, each other, then the rink.
+local befores: { Vector3 } = {}
+local v0s: { Vector3 } = {}
+local v1s: { Vector3 } = {}
+local touchers: { [number]: Model } = {}
+local bumps: { number } = {}
+local function stepPucks(dt: number)
+	local several = #pucks > 1
+	table.clear(touchers)
+	for i, p in pucks do
+		PuckSim.step(p, dt)
+		-- Where the puck really is before the sticks move it: StickPuckContact rewrites the
+		-- puck's start position to land where the blade pushed it, so the goal check has
+		-- to sweep from here (else a blade pinning the puck on the net pushed it through).
+		befores[i] = p.Position
+		v0s[i] = p.AssemblyLinearVelocity
+		local piece = StickPuckContact.step(p, stickPieces, dt, i)
+		v1s[i] = p.AssemblyLinearVelocity
+		bumps[i] = 0
+		if piece then
+			local toucher = pieceOwner[piece]
+			touchers[i] = toucher
+			if several and toucher:GetAttribute("Goalie") ~= true then
+				noteTouch(p, toucher.Name)
+			end
+		end
+	end
+	if several then
+		PuckPuck.step(pucks, dt, bumps)
+	end
+	for i, p in pucks do
+		-- Last, so nothing leaves the step inside the ice or a wall, and the result is what
+		-- the engine integrates this step.
+		if several then
+			v0s[i] += p.AssemblyLinearVelocity - v1s[i] -- leave another puck's push out of the stick's
+			v1s[i] = p.AssemblyLinearVelocity
+		end
+		local goalPiece = PuckRink.step(p, dt, befores[i])
+		if puckHook then
+			puckHook(p, bumps[i], v0s[i], v1s[i], p.AssemblyLinearVelocity, touchers[i], goalPiece, InputNet.frame(), RunService:IsResimulating())
+		end
+	end
+end
+
 local function step(dt: number)
 	table.clear(stickPieces)
 	table.clear(pieceOwner)
@@ -228,14 +306,14 @@ local function step(dt: number)
 		end
 		Checking.detect(hitCandidates, dt)
 	end
-	-- The puck as the sticks find it this step (a puck on the boards stops a blade pressing
+	-- The pucks as the sticks find them this step (a puck on the boards stops a blade pressing
 	-- it, STICK_DESIGN.md §14.4).
-	StickPuckContact.setPinnedPuck(puck)
+	StickPuckContact.setPucks(pucks)
 	for _, rec in order do
 		if rec.goalie then
 			-- AI goalie: every machine runs the same goalie step from the simulated puck, so
 			-- it's predicted exactly; its stick holds one fixed pose.
-			GoalieSim.step(rec, puck, dt)
+			GoalieSim.step(rec, if #pucks > 1 then GoalieSim.pickPuck(rec, pucks, InputNet.frame()) else puck, dt)
 			StickSim.plan(rec, GoalieSim.StickInput, dt)
 		else
 			stepSkater(rec, dt, frozen or (shootout and rec.model.Name ~= shooter), practice)
@@ -256,7 +334,7 @@ local function step(dt: number)
 			end
 		end
 	end
-	local touchedBy: StickPuckContact.Piece? = nil
+	local toucher: Model? = nil
 	if puck then
 		if frozen then
 			-- Faceoff: the puck hangs over the dot, then falls and lands as the count ends.
@@ -272,25 +350,12 @@ local function step(dt: number)
 			end
 			puck:SetAttribute("FaceoffFrames", faceoffFrames - 1)
 		else
-			PuckSim.step(puck, dt)
-			-- Where the puck really is before the sticks move it: StickPuckContact rewrites the
-			-- puck's start position to land where the blade pushed it, so the goal check has
-			-- to sweep from here (else a blade pinning the puck on the net pushed it through).
-			local before = puck.Position
-			local v0 = puck.AssemblyLinearVelocity
-			touchedBy = StickPuckContact.step(puck, stickPieces, dt)
-			-- Last, so nothing leaves the step inside the ice or a wall, and the result is what
-			-- the engine integrates this step.
-			local v1 = puck.AssemblyLinearVelocity
-			local goalPiece = PuckRink.step(puck, dt, before)
-			if puckHook then
-				local toucher = if touchedBy then pieceOwner[touchedBy] else nil
-				puckHook(v0, v1, puck.AssemblyLinearVelocity, toucher, goalPiece, InputNet.frame(), RunService:IsResimulating())
-			end
+			stepPucks(dt)
+			toucher = touchers[1]
 		end
 	end
 	if serverStepHook then
-		serverStepHook(puck, if touchedBy then pieceOwner[touchedBy] else nil)
+		serverStepHook(puck, toucher)
 	end
 end
 
@@ -302,8 +367,8 @@ function Simulation.SetServerStepHook(fn: ((puck: BasePart?, toucher: Model?) ->
 	serverStepHook = fn
 end
 
--- Client only, for sounds (PuckSounds): called once per step with the puck's velocity before
--- the sticks, after them, and after the boards, ice and goals, whose stick touched it, which
+-- Client only, for sounds (PuckSounds): called once per step for each puck, with how hard another
+-- puck hit it (0 = none), its velocity before the sticks, after them, and after the boards, ice and goals, whose stick touched it, which
 -- goal piece it hit (PuckGoal's names), the step's frame number, and whether it's a re-run after a correction (the same frames again).
 -- Runs inside the simulation: it must only read, and keep what it needs for later.
 function Simulation.SetPuckHook(fn: PuckHook?)
@@ -409,6 +474,31 @@ function Simulation.Initialize()
 		local p = workspace:WaitForChild("Puck") :: BasePart
 		setPredicted(p)
 		puck = p
+		pucks = { p }
+		-- The practice rink's extras: there only while it's on (ServerScriptService.PracticeRink).
+		local extras = workspace:WaitForChild("PracticePucks")
+		local function relist()
+			local list: { BasePart } = {}
+			for _, e in extras:GetChildren() do
+				if e:IsA("BasePart") then
+					table.insert(list, e)
+				end
+			end
+			table.sort(list, function(a, b)
+				return a.Name < b.Name
+			end)
+			table.insert(list, 1, p)
+			pucks = list
+		end
+		extras.ChildAdded:Connect(function(e)
+			setPredicted(e)
+			relist()
+		end)
+		extras.ChildRemoved:Connect(relist)
+		for _, e in extras:GetChildren() do
+			setPredicted(e)
+		end
+		relist()
 	end)
 
 	task.spawn(InputNet.start) -- remotes (the client waits for the server's)

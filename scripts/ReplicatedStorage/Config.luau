@@ -213,6 +213,20 @@ Config.Puck = {
 	-- rests at ~0.085) and its vertical speed is below FlatOnIceMaxVy (see PuckSim).
 	FlatOnIceY = 0.12,
 	FlatOnIceMaxVy = 1,
+	-- Puck against puck (practice rink only; Simulation.PuckPuck).
+	PuckRestitution = 0.6, -- bounce at PuckBounceFullSpeed (closing speed, studs/s) and up, less below
+	PuckBounceFullSpeed = 10,
+	PuckPushApart = 0.06, -- studs per step two overlapping pucks slide apart
+}
+
+-- The practice rink (docs/LOBBY_PLAN.md §14; ServerScriptService.PracticeRink): skate and shoot
+-- with a set of pucks, no clock or score.
+Config.Practice = {
+	Pucks = 10, -- in all; the set never grows. Must be the same on server and clients.
+	RowSpacing = 2, -- studs between pucks in the row along the red line
+	SpawnBack = 14, -- studs from the red line where players come on, facing the row
+	RecentTime = 3, -- s after a touch that a goalie still prefers that puck over ones lying around
+	CommandCooldown = 0.4, -- s between line-ups or goalie switches
 }
 
 -- Stick-vs-puck contact, computed by Simulation.StickPuckContact instead of Roblox's

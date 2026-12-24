@@ -36,6 +36,9 @@
 --     CoverDragSpeed), unless the two move apart faster than
 --     CoverReleaseSpeed (a fast yank, or another stick's hit). Off the edge (CoverZone) or
 --     lifted, the blade is no longer on top: it drops and its side pushes the puck out.
+--   * Several pucks (the practice rink, docs/LOBBY_PLAN.md §14): each has its own pinned and
+--     covered state for the step, and the functions below go through them in order. A match has
+--     one puck.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -123,9 +126,10 @@ local function footprint(piece: Piece, t: number, py: number): boolean
 end
 
 -- ===== The pinned puck (STICK_DESIGN.md §14.4) =====
--- Set each step by setPinnedPuck, before the sticks move: the puck if it lies against the
+-- Set each step by setPucks, before the sticks move: the puck if it lies against the
 -- boards (outward wall normal nx, nz; resting height py), and the blade pieces that
--- holdOffPinned stopped on it this step.
+-- holdOffPinned stopped on it this step. (pin, held, cov and onTop are those of the puck being
+-- worked on: see usePuck.)
 local pin = { active = false, x = 0, z = 0, nx = 0, nz = 0, py = 0 }
 local held: { [Piece]: boolean } = {}
 -- A copy of a piece at rest at a given pose, for footprint() (reused, no allocation).
@@ -142,11 +146,29 @@ local scratch: Piece = {
 }
 
 -- ===== The covered puck (STICK_DESIGN.md §14.17) =====
--- Set each step by setPinnedPuck: a loose puck lying flat on the ice (not pinned), and the
+-- Set each step by setPucks: a loose puck lying flat on the ice (not pinned), and the
 -- blade pieces restOnPuck found resting on its top this step.
 local cov = { active = false, x = 0, z = 0, top = 0 }
 local onTop: { [Piece]: boolean } = {}
 local COVER_GAP = 0.002 -- a blade rests this far above the puck's top, so the two never overlap
+
+-- The state above for each puck, in Simulation's order (reused every step).
+local states = { { pin = pin, held = held, cov = cov, onTop = onTop } }
+local puckCount = 0
+
+local function usePuck(index: number)
+	local s = states[index]
+	if not s then
+		s = {
+			pin = { active = false, x = 0, z = 0, nx = 0, nz = 0, py = 0 },
+			held = {},
+			cov = { active = false, x = 0, z = 0, top = 0 },
+			onTop = {},
+		}
+		states[index] = s
+	end
+	pin, held, cov, onTop = s.pin, s.held, s.cov, s.onTop
+end
 
 -- A blade piece at pose cf, over a puck center at (px, pz): the height of its lowest long
 -- edge there, the center's distance (seen from above) from the nearest point of the blade's
@@ -259,13 +281,12 @@ local function timeOfImpact(As: number, Ad: number, Bs: number, Bd: number, s0: 
 	return best
 end
 
--- Called by Simulation each step, before the sticks move, with the puck as it is then.
-function StickPuckContact.setPinnedPuck(puck: BasePart?)
+local function readPuck(puck: BasePart)
 	table.clear(held)
 	table.clear(onTop)
 	pin.active = false
 	cov.active = false
-	if not (puck and C.Enabled) then
+	if not C.Enabled then
 		return
 	end
 	local p = puck.Position
@@ -283,6 +304,15 @@ function StickPuckContact.setPinnedPuck(puck: BasePart?)
 	end
 end
 
+-- Called by Simulation each step, before the sticks move, with the pucks as they are then.
+function StickPuckContact.setPucks(pucks: { BasePart })
+	puckCount = #pucks
+	for i, puck in pucks do
+		usePuck(i)
+		readPuck(puck)
+	end
+end
+
 -- StickSim, for the blade piece moving from cf0 to cf1 this step: if it comes down on top
 -- of the loose puck, the pose where it rests there instead (raised straight up), and nil
 -- otherwise. It counts only if, at the start of the step, its bottom edge was at or above
@@ -290,7 +320,7 @@ end
 -- puck's center and within its length; or if it ends so, coming down from above. The puck
 -- moves with the blade, so the end pose is tested where the puck will be then: carried
 -- along with the blade. Also notes a blade already resting on it.
-function StickPuckContact.restOnPuck(piece: Piece, cf0: CFrame, cf1: CFrame): CFrame?
+local function restOnOne(piece: Piece, cf0: CFrame, cf1: CFrame): CFrame?
 	onTop[piece] = nil
 	if not cov.active then
 		return nil
@@ -322,12 +352,21 @@ function StickPuckContact.restOnPuck(piece: Piece, cf0: CFrame, cf1: CFrame): CF
 	return nil
 end
 
+function StickPuckContact.restOnPuck(piece: Piece, cf0: CFrame, cf1: CFrame): CFrame?
+	local moved: CFrame? = nil
+	for i = 1, puckCount do
+		usePuck(i)
+		moved = restOnOne(piece, cf0, moved or cf1) or moved
+	end
+	return moved
+end
+
 -- StickSim, for the blade piece moving from cf0 to cf1 this step: if it pushes into a
 -- pinned puck, the pose where it stops on it instead (moved straight back off the boards).
 -- Pushing in: the contact normal is within PinNormalMin of the boards' normal, or the
 -- blade moves that way. A blade moving along the boards into the puck's side isn't
 -- stopped: it pushes the puck along as usual.
-function StickPuckContact.holdOffPinned(piece: Piece, cf0: CFrame, cf1: CFrame): CFrame?
+local function holdOffOne(piece: Piece, cf0: CFrame, cf1: CFrame): CFrame?
 	if not pin.active then
 		return nil
 	end
@@ -367,13 +406,24 @@ function StickPuckContact.holdOffPinned(piece: Piece, cf0: CFrame, cf1: CFrame):
 	return cf1 - Vector3.new(pin.nx * depth, 0, pin.nz * depth)
 end
 
--- Runs after every stick has been driven for this step and after the puck's drag.
+function StickPuckContact.holdOffPinned(piece: Piece, cf0: CFrame, cf1: CFrame): CFrame?
+	local moved: CFrame? = nil
+	for i = 1, puckCount do
+		usePuck(i)
+		moved = holdOffOne(piece, cf0, moved or cf1) or moved
+	end
+	return moved
+end
+
+-- Runs after every stick has been driven for this step and after the puck's drag, for one puck
+-- (index: its place in setPucks' list).
 -- Returns the piece that last pushed on the puck this step, or nil (MatchServer uses its
 -- owner for scorer and assist credit; docs/MATCH_PLAN.md §9).
-function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number): Piece?
+function StickPuckContact.step(puck: BasePart, pieces: { Piece }, dt: number, index: number): Piece?
 	if not C.Enabled or #pieces == 0 then
 		return nil
 	end
+	usePuck(index)
 	local p0 = puck.Position
 	local v0 = puck.AssemblyLinearVelocity
 	local px, pz = p0.X, p0.Z

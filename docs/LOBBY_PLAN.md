@@ -130,3 +130,25 @@ References: `reference_images/lobby` (Ragdoll Soccer's lobby; not in git). Dark 
 - Pads are the parts in `Workspace.Lobby.Pads`. LobbyController opens the screen in a pad's `Opens` attribute, once per visit, so closing it while standing there doesn't reopen it.
 
 Left out until they exist: shop, packs, clubs, quests, stats, leaderboards. Later: seasonal decorations, and restyling the menu.
+
+## 14. Stage 4: servers and the practice rink
+Order: practice rink on its own private server with invites (built 2026-12-23, waiting for the user's playtest), then switch server, then the tutorial (below). Setting 6 players is a live game setting: ask the user first.
+
+**Practice rink, as built** (PLAY > PRACTICE RINK):
+- Always its own private server (user, 2026-12-23): you arrive straight on the ice, with no lobby and no countdown. **L** goes back to a public server's lobby. Goes live with the next publish.
+- **I** opens Roblox's invite window. The invite carries the rink's id, so a friend who lands on a public server is sent on to the rink. At most 6 on the ice; a 7th is sent to a lobby.
+- Skate and shoot freely, no clock, score or faceoffs, even with friends on both teams. The server is a practice rink until it closes.
+- 10 pucks in a row along the red line (`Config.Practice.Pucks`; the user may want fewer, or one per player, after trying it).
+- **R** drops a puck in front of you. The set never grows: R takes the one untouched the longest, so the row first.
+- **T** lines the pucks up again. **G** puts both goalies in or takes them out (they start off).
+- No goal horn (user, 2026-12-23). The puck stays in the net until R or T takes it.
+- A goalie plays the shot that gets there first; with none, the nearest puck touched in the last 3 s, then the nearest lying around.
+- The camera (hold left click) and the landing marker follow the puck you last touched or dropped.
+
+**How:** `ServerScriptService.Travel` does the moving: a reserved server with an id we make up (`TeleportOptions.ReservedServerId`), three tries, and a note on screen if it fails (`TravelScreen`). `PlayerSetup` asks it on arrival whether this is a practice server. `ServerScriptService.PracticeRink` clones the extras into `Workspace.PracticePucks`; `Simulation` steps every puck with the same code. A match has only `Workspace.Puck`. Pucks against each other: `Simulation.PuckPuck` (our own, so they can't tip or stack; collision group Puck x Puck is off in the place). Who touched a puck last and when is on the puck (`By`, `Touched`). Screens read `ReplicatedStorage.Practice`.
+
+**Measured (2026-12-23, Studio):** puck work per step on the server 0.12 ms with 10 pucks and one skater, 0.44 ms at worst (six skaters' sticks around them), of 16.7 ms. Skating through them: 60 fps, one 0.15-stud correction in 11 s. Clusters of three on the blade and on the boards: never through the blade or the boards. Not measured: a live server, and six real players.
+
+**Tested in Studio:** lobby to private rink to lobby, arriving on the ice, the keys, and quick play still counting down. **Not tested (needs a published game and a friend):** the invite window and a friend arriving through an invite, a full rink, a failed move. Studio opens the last *saved* place when a test changes servers, so save before testing a move.
+
+**Tutorial for new players (the user's idea, 2026-12-23):** probably on the practice rink. To be planned with the user once the rink feels right.

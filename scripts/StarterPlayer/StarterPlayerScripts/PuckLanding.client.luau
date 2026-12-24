@@ -16,7 +16,8 @@ if not C.Enabled then
 	return
 end
 
-local puck = workspace:WaitForChild("Puck") :: BasePart
+local MyPuck = require(script.Parent:WaitForChild("MyPuck"))
+workspace:WaitForChild("Puck")
 local match = ReplicatedStorage:WaitForChild("Match")
 local HEIGHT = Config.Rink.IceY + 0.04 -- just above the painted lines
 
@@ -52,8 +53,16 @@ local closing = ring("Closing")
 local alpha = 0 -- 0 hidden, 1 shown
 local shownAt: Vector3? = nil
 local flying = false -- this flight got high enough to show
+local shownFor: BasePart? = nil -- the puck it's about (the practice rink has several)
 
 RunService:BindToRenderStep("PuckLanding", Enum.RenderPriority.Last.Value, function(dt: number)
+	local puck = MyPuck.get()
+	if not puck then
+		return
+	end
+	if puck ~= shownFor then
+		shownFor, flying = puck, false
+	end
 	local position, velocity = puck.Position, puck.AssemblyLinearVelocity
 	local inAir = position.Y > Config.Puck.FlatOnIceY
 	if not inAir then
