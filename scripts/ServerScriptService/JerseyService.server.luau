@@ -6,8 +6,8 @@
 -- the same two, for the Customize screen in the lobby.
 --   * Players start with their username (in capitals) and a number from their user id, or
 --     what they saved (PlayerProfile). A saved name is filtered again on every join.
---   * ReplicatedStorage.SaveLook(name, number, stick), from the Customize screen, changes it. The
---     stick is a StickCosmetics id, kept as the player attribute StickSkin (PlayerSetup puts it
+--   * ReplicatedStorage.SaveLook(name, number, look), from the Customize screen, changes it. The
+--     look is a cosmetic id for each LOOK field, kept as player attributes (PlayerSetup puts them
 --     on the skater). Names are checked against JerseyRules,
 --     one name change per JerseyRules.ChangeCooldown seconds, filtered with TextService
 --     (FilterStringAsync -> GetNonChatStringForBroadcastAsync). If filtering fails, the
@@ -22,10 +22,20 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 
 local JerseyRules = require(ReplicatedStorage.JerseyRules)
+local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
+local TapeCosmetics = require(ReplicatedStorage.TapeCosmetics)
 local PlayerProfile = require(script.Parent.PlayerProfile)
 
 local skaterFolder = workspace:WaitForChild("Skaters")
+
+-- What else you can pick: the PlayerProfile field, its attribute, and where its ids come from.
+local LOOK: { { field: string, attribute: string, get: (any) -> { id: string } } } = {
+	{ field = "stick", attribute = "StickSkin", get = StickCosmetics.get :: any },
+	{ field = "handleTape", attribute = "HandleTape", get = TapeCosmetics.get :: any },
+	{ field = "bladeTape", attribute = "BladeTape", get = TapeCosmetics.get :: any },
+	{ field = "card", attribute = "Card", get = CardCosmetics.get :: any },
+}
 
 type Jersey = { name: string, number: string }
 local jerseys: { [Player]: Jersey } = {}
@@ -140,7 +150,10 @@ local function onPlayer(player: Player)
 	if saved and JerseyRules.checkName(saved) then
 		name = filter(saved, player) or "" -- saved text is refiltered on every join
 	end
-	player:SetAttribute("StickSkin", StickCosmetics.get(profile.stick).id)
+	for i = #LOOK, 1, -1 do -- the stick last: PlayerSetup waits for it
+		local item = LOOK[i]
+		player:SetAttribute(item.attribute, item.get((profile :: any)[item.field]).id)
+	end
 	jerseys[player] = { name = name, number = number }
 	apply(player, jerseys[player])
 	local model = skaterOf(player)
@@ -150,13 +163,18 @@ local function onPlayer(player: Player)
 end
 
 -- Returns { ok, message, name?, number?, wait? } for the Customize screen.
-local function saveLook(player: Player, rawName: any, rawNumber: any, rawStick: any): { [string]: any }
+local function saveLook(player: Player, rawName: any, rawNumber: any, look: any): { [string]: any }
 	local jersey = jerseys[player]
 	if not jersey then
 		return { ok = false, message = "Still loading, try again in a moment." }
 	end
-	if typeof(rawName) ~= "string" or typeof(rawNumber) ~= "string" or #rawName > 64 or #rawNumber > 8 or typeof(rawStick) ~= "string" or StickCosmetics.get(rawStick).id ~= rawStick then
+	if typeof(rawName) ~= "string" or typeof(rawNumber) ~= "string" or #rawName > 64 or #rawNumber > 8 or typeof(look) ~= "table" then
 		return { ok = false, message = "That didn't work." }
+	end
+	for _, item in LOOK do
+		if item.get(look[item.field]).id ~= look[item.field] then
+			return { ok = false, message = "That didn't work." }
+		end
 	end
 	local name = JerseyRules.normalizeName(rawName)
 	local okName, why = JerseyRules.checkName(name)
@@ -186,8 +204,10 @@ local function saveLook(player: Player, rawName: any, rawNumber: any, rawStick: 
 		PlayerProfile.set(player, "name", name)
 	end
 	PlayerProfile.set(player, "number", number)
-	PlayerProfile.set(player, "stick", rawStick)
-	player:SetAttribute("StickSkin", rawStick)
+	for _, item in LOOK do
+		PlayerProfile.set(player, item.field, look[item.field])
+		player:SetAttribute(item.attribute, look[item.field])
+	end
 
 	jersey.name, jersey.number = shown, number
 	apply(player, jersey)

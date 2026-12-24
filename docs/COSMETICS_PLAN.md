@@ -1,0 +1,124 @@
+# Cosmetics: what we make, and how good it has to be
+
+Status: **the first 15 and the style are the user's OK (2026-12-23): a mix of funny and sleek, plus some cool unique ones, like a galaxy; nothing cut. The items marked "new" in §4 still need a look. All 10 sticks, the 3 tapes and the 3 player cards are in the game, Studio only for now (2026-12-23), along with a free Team Card and free black and white tape; nothing else is built.** Sticks don't react to goals (user, 2026-12-23). Packs, odds and biscuits are in PROGRESSION_PLAN.md.
+
+## 1. The rule: no swaps
+User, 2026-12-23: spend real time on these, they can't just be color swaps. So every item needs **an idea you can say in one sentence**, and has to be recognizable at a glance.
+
+| Rarity | What it must have |
+|---|---|
+| Uncommon (green) | Its own drawing or texture, and at least one shape of its own |
+| Rare (blue) | A full theme: every piece redone, new shapes |
+| Epic (purple) | Something no other item does: see-through, something inside, a part that reacts |
+| Legendary (gold-orange) | It moves and lights up |
+
+If it would still be the same item in another color, it doesn't get made. Plain colors (tape, visor tints) can be free choices in CUSTOMIZE, never something you pull from a pack.
+
+**Our own world:** the funny ideas come from Puddle Creek: the leaky roof, the bucket, the nachos, the cocoa. That makes them ours and funny. No real brands, teams or players.
+
+## 2. What we have as cosmetics
+Play is first person, so where an item is *seen* decides how much work it deserves.
+
+| Kind | You see it | Others see it | When |
+|---|---|---|---|
+| **Sticks** | All the time | Yes | Launch, most of the work |
+| **Goal effects** (at the net when you score) | Yes | Everyone | Launch |
+| **Helmet toppers** | Lobby preview, replays | Yes | Launch |
+| **Visors** | Lobby preview, replays | Yes | Launch |
+| **Faces** | Lobby preview, replays | Yes, up close | Launch |
+| **Tape** (blade, grip and knob, on any stick) | All the time | A little | Launch |
+| **Player cards** (your hockey card, shown when you score) | Yes | Everyone | Launch |
+| **Titles** (a line under your name) | Yes | Everyone | Launch, earned only |
+| **Puck trails** | Replays only | Replays only | Later |
+
+- **Jerseys, pants and the helmet's shell stay in the team color,** so you always know who's on your team. No gloves or arms.
+- **Puck trails only in the goal replay:** in live play a trail would make the puck easier or harder to follow.
+
+## 3. Fair play
+- A stick keeps its exact length, thickness and blade outline; extras sit on the shaft or knob, small enough never to hide the puck.
+- Toppers stay small and don't change what can be hit. Nothing on your helmet or visor changes your own view.
+- Goal effects only play after the goal, while play is stopped.
+
+## 4. The launch set: 25 items and 8 titles
+**Sticks (10)**
+| Item | Rarity | The idea |
+|---|---|---|
+| Duct Tape Special | Uncommon | A snapped wooden stick held together with silver tape, loose ends sticking out, "MINE" in marker |
+| Backyard Birch | Uncommon | A real branch: peeling bark, a knot, one small leaf that won't let go |
+| Third Period Nachos | Rare | A tortilla-chip shaft with melted cheese running down it, jalapeños, and a cheese cup as the knob |
+| Ice Resurfacer | Rare | Built like the rink's ice machine: panels, bolts, hazard stripes, a little working headlight |
+| Icicle | Epic | Clear carved ice with frost at the edges and a small fish frozen inside |
+| Northern Lights | Legendary | One smooth ribbon of aurora flowing from the grip, around the heel and along the blade (no trees). |
+| Carbon Pro (new, sleek) | Uncommon | Raw carbon weave with raised ribs and tiny etched markings, like a prototype |
+| Damascus (new, sleek) | Rare | Folded steel with flowing wave lines, an engraved blade and a leather-wrapped grip |
+| Kintsugi (new, sleek) | Epic | Black porcelain that broke and was mended with gold. The gold glows |
+| Galaxy (new) | Legendary | Glowing clouds that swirl smoothly around the stick, white particles drifting along its surface (none outside the stick), tiny planets circling a sun on the knob |
+
+**Helmet toppers (3)**
+| Item | Rarity | The idea |
+|---|---|---|
+| The Bucket | Uncommon | Employee of the Month: the dented bucket that catches the roof's leak |
+| Rubber Duck | Rare | Sits in a tiny puddle and wobbles when you turn |
+| Goal Light | Epic | A red lamp that spins and flashes when you score |
+
+**Visors (2)**
+| Item | Rarity | The idea |
+|---|---|---|
+| Fogged Up | Uncommon | Steamed-up glass with a smiley drawn by finger |
+| Fishbowl | Epic | A round glass bowl, half full, with a goldfish that swims as you skate |
+
+**Faces (2)**
+| Item | Rarity | The idea |
+|---|---|---|
+| Lost a Tooth | Uncommon | A proud grin with a gap and a bandage |
+| Cocoa Mustache | Uncommon | Caught straight from the snack bar |
+
+**Goal effects (2)**
+| Item | Rarity | The idea |
+|---|---|---|
+| Popcorn Storm | Rare | The crowd's popcorn rains down on the net |
+| The Roof Gave In | Rare | One drip, then a whole tub of water crashes onto the goal |
+
+**How tape works:** every stick has two choices, handle and blade, each set to the stick's own wrap, any tape you own, or none. Handle only, blade only, both and neither all work. Where a covering is part of the design (nacho cheese, icicle snow), blade tape replaces it. So every stick needs a finished bare handle and blade underneath. Picked in the Tape tab of Customize.
+
+**Tape (3, new)**
+| Item | Rarity | The idea |
+|---|---|---|
+| Skate Lace | Uncommon | Laced up like a skate, with a bow at the knob |
+| Grandma's Knit | Uncommon | A chunky wool sock pulled over the grip, with a loose thread |
+| Dragon Scale | Rare | Overlapping dark scales that catch the light |
+
+**Player cards (3, new):** your player with their own stick, name, number, position, level and this match's goals and assists (the title comes with the titles). The scorer's card slides in on the left after a goal and stays through the replay. Everyone starts with the Team Card, in the team's color.
+| Item | Rarity | The idea |
+|---|---|---|
+| '74 Rookie | Uncommon | A faded card from the year the rink opened, with soft corners and a gum stain |
+| Stained Glass | Rare | You as a church window, with light shining through |
+| Holo Foil | Epic | Real foil that shifts as the card tilts |
+
+**Titles (8, new): earned, never in packs or for sale,** so they mean something.
+| Title | How |
+|---|---|
+| Rookie | From the start |
+| Snack Bar Regular | Finish 25 matches |
+| Sniper | 50 goals |
+| Playmaker | 50 assists |
+| Puck Thief | Take the puck 100 times |
+| Freight Train | 50 knockdowns |
+| Employee of the Month | All three daily tasks on 30 days |
+| Puddle Creek Legend | Level 50 |
+
+Without the titles that's 10 Uncommon, 8 Rare, 5 Epic and 2 Legendary. Free from the start: Classic Wood, Black & White, the clear visor, the default face.
+
+**A new player's first pack (level 2) always gives a cosmetic, any of them** by the usual odds (user, 2026-12-23).
+
+## 5. How we make them
+1. **Pictures first:** I model a set in Blender and render it. You pick, change or throw out. No uploads yet.
+2. **Into Studio:** approved ones only. The sticks are drawn by the game itself (StickArt, StickDesigns), so they need no uploads; anything that does needs your OK first (uploads are permanent). Seen in first person, from across the rink and in a replay.
+3. **Next set.**
+
+Order: **the 10 sticks**, then goal effects and player cards, then toppers, visors, faces and tape. Titles need lifetime totals saved (goals, assists, steals...), which leaderboards can use later. Owning, wearing and opening packs gets built after the sticks, so there's something worth opening.
+
+**Watch out for:** see-through and glowing pieces cost the most on phones, so at most one such layer per item, checked with 6 skaters. Moving parts are drawn on each player's own screen and never touch the physics.
+
+## 6. After launch
+Puck trails (goal replays only), then seasonal sets every couple of months (winter, playoffs, summer rink), and more of every kind.

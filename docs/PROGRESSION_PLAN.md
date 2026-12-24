@@ -38,7 +38,7 @@ Status: **approved 2026-12-23; answers in §11. Stage 1 built 2026-12-23 (§12),
 
 ## 4. Levels
 - From level n to n+1: **200 XP + 40 more per level, at most 1,000**. There's no last level.
-- Every level gives **100 coins**; every 5th gives **250**.
+- Every level gives **100 coins**; every 5th gives **250**. From stage 3 on, also a pack (§14).
 
 | Level | Total XP | At 4 matches (about 50 minutes) and all tasks a day |
 |---|---|---|
@@ -98,7 +98,7 @@ Longer streaks improve day 7: **week 2** gives +200 instead of +100, **week 3** 
 - **Missing a day:** one missed day a week is forgiven; you go on where you were. Miss more and you're back to day 1. (Losing a 20-day streak to one busy evening makes people quit, not come back.)
 - **The day changes at 08:00 UTC** everywhere: midnight in California (1 a.m. in summer), 3 or 4 a.m. in New York, morning in Europe. Tasks change at the same moment.
 
-**What's in a pack** (user, 2026-12-23): **only the Daily Pack** can hold biscuits or XP, with cosmetics much rarer in it. Every other pack (Gold, and the shop's later) always gives a cosmetic. First idea, one card per pack:
+**What's in a pack** (user, 2026-12-23): **the Daily Pack** can hold biscuits or XP, with cosmetics much rarer in it, and the level packs (§14) can hold biscuits. Every other pack (Gold, regular, and the shop's later) always gives a cosmetic. First idea, one card per pack:
 
 | | Biscuits | XP | Cosmetic |
 |---|---|---|---|
@@ -145,9 +145,9 @@ So the daily reward comes after the items: a streak that gives packs you can't o
 ## 11. Answers (2026-12-23)
 - **Q1:** Biscuits.
 - **Q2:** yes, at least 60 seconds on the ice for the match reward.
-- **Q3:** yes, every 5th level also gives a pack, from stage 3 on: a regular one that always holds a cosmetic, not a Daily Pack.
+- **Q3:** replaced by a pack at every level (§14).
 - **Q4:** yes for now, one missed day a week is forgiven.
-- **Q5:** the daily reward waits for the packs. The Daily Pack can hold biscuits, XP or, rarely, a cosmetic; all other packs always give a cosmetic (§7).
+- **Q5:** the daily reward waits for the packs. The Daily Pack can hold biscuits, XP or, rarely, a cosmetic; Level packs can hold biscuits too (§14); all other packs always give a cosmetic (§7).
 
 All numbers are first guesses, in one place, easy to change after playtests.
 
@@ -164,3 +164,16 @@ All numbers are first guesses, in one place, easy to change after playtests.
 - Only matches count, not practice or warm-up. Roblox allows 50 letters in a text attribute, so task ids stay short.
 - **Testing in Studio:** workspace attribute `DevDayOffset` = 1, 2, ... gives other days' tasks.
 - **Not tested yet:** real play by hand (whether puck tasks count the way it feels), several real players, real saves.
+
+## 14. A pack at every level (user OK, 2026-12-23; comes with stage 3)
+On top of the biscuits a level gives. Weak at first, better later:
+
+| Level | Pack | Inside |
+|---|---|---|
+| 2 | Rookie Pack | Always a cosmetic, any of them by the usual odds |
+| Other levels up to 19 | Rookie Pack | 75% biscuits, 25% cosmetic, mostly Uncommon |
+| Other levels from 21 | Pro Pack | 60% biscuits, 40% cosmetic, better odds for Rare and up |
+| 5, 15, 25... | Regular pack | Always a cosmetic |
+| 10, 20, 30... | Gold Pack | Always Rare or better |
+
+No XP in level packs. About 8 cosmetics by level 20. What the cosmetics are: COSMETICS_PLAN.md.

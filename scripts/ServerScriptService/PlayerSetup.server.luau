@@ -74,10 +74,12 @@ local function buildSkater(player: Player): Model
 		root:SetAttribute("OwnInput", Config.Input.OwnDelivery)
 		root:SetAttribute("Heading", heading)
 	end
-	-- The stick look picked in Customize (JerseyService loads it; nil = the factory default).
-	local stick = player:GetAttribute("StickSkin")
-	if stick then
-		model:SetAttribute("StickSkin", stick)
+	-- The look picked in Customize (JerseyService loads it; nil = the default).
+	for _, attribute in { "StickSkin", "HandleTape", "BladeTape", "Card" } do
+		local value = player:GetAttribute(attribute)
+		if value then
+			model:SetAttribute(attribute, value)
+		end
 	end
 	return model
 end

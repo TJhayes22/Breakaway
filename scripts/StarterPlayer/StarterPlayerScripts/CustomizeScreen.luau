@@ -1,6 +1,7 @@
 --!strict
 -- CustomizeScreen (client only; "Customize" in Screens): your hockey player in a plain grey
--- jersey, with your name, number and stick (docs/LOBBY_PLAN.md, L1). Drag to look around it.
+-- jersey, with your name, number, stick and tape (docs/LOBBY_PLAN.md, L1). Drag to look around
+-- it. The Card tab shows your player card instead (PlayerCard).
 --
 -- The player is a display-only skater on this screen, standing still on a small stage outside
 -- the arena, in workspace.PreviewSkaters. SkaterLooks and StickVisuals draw it with the same
@@ -15,17 +16,24 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
 local Config = require(ReplicatedStorage.Config)
 local JerseyRules = require(ReplicatedStorage.JerseyRules)
+local Levels = require(ReplicatedStorage.Levels)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
+local TapeCosmetics = require(ReplicatedStorage.TapeCosmetics)
 local StickSim = require(ReplicatedStorage.Simulation.StickSim)
+local PlayerCard = require(script.Parent:WaitForChild("PlayerCard"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local AT = Vector3.new(0, Config.Rink.IceY, -260) -- the stage, well behind the lobby
 local FOV, DISTANCE = 40, 14
+local TAPE_DISTANCE = 9.5 -- closer, to see the tape
 local FRONT, BACK = math.rad(-32), math.rad(180) -- the camera's side: 0 = straight in front
 local DRAG = 0.008 -- radians per pixel
-local W, H = 340, 470
+local ROW = 48
+local PAGE_Y, LIST_H = 252, 5.5 * ROW -- a half row shows there is more to scroll to
+local W, H = 340, PAGE_Y + 136 + LIST_H
 
 local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("SaveLook") :: RemoteFunction
@@ -37,6 +45,7 @@ folder.Parent = workspace
 local stage: Folder? = nil
 local skater: Model? = nil
 local yaw, yawGoal = FRONT, FRONT
+local distance = DISTANCE
 local before: CFrame? = nil -- the lobby view, put back on closing
 
 local function still(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3): Part
@@ -100,7 +109,7 @@ end
 
 local dress: () -> ()
 local function onShow()
-	yaw, yawGoal = FRONT, FRONT
+	yaw, yawGoal, distance = FRONT, FRONT, DISTANCE
 	before = workspace.CurrentCamera.CFrame
 	stage = buildStage()
 	skater = buildSkater()
@@ -131,31 +140,140 @@ local counter = Ui.text(panel, "Counter", "", 13, W - 104, 64, 80, Ui.Gray, Ui.R
 local nameBox = Ui.input(panel, "NameBox", "Your name", 24, 86, W - 48)
 Ui.text(panel, "NumberHead", "Number", 15, 24, 138, 150, Ui.Gray)
 local numberBox = Ui.input(panel, "NumberBox", "0-99", 24, 162, 90)
-Ui.text(panel, "StickHead", "Stick", 15, 24, 214, 150, Ui.Gray)
-local picked = StickCosmetics.DefaultId
-local sticks: { [string]: UIStroke } = {}
-for i, skin in StickCosmetics.List do
-	local b = Ui.button(panel, skin.id, skin.displayName, 15, 24, 238 + (i - 1) * 48, W - 48, 40, Ui.Mid)
-	b.TextXAlignment = Ui.Left
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 52)
-	pad.Parent = b
-	local swatch = Ui.box(b, "Swatch", -40, 8, 28, 24, skin.shaft.color, 5)
-	Ui.box(swatch, "Tape", 18, 0, 10, 24, skin.bladeTape.color)
+-- What's picked, by the look's field (JerseyService).
+type Item = { id: string, displayName: string }
+local picked: { [string]: string } = {
+	stick = StickCosmetics.DefaultId,
+	handleTape = TapeCosmetics.DefaultId,
+	bladeTape = TapeCosmetics.DefaultId,
+	card = CardCosmetics.DefaultId,
+}
+local rings: { [string]: { [string]: UIStroke } } = { stick = {}, handleTape = {}, bladeTape = {}, card = {} }
+local function pickable(b: TextButton, field: string, id: string)
 	local ring = Instance.new("UIStroke")
 	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	ring.Color = Color3.fromRGB(255, 205, 60)
 	ring.Thickness = 3
 	ring.Enabled = false
 	ring.Parent = b
-	sticks[skin.id] = ring
+	rings[field][id] = ring
 	b.Activated:Connect(function()
-		picked = skin.id
+		picked[field] = id
 		yawGoal = FRONT
 		dress()
 	end)
 end
-local listEnd = 238 + #StickCosmetics.List * 48
+
+-- Three tabs share the space under the number.
+local tab = "Stick"
+local pages: { [string]: GuiObject } = {}
+local tabs: { [string]: TextButton } = {}
+for i, name in { "Stick", "Tape", "Card" } do
+	local b = Ui.button(panel, name .. "Tab", string.upper(name), 14, 24 + (i - 1) * 99, 212, 94, 32, Ui.Mid)
+	tabs[name] = b
+	b.Activated:Connect(function()
+		tab = name
+		yawGoal = FRONT
+		dress()
+	end)
+end
+
+-- A scrolling list with a two-color swatch on each row.
+local function listPage(name: string, field: string, items: { any }, swatchOf: (any) -> (Color3, Color3))
+	local list = Instance.new("ScrollingFrame")
+	list.Name = name
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.Position = UDim2.fromOffset(20, PAGE_Y)
+	list.Size = UDim2.fromOffset(W - 32, LIST_H)
+	list.CanvasSize = UDim2.fromOffset(0, #items * ROW)
+	list.ScrollBarThickness = 6
+	list.ScrollingDirection = Enum.ScrollingDirection.Y
+	list.Parent = panel
+	for i, item in items do
+		local b = Ui.button(list, item.id, item.displayName, 15, 4, 4 + (i - 1) * ROW, W - 52, 40, Ui.Mid)
+		b.TextXAlignment = Ui.Left
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 52)
+		pad.Parent = b
+		local main, second = swatchOf(item)
+		local swatch = Ui.box(b, "Swatch", -40, 8, 28, 24, main, 5)
+		Ui.box(swatch, "Second", 18, 0, 10, 24, second)
+		pickable(b, field, item.id)
+	end
+	return list
+end
+pages.Stick = listPage("Sticks", "stick", StickCosmetics.List, function(skin)
+	return skin.shaft.color, skin.bladeTape.color
+end)
+pages.Card = listPage("Cards", "card", CardCosmetics.List, function(card)
+	return card.colors[1], card.colors[2]
+end)
+
+local tapePage = Ui.box(panel, "Tapes", 24, PAGE_Y, W - 48, LIST_H, Ui.Dark)
+tapePage.BackgroundTransparency = 1
+pages.Tape = tapePage
+for part, field in { "handleTape", "bladeTape" } do
+	local top = (part - 1) * 134
+	Ui.text(tapePage, field .. "Head", if part == 1 then "Handle" else "Blade", 14, 0, top, 150, Ui.Gray)
+	for i, tape in TapeCosmetics.List do
+		local column, row = (i - 1) % 3, (i - 1) // 3
+		local b = Ui.button(tapePage, field .. "_" .. tape.id, tape.displayName, 12, column * 99, top + 22 + row * 36, 94, 31, Ui.Mid)
+		b.Font = Enum.Font.GothamBold
+		b.TextWrapped = true
+		pickable(b, field, tape.id)
+	end
+end
+
+-- Your card, where your player stands, as it shows when you score.
+local card: PlayerCard.Card? = nil
+local cardLook = "" -- the look its picture was taken of
+local function dropCard()
+	if card then
+		card.frame:Destroy()
+		card = nil
+	end
+end
+local function showCard(name: string, number: string)
+	if not (tab == "Card" and skater) then
+		dropCard()
+		return
+	end
+	if card and card.id ~= CardCosmetics.get(picked.card).id then
+		dropCard()
+	end
+	if not card then
+		card = PlayerCard.new(gui, picked.card)
+		cardLook = ""
+	end
+	local now = card :: PlayerCard.Card
+	now.frame.Position = UDim2.fromScale(0.36, 0.5)
+	now.set({
+		name = name,
+		number = number,
+		team = "Home",
+		position = "Center",
+		level = (Levels.fromXp((player:GetAttribute("XP") :: any) or 0)),
+		goals = 1,
+		assists = 0,
+	})
+end
+RunService.RenderStepped:Connect(function()
+	local now = card
+	if now and skater then
+		now.scale.Scale = math.min(gui.AbsoluteSize.Y * 0.68 / PlayerCard.Height, gui.AbsoluteSize.X * 0.4 / PlayerCard.Width)
+		now.step(os.clock())
+		-- A stick's design can come a moment after it's picked: take the picture again.
+		local stick = workspace.StickLooks:FindFirstChild(skater.Name)
+		local shaft = stick and stick:FindFirstChild("Shaft") :: BasePart?
+		local look = table.concat({ picked.stick, picked.handleTape, picked.bladeTape, if stick then #stick:GetDescendants() else 0, if shaft then shaft.Material.Name else "" }, " ")
+		if look ~= cardLook and stick then
+			cardLook = look
+			now.pose(skater)
+		end
+	end
+end)
+local listEnd = PAGE_Y + 2 + LIST_H
 local status = Ui.text(panel, "Status", "", 14, 24, listEnd + 4, W - 48, Ui.Gray)
 status.Size = UDim2.fromOffset(W - 48, 36)
 status.TextWrapped = true
@@ -175,11 +293,21 @@ dress = function()
 	if skater then
 		skater:SetAttribute("JerseyName", if okName then name else "")
 		skater:SetAttribute("JerseyNumber", if okNumber then number else "")
-		skater:SetAttribute("StickSkin", picked)
+		skater:SetAttribute("StickSkin", picked.stick)
+		skater:SetAttribute("HandleTape", picked.handleTape)
+		skater:SetAttribute("BladeTape", picked.bladeTape)
 	end
-	for id, ring in sticks do
-		ring.Enabled = id == picked
+	for field, byId in rings do
+		for id, ring in byId do
+			ring.Enabled = id == picked[field]
+		end
 	end
+	for page, b in tabs do
+		pages[page].Visible = page == tab
+		b.BackgroundColor3 = if page == tab then Ui.Go else Ui.Mid
+	end
+	showCard(if okName then name else "", if okNumber then number else "")
+	tip.Text = if tab == "Card" then "Everyone sees this when you score" else "Drag to turn"
 	counter.Text = #name .. "/" .. JerseyRules.MaxNameLength
 	status.Text = if not okName then why or "" elseif not okNumber then "Numbers 0-99 or 00." else ""
 	save.Active = okName and okNumber and not busy
@@ -192,9 +320,14 @@ gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 	if gui.Enabled then
 		nameBox.Text = (player:GetAttribute("JerseyName") :: string?) or ""
 		numberBox.Text = (player:GetAttribute("JerseyNumber") :: string?) or ""
-		picked = StickCosmetics.get(player:GetAttribute("StickSkin")).id
+		tab = "Stick"
+		picked.stick = StickCosmetics.get(player:GetAttribute("StickSkin")).id
+		picked.handleTape = TapeCosmetics.get(player:GetAttribute("HandleTape")).id
+		picked.bladeTape = TapeCosmetics.get(player:GetAttribute("BladeTape")).id
+		picked.card = CardCosmetics.get(player:GetAttribute("Card")).id
 		dress()
 	else
+		dropCard()
 		nameBox:ReleaseFocus()
 		numberBox:ReleaseFocus()
 	end
@@ -254,11 +387,15 @@ RunService:BindToRenderStep("CustomizeCamera", Enum.RenderPriority.Camera.Value 
 		return
 	end
 	yaw += (yawGoal - yaw) * (1 - math.exp(-dt / 0.15))
+	distance += ((if tab == "Tape" then TAPE_DISTANCE else DISTANCE) - distance) * (1 - math.exp(-dt / 0.2))
 	local target = AT + Vector3.new(0, 2.7, 0)
-	local from = target + Vector3.new(math.sin(yaw), 0.12, -math.cos(yaw)) * DISTANCE
+	local from = target + Vector3.new(math.sin(yaw), 0.12, -math.cos(yaw)) * distance
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = FOV
-	camera.CFrame = CFrame.lookAt(from, target) * CFrame.new(2, 0, 0) -- the player left of the panel
+	camera.CFrame = CFrame.lookAt(from, target) * CFrame.new(2 * distance / DISTANCE, 0, 0) -- the player left of the panel
+	if tab == "Card" then
+		camera.CFrame *= CFrame.Angles(0, math.pi, 0) -- away from the stage: only the dark behind the card
+	end
 end)
 
 return nil

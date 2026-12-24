@@ -1,6 +1,7 @@
 --!strict
 -- PlayerProfile: each player's saved data (docs/CHARACTER_PLAN.md §18, PROGRESSION_PLAN.md §10).
--- Server only: the jersey, the stick's look (a StickCosmetics id), the tutorial, XP and biscuits
+-- Server only: the jersey, the look (StickCosmetics, TapeCosmetics and CardCosmetics ids), the
+-- tutorial, XP and biscuits
 -- ("coins" in code).
 --
 -- One DataStore key per player, "User_<UserId>" in the "PlayerProfiles" store, so Roblox can
@@ -40,6 +41,9 @@ export type Profile = {
 	version: number,
 	jersey: { name: string?, number: string? },
 	stick: string?,
+	handleTape: string?,
+	bladeTape: string?,
+	card: string?,
 	tutorial: string?, -- "skipped", "started" or "done"; nil = never asked
 	xp: number,
 	coins: number,
@@ -47,7 +51,7 @@ export type Profile = {
 	daily: Daily?,
 }
 
--- Changes not written yet. set: "name", "number", "stick" or "tutorial" to its new value.
+-- Changes not written yet. set: "name", "number", "tutorial" or a LOOK field to its new value.
 -- daily: by day, that day's task ids and what was added to each.
 type DailyAdd = { ids: { string }, add: { [string]: number } }
 type Batch = {
@@ -66,6 +70,8 @@ type Entry = {
 	saving: boolean,
 	leaving: boolean,
 }
+
+local LOOK = { stick = true, handleTape = true, bladeTape = true, card = true }
 
 local STORE = "PlayerProfiles"
 local VERSION = 1
@@ -143,7 +149,10 @@ local function clean(raw: any): Profile
 		p.jersey = {}
 	end
 	p.jersey.name, p.jersey.number = text(p.jersey.name), text(p.jersey.number)
-	p.stick, p.tutorial = text(p.stick), text(p.tutorial)
+	p.tutorial = text(p.tutorial)
+	for field in LOOK do
+		p[field] = text(p[field])
+	end
 	p.xp, p.coins = count(p.xp), count(p.coins)
 	if typeof(p.saves) ~= "table" then
 		p.saves = {}
@@ -210,8 +219,8 @@ local function apply(p: Profile, b: Batch): (number, { string })
 			p.jersey.name = value
 		elseif field == "number" then
 			p.jersey.number = value
-		elseif field == "stick" then
-			p.stick = value
+		elseif LOOK[field] then
+			(p :: any)[field] = value
 		elseif field == "tutorial" and p.tutorial ~= "done" then
 			p.tutorial = value
 			if value == "done" then
@@ -351,7 +360,7 @@ function PlayerProfile.progress(player: Player, kind: string, n: number): (numbe
 	return change(player, b)
 end
 
--- field: "name", "number" (the jersey's), "stick" or "tutorial". Written by the next save().
+-- field: "name", "number" (the jersey's), "tutorial" or a LOOK field. Written by the next save().
 function PlayerProfile.set(player: Player, field: string, value: string)
 	local b = newBatch()
 	b.set[field] = value

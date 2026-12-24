@@ -21,14 +21,24 @@
 -- BoneRoot: the template welds them, "SkinWeld".)
 --
 -- Colors and materials come from the skater's skin (StickCosmetics, "StickSkin" attribute
--- on the skater model); each piece's "Slot" attribute names its skin slot.
+-- on the skater model); each piece's "Slot" attribute names its skin slot. A skin can also have
+-- a designed look (StickArt builds what StickDesigns describes) or a moving one (StickAurora,
+-- StickGalaxy), put on once it's ready.
+--
+-- Tape: the handle and the blade are separate choices, the skater attributes "HandleTape" and
+-- "BladeTape" (TapeCosmetics ids; nil = the stick's own), picked in Customize.
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
+local TapeCosmetics = require(ReplicatedStorage.TapeCosmetics)
 local CorrectionSmoothing = require(script.Parent.CorrectionSmoothing)
+local StickAurora = require(script.Parent:WaitForChild("StickAurora"))
+local StickArt = require(script.Parent:WaitForChild("StickArt"))
+local StickDesigns = require(script.Parent:WaitForChild("StickDesigns"))
+local StickGalaxy = require(script.Parent:WaitForChild("StickGalaxy"))
 
 local S = Config.Stick
 local skaterFolder = workspace:WaitForChild("Skaters")
@@ -59,7 +69,8 @@ lookFolder.Name = "StickLooks"
 lookFolder.Parent = workspace
 
 -- A drawn piece and its pose in the frame it follows.
-type Piece = { part: BasePart, offset: CFrame }
+-- One that turns by itself (a planet) also has its axis (that frame's Y) and turns a second.
+type Piece = { part: BasePart, offset: CFrame, axis: CFrame?, spin: number? }
 type Look = {
 	model: Model,
 	onBlade: { Piece }, -- offset in the blade frame
@@ -75,6 +86,7 @@ type Look = {
 	smoother: CorrectionSmoothing.Smoother,
 	shaftBlend: CorrectionSmoothing.Blend, -- the shaft swings on its own, so it's drawn in between steps on its own
 	phys: { BasePart },
+	live: string?, -- the moving look it shows
 }
 
 local looks: { [Model]: Look } = {}
@@ -94,17 +106,58 @@ local function paint(part: BasePart, skin: StickCosmetics.Skin)
 	end
 end
 
-local function graphicCarrier(parent: Instance, graphic: { text: string, color: Color3 }): Part
+-- The skater's tape choice for this piece: whether it's drawn, and the tape instead of the skin's.
+-- The knob goes with the handle on plain sticks; designed ones have their own.
+local function tapeOn(skater: Model, slot: any, skin: StickCosmetics.Skin): (boolean, TapeCosmetics.Tape?)
+	local handle = slot == "grip" or (slot == "knob" and not skin.art and not skin.live)
+	if not handle and slot ~= "bladeTape" then
+		return true, nil
+	end
+	local tape = TapeCosmetics.get(skater:GetAttribute(if handle then "HandleTape" else "BladeTape"))
+	if slot ~= "knob" and (tape.id == "none" or (slot == "bladeTape" and skin.bareBlade and not tape.color)) then
+		return false, nil
+	end
+	return true, if tape.color then tape else nil
+end
+
+-- Puts pieces from StickArt in their lists, with where they sit.
+local function place(onBlade: { Piece }, onShaft: { Piece }, placed: { StickArt.Placed })
+	for _, new in placed do
+		-- A normal piece that got a new shape sits elsewhere now; the rest are extra pieces.
+		local piece: Piece? = nil
+		local shaft = not new.blade
+		for list, pieces in { onBlade, onShaft } do
+			for _, p in pieces do
+				if p.part == new.part then
+					piece, shaft = p, list == 2
+				end
+			end
+		end
+		local frame = if shaft then CANON_SHAFT_INV else CFrame.identity
+		if not piece then
+			local extra: Piece = { part = new.part, offset = CFrame.identity }
+			table.insert(if shaft then onShaft else onBlade, extra)
+			piece = extra
+		end
+		local p = piece :: Piece
+		p.offset = frame * new.at
+		p.spin = new.spin
+		p.axis = if new.axis then frame * new.axis else nil
+	end
+end
+
+local function graphicCarrier(parent: Instance, graphic: StickCosmetics.Graphic): Part
 	local p = Instance.new("Part")
 	p.Name = "Graphic"
-	p.Size = Vector3.new(MARK_SECTION.X + 2 * MARK_PAD, MARK_SECTION.Y, MARK_LENGTH)
+	local lift = 2 * (graphic.lift or MARK_PAD)
+	p.Size = Vector3.new(MARK_SECTION.X + (if graphic.wide then 0 else lift), MARK_SECTION.Y + (if graphic.wide then lift else 0), graphic.length or MARK_LENGTH)
 	p.Transparency = 1
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
 	p.CanTouch = false
 	p.CastShadow = false
-	for _, face in { Enum.NormalId.Left, Enum.NormalId.Right } do
+	for _, face in if graphic.wide then { Enum.NormalId.Top, Enum.NormalId.Bottom } else { Enum.NormalId.Left, Enum.NormalId.Right } do
 		local gui = Instance.new("SurfaceGui")
 		gui.Name = "Graphic" .. face.Name
 		gui.Face = face
@@ -113,12 +166,19 @@ local function graphicCarrier(parent: Instance, graphic: { text: string, color: 
 		gui.LightInfluence = 1
 		local label = Instance.new("TextLabel")
 		label.BackgroundTransparency = 1
-		label.Size = UDim2.fromScale(1, 0.7)
-		label.Position = UDim2.fromScale(0, 0.15)
+		local tall = if graphic.height then graphic.height / MARK_SECTION.Y else 0.7
+		label.Size = UDim2.fromScale(1, tall)
+		label.Position = UDim2.fromScale(0, (1 - tall) / 2)
+		if graphic.wide then -- up the shaft on both sides
+			label.AnchorPoint = Vector2.new(0.5, 0.5)
+			label.Position = UDim2.fromScale(0.5, 0.5)
+			label.Size = UDim2.fromOffset(p.Size.Z * GRAPHIC_PPS, (graphic.height or MARK_SECTION.X) * GRAPHIC_PPS)
+			label.Rotation = if face == Enum.NormalId.Top then 180 else 0
+		end
 		label.Text = graphic.text
 		label.TextColor3 = graphic.color
 		label.TextScaled = true
-		label.Font = Enum.Font.GothamBlack
+		label.Font = graphic.font or Enum.Font.GothamBlack
 		label.Parent = gui
 		gui.Parent = p
 	end
@@ -132,9 +192,25 @@ local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: Ba
 	model.Name = skater.Name
 	local onBlade: { Piece } = {}
 	local onShaft: { Piece } = {}
+	local designed: { { name: string, id: string } } = {}
 	for _, child in model:GetChildren() do
 		if child:IsA("BasePart") then
+			local drawn, tape = tapeOn(skater, child:GetAttribute("Slot"), skin)
+			if not drawn then
+				child:Destroy()
+				continue
+			end
 			paint(child, skin)
+			if tape then
+				child.Color = tape.color :: Color3
+				if child.Name ~= "Knob" then
+					child:SetAttribute("OwnTape", true) -- the stick's design leaves it alone
+					if tape.art then
+						child:SetAttribute("Designed", true)
+						table.insert(designed, { name = child.Name, id = tape.id })
+					end
+				end
+			end
 			-- Template parts are stored in the blade frame, so their CFrame is the offset.
 			if child:GetAttribute("Follows") == "Shaft" then
 				table.insert(onShaft, { part = child, offset = CANON_SHAFT_INV * child.CFrame })
@@ -146,7 +222,7 @@ local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: Ba
 	if skin.graphic then
 		local carrier = graphicCarrier(model, skin.graphic)
 		-- Shaft frame: +Z toward the heel, which sits at z = +STICK_LENGTH / 2.
-		table.insert(onShaft, { part = carrier, offset = CFrame.new(0, 0, STICK_LENGTH / 2 - MARK_FROM_HEEL) })
+		table.insert(onShaft, { part = carrier, offset = CFrame.new(0, 0, STICK_LENGTH / 2 - (skin.graphic.at or MARK_FROM_HEEL)) })
 	end
 	local boneRoot = model:FindFirstChild("BoneRoot") :: BasePart
 	local shaftBone = boneRoot:FindFirstChild("ShaftBone") :: Bone
@@ -157,7 +233,7 @@ local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: Ba
 	for _, p in phys do
 		p.LocalTransparencyModifier = 1 -- hidden on this screen only; still collides as before
 	end
-	return {
+	local look: Look = {
 		model = model,
 		onBlade = onBlade,
 		onShaft = onShaft,
@@ -172,7 +248,39 @@ local function build(skater: Model, blade: BasePart, shaft: BasePart, handle: Ba
 		smoother = CorrectionSmoothing.new(Config.Smoothing.MaxStickOffset),
 		shaftBlend = CorrectionSmoothing.newBlend(),
 		phys = phys,
+		live = nil,
 	}
+	if skin.live == "aurora" then
+		task.spawn(function()
+			if StickAurora.dress(model, template) then
+				look.live = "aurora"
+				for _, piece in onShaft do
+					if piece.part.Name == "Knob" then
+						piece.offset = StickAurora.crystalOffset(STICK_LENGTH)
+					end
+				end
+			end
+		end)
+	end
+	if skin.art then
+		task.spawn(function()
+			local placed = StickArt.dress(model, template, skin.id, StickDesigns[skin.id])
+			if placed then
+				place(onBlade, onShaft, placed)
+				look.live = skin.live
+			end
+		end)
+	end
+	for _, tape in designed do
+		task.spawn(function()
+			local art = StickDesigns[skin.id]
+			local placed = StickArt.tape(model, template, tape.name, tape.id, StickDesigns.Tapes[tape.id], art and art.cut)
+			if placed then
+				place(onBlade, onShaft, placed)
+			end
+		end)
+	end
+	return look
 end
 
 local function drop(skater: Model)
@@ -200,13 +308,15 @@ local function track(skater: Instance)
 		return
 	end
 	looks[skater] = build(skater, blade :: BasePart, shaft :: BasePart, handle :: BasePart)
-	-- A new skin redraws the look (the physical stick is never touched).
-	skater:GetAttributeChangedSignal("StickSkin"):Connect(function()
-		if looks[skater] and skater.Parent then
-			drop(skater)
-			looks[skater] = build(skater, blade :: BasePart, shaft :: BasePart, handle :: BasePart)
-		end
-	end)
+	-- A new skin or tape redraws the look (the physical stick is never touched).
+	for _, attribute in { "StickSkin", "HandleTape", "BladeTape" } do
+		skater:GetAttributeChangedSignal(attribute):Connect(function()
+			if looks[skater] and skater.Parent then
+				drop(skater)
+				looks[skater] = build(skater, blade :: BasePart, shaft :: BasePart, handle :: BasePart)
+			end
+		end)
+	end
 	skater.AncestryChanged:Connect(function()
 		if not skater:IsDescendantOf(workspace) then
 			drop(skater)
@@ -225,12 +335,22 @@ end
 
 -- Every frame, after the physics and the camera: put the blade pieces on the physical blade,
 -- the shaft pieces on the heel-to-butt line, and bend the hosel between them.
+local LIVE: { [string]: { step: (number) -> () } } = { aurora = StickAurora, galaxy = StickGalaxy }
+local live: { [string]: boolean } = {}
+local function turned(piece: Piece): CFrame -- a turning piece's offset now
+	local axis = piece.axis :: CFrame
+	return axis * CFrame.Angles(0, (os.clock() * (piece.spin :: number) % 1) * 2 * math.pi, 0) * axis:Inverse() * piece.offset
+end
 local parts: { BasePart } = {}
 local cframes: { CFrame } = {}
 RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, function(dt: number)
 	table.clear(parts)
 	table.clear(cframes)
+	table.clear(live)
 	for _, look in looks do
+		if look.live then
+			live[look.live] = true
+		end
 		local first = #cframes + 1
 		local drawn, bladeCF, shift, snap = look.smoother:update(look.bladePhys.CFrame, look.bladePhys.AssemblyLinearVelocity, look.bladePhys.AssemblyAngularVelocity, dt)
 		for _, piece in look.onBlade do
@@ -248,7 +368,7 @@ RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, func
 		local shaftToModel = shaftCF * CANON_SHAFT_INV -- the model's shaft pose -> this frame
 		for _, piece in look.onShaft do
 			table.insert(parts, piece.part)
-			table.insert(cframes, shaftCF * piece.offset)
+			table.insert(cframes, shaftCF * (if piece.spin then turned(piece) else piece.offset))
 		end
 		-- Hosel: ShaftBone's world pose should be its rest pose carried along with the shaft.
 		-- Its parent (BoneRoot) rides the blade, so Transform = (blade * rest)^-1 * wanted.
@@ -264,5 +384,8 @@ RunService:BindToRenderStep("StickVisuals", Enum.RenderPriority.Last.Value, func
 	end
 	if #parts > 0 then
 		workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	for name in live do
+		LIVE[name].step(dt)
 	end
 end)

@@ -239,7 +239,7 @@ local function findShooter(goalT: number): (string?, number)
 		for k, part in tracked do
 			local model = part:FindFirstAncestorOfClass("Model")
 			local skater = if model and model:IsDescendantOf(sticks) then skaterFolder:FindFirstChild(model.Name) else nil
-			if skater and part.Name ~= "Shaft" and skater:GetAttribute("Team") == team and not skater:GetAttribute("Goalie") then
+			if skater and part.Name == "Blade" and skater:GetAttribute("Team") == team and not skater:GetAttribute("Goalie") then
 				blades[k] = skater.Name
 			end
 		end
