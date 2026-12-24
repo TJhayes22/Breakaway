@@ -19,9 +19,10 @@
 --     "Goalie", "InPractice", true). Server only: never change values the simulation reads
 --     this way while measuring prediction, since clients keep their own copy.
 --   * ServerStorage.TestProfile(what, player, ...): "Get" (memory), "Earn" (xp, coins), "Save",
---     "Tutorial", "Task:<kind>" (n): the save system, whose module cache MCP can't reach.
+--     "Tutorial", "Task:<kind>" (n), "Give" (item key; returns whether it was new): the save system, whose module cache MCP can't reach.
 --   * F4 (DebugOverlay, remote DevToggleBotOpponent) adds or removes a standing bot that
 --     MatchServer puts on the other team, so one person can start a match (Q42).
+--   * F6 (DebugOverlay, remote DevOwnAll) gives you every item, for this playtest.
 -- Does nothing outside Studio.
 
 local RunService = game:GetService("RunService")
@@ -56,9 +57,11 @@ local PlayerProfile = require(script.Parent.PlayerProfile)
 local Rewards = require(script.Parent.Rewards)
 local profileTest = Instance.new("BindableFunction")
 profileTest.Name = "TestProfile"
-profileTest.OnInvoke = function(what: string, player: Player, xp: number?, coins: number?): any
+profileTest.OnInvoke = function(what: string, player: Player, xp: any, coins: number?): any
 	if what == "Earn" then
 		PlayerProfile.earn(player, xp or 0, coins or 0)
+	elseif what == "Give" then
+		return PlayerProfile.give(player, xp)
 	elseif what == "Save" then
 		return PlayerProfile.save(player)
 	elseif what:sub(1, 5) == "Task:" then
@@ -69,6 +72,18 @@ profileTest.OnInvoke = function(what: string, player: Player, xp: number?, coins
 	return PlayerProfile.get(player)
 end
 profileTest.Parent = ServerStorage
+
+local Items = require(ReplicatedStorage.Items)
+local ownAll = Instance.new("RemoteEvent")
+ownAll.Name = "DevOwnAll"
+ownAll.OnServerEvent:Connect(function(player: Player)
+	for _, item in Items.List do
+		if not Items.owns(player, item.kind, item.id) then
+			PlayerProfile.give(player, item.key)
+		end
+	end
+end)
+ownAll.Parent = ReplicatedStorage
 
 local reset = Instance.new("BindableFunction")
 reset.Name = "TestReset"

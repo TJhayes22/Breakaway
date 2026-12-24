@@ -8,7 +8,7 @@
 --     what they saved (PlayerProfile). A saved name is filtered again on every join.
 --   * ReplicatedStorage.SaveLook(name, number, look), from the Customize screen, changes it. The
 --     look is a cosmetic id for each LOOK field, kept as player attributes (PlayerSetup puts them
---     on the skater). Names are checked against JerseyRules,
+--     on the skater). They must own it (Items); what they don't own isn't worn. Names are checked against JerseyRules,
 --     one name change per JerseyRules.ChangeCooldown seconds, filtered with TextService
 --     (FilterStringAsync -> GetNonChatStringForBroadcastAsync). If filtering fails, the
 --     change is refused (a saved name that fails to filter on join shows blank).
@@ -21,20 +21,22 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 
-local JerseyRules = require(ReplicatedStorage.JerseyRules)
 local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
+local Items = require(ReplicatedStorage.Items)
+local JerseyRules = require(ReplicatedStorage.JerseyRules)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
 local TapeCosmetics = require(ReplicatedStorage.TapeCosmetics)
 local PlayerProfile = require(script.Parent.PlayerProfile)
 
 local skaterFolder = workspace:WaitForChild("Skaters")
 
--- What else you can pick: the PlayerProfile field, its attribute, and where its ids come from.
-local LOOK: { { field: string, attribute: string, get: (any) -> { id: string } } } = {
-	{ field = "stick", attribute = "StickSkin", get = StickCosmetics.get :: any },
-	{ field = "handleTape", attribute = "HandleTape", get = TapeCosmetics.get :: any },
-	{ field = "bladeTape", attribute = "BladeTape", get = TapeCosmetics.get :: any },
-	{ field = "card", attribute = "Card", get = CardCosmetics.get :: any },
+-- What else you can pick: the PlayerProfile field, its attribute, its kind of item, and where its ids
+-- come from.
+local LOOK: { { field: string, kind: string, attribute: string, get: (any) -> { id: string } } } = {
+	{ field = "stick", kind = "stick", attribute = "StickSkin", get = StickCosmetics.get :: any },
+	{ field = "handleTape", kind = "tape", attribute = "HandleTape", get = TapeCosmetics.get :: any },
+	{ field = "bladeTape", kind = "tape", attribute = "BladeTape", get = TapeCosmetics.get :: any },
+	{ field = "card", kind = "card", attribute = "Card", get = CardCosmetics.get :: any },
 }
 
 type Jersey = { name: string, number: string }
@@ -152,7 +154,8 @@ local function onPlayer(player: Player)
 	end
 	for i = #LOOK, 1, -1 do -- the stick last: PlayerSetup waits for it
 		local item = LOOK[i]
-		player:SetAttribute(item.attribute, item.get((profile :: any)[item.field]).id)
+		local id = item.get((profile :: any)[item.field]).id
+		player:SetAttribute(item.attribute, if Items.owns(player, item.kind, id) then id else item.get(nil).id)
 	end
 	jerseys[player] = { name = name, number = number }
 	apply(player, jerseys[player])
@@ -172,8 +175,11 @@ local function saveLook(player: Player, rawName: any, rawNumber: any, look: any)
 		return { ok = false, message = "That didn't work." }
 	end
 	for _, item in LOOK do
-		if item.get(look[item.field]).id ~= look[item.field] then
+		local cosmetic: any = item.get(look[item.field])
+		if cosmetic.id ~= look[item.field] then
 			return { ok = false, message = "That didn't work." }
+		elseif not Items.owns(player, item.kind, cosmetic.id) then
+			return { ok = false, message = if PlayerProfile.isLoaded(player) then "You don't own " .. cosmetic.displayName .. " yet." else "Your items couldn't be loaded. Try again later." }
 		end
 	end
 	local name = JerseyRules.normalizeName(rawName)
@@ -205,8 +211,11 @@ local function saveLook(player: Player, rawName: any, rawNumber: any, look: any)
 	end
 	PlayerProfile.set(player, "number", number)
 	for _, item in LOOK do
-		PlayerProfile.set(player, item.field, look[item.field])
-		player:SetAttribute(item.attribute, look[item.field])
+		-- Only what changed: if their save didn't load, what they wore stays saved.
+		if player:GetAttribute(item.attribute) ~= look[item.field] then
+			PlayerProfile.set(player, item.field, look[item.field])
+			player:SetAttribute(item.attribute, look[item.field])
+		end
 	end
 
 	jersey.name, jersey.number = shown, number

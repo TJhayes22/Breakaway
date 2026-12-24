@@ -177,3 +177,14 @@ On top of the biscuits a level gives. Weak at first, better later:
 | 10, 20, 30... | Gold Pack | Always Rare or better |
 
 No XP in level packs. About 8 cosmetics by level 20. What the cosmetics are: COSMETICS_PLAN.md.
+
+## 15. Stage 3, part 1 as built: owning items (2026-12-23)
+Stage 3 comes in three parts: **owning** (this one), **packs** (the odds of §14), then the **opening screen**, whose look the user sees first.
+
+- `Items` (shared) lists everything that can be owned: 16 so far, 6 Uncommon, 5 Rare, 3 Epic, 2 Legendary (each cosmetic's `rarity`). No rarity = free for everyone.
+- What you own is saved in `PlayerProfile` (`owned`, with the time you got it) and goes through the same safe batches as biscuits: a save that has to be repeated can't pay twice. `PlayerProfile.give` adds an item; a duplicate pays 20 / 60 / 150 / 400 biscuits.
+- The server checks ownership when you save your look and again when you join. An item you wear but don't own isn't shown.
+- Customize: free ones first, then by rarity, with a lock on what you don't own. You can look at locked ones, but SAVE is off.
+- **Testing in Studio:** F6 gives you every item for that playtest. `TestProfile("Give", player, "stick_galaxy")` gives one.
+- The items stay Studio only until packs hand them out.
+- **Not tested yet:** real saves on the published game, joining with something saved that you don't own, a save that didn't load.

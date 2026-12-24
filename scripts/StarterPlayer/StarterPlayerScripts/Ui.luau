@@ -69,6 +69,20 @@ function Ui.button(parent: Instance, name: string, t: string, size: number, x: n
 	return b
 end
 
+-- A small padlock.
+function Ui.lock(parent: Instance, x: number, y: number, size: number, color: Color3): Frame
+	local f = Ui.box(parent, "Lock", x, y, size, size, Ui.White)
+	f.BackgroundTransparency = 1
+	local bow = Ui.box(f, "Bow", size * 0.27, size * 0.1, size * 0.46, size * 0.7, color, size)
+	bow.BackgroundTransparency = 1
+	local line = Instance.new("UIStroke")
+	line.Color = color
+	line.Thickness = math.max(1, size * 0.13)
+	line.Parent = bow
+	Ui.box(f, "Body", size * 0.1, size * 0.45, size * 0.8, size * 0.55, color, 2)
+	return f
+end
+
 -- The biscuit (docs/PROGRESSION_PLAN.md §2), drawn from circles: a crimped edge, the disc and a B.
 function Ui.biscuit(parent: Instance, x: number, y: number, size: number): Frame
 	local f = Ui.box(parent, "Biscuit", x, y, size, size, Ui.White)

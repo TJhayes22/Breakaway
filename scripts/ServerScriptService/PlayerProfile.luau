@@ -1,8 +1,7 @@
 --!strict
 -- PlayerProfile: each player's saved data (docs/CHARACTER_PLAN.md §18, PROGRESSION_PLAN.md §10).
 -- Server only: the jersey, the look (StickCosmetics, TapeCosmetics and CardCosmetics ids), the
--- tutorial, XP and biscuits
--- ("coins" in code).
+-- tutorial, XP, biscuits ("coins" in code) and the items they own (Items keys).
 --
 -- One DataStore key per player, "User_<UserId>" in the "PlayerProfiles" store, so Roblox can
 -- delete it automatically on a right-to-be-forgotten request (once the User_{UserId} template
@@ -18,6 +17,7 @@
 -- Changes show right away and are written by save(): after a match, on leaving the ice or the
 -- game, and every Config.Progress.Autosave seconds. The player's attributes XP and Coins show the
 -- totals; ProgressOff is true while they couldn't be loaded. Daily holds today's tasks (DailyTasks.write).
+-- The attributes of the folder "Owned" in the player are the items they own (Items.owns).
 --
 -- In Studio nothing real is read or written: a stand-in store lasts as long as the playtest.
 -- The workspace attribute DevSaveFail makes it fail: "Before" or "After" the write.
@@ -30,6 +30,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Config)
 local DailyTasks = require(ReplicatedStorage.DailyTasks)
+local Items = require(ReplicatedStorage.Items)
 local Levels = require(ReplicatedStorage.Levels)
 
 local PlayerProfile = {}
@@ -49,10 +50,11 @@ export type Profile = {
 	coins: number,
 	saves: { string }, -- ids of the last batches written
 	daily: Daily?,
+	owned: { [string]: number }, -- item key -> when they got it (Unix time)
 }
 
 -- Changes not written yet. set: "name", "number", "tutorial" or a LOOK field to its new value.
--- daily: by day, that day's task ids and what was added to each.
+-- daily: by day, that day's task ids and what was added to each. items: keys of items they got.
 type DailyAdd = { ids: { string }, add: { [string]: number } }
 type Batch = {
 	id: string,
@@ -60,6 +62,7 @@ type Batch = {
 	xp: number,
 	coins: number,
 	daily: { [number]: DailyAdd },
+	items: { string },
 }
 type Entry = {
 	data: Profile,
@@ -131,7 +134,7 @@ local function key(player: Player): string
 end
 
 local function newBatch(): Batch
-	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {} }
+	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {}, items = {} }
 end
 
 -- A copy with anything missing or damaged filled in. Fields this version doesn't know are kept,
@@ -159,6 +162,9 @@ local function clean(raw: any): Profile
 	end
 	if typeof(p.daily) ~= "table" or typeof(p.daily.day) ~= "number" or typeof(p.daily.tasks) ~= "table" then
 		p.daily = nil
+	end
+	if typeof(p.owned) ~= "table" then
+		p.owned = {}
 	end
 	return p
 end
@@ -228,6 +234,14 @@ local function apply(p: Profile, b: Batch): (number, { string })
 			end
 		end
 	end
+	for _, item in b.items do
+		if p.owned[item] then -- got it before, maybe on another server: biscuits instead
+			local known = Items.find(item)
+			p.coins += if known then Items.Rarity[known.rarity].duplicate else 0
+		else
+			p.owned[item] = os.time()
+		end
+	end
 	p.coins += b.coins + Levels.coinsBetween(p.xp, p.xp + xp)
 	p.xp += xp
 	return taskXp, finished
@@ -249,6 +263,16 @@ end
 local function publish(player: Player)
 	local entry = entries[player]
 	if entry and player.Parent then
+		local owned = player:FindFirstChild("Owned")
+		if not owned then
+			local new = Instance.new("Folder")
+			new.Name = "Owned"
+			new.Parent = player
+			owned = new
+		end
+		for item, when in entry.data.owned do
+			(owned :: Instance):SetAttribute(item, when)
+		end
 		player:SetAttribute("XP", entry.data.xp)
 		player:SetAttribute("Coins", entry.data.coins)
 		player:SetAttribute("Daily", DailyTasks.write(today(player, entry.data)))
@@ -320,6 +344,7 @@ local function change(player: Player, b: Batch): (number, { string })
 	end
 	entry.pending.xp += b.xp
 	entry.pending.coins += b.coins
+	table.move(b.items, 1, #b.items, #entry.pending.items + 1, entry.pending.items)
 	for day, more in b.daily do
 		local have = entry.pending.daily[day]
 		if have then
@@ -372,6 +397,18 @@ function PlayerProfile.earn(player: Player, xp: number, coins: number)
 	local b = newBatch()
 	b.xp, b.coins = xp, coins
 	change(player, b)
+end
+
+-- They got an item (an Items key). Returns whether it's new; a duplicate pays biscuits. Written by
+-- the next save().
+function PlayerProfile.give(player: Player, item: string): boolean
+	local entry = entries[player]
+	assert(Items.find(item), "no such item: " .. item)
+	local new = entry ~= nil and entry.data.owned[item] == nil
+	local b = newBatch()
+	b.items = { item }
+	change(player, b)
+	return new
 end
 
 -- Writes one batch. After an error it stays, to be tried again as it is.

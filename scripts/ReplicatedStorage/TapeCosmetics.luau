@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 export type Tape = {
 	id: string,
 	displayName: string,
+	rarity: string?, -- an Items.Rarity; nil = free for everyone
 	color: Color3?, -- nil = no tape of its own ("own", "none")
 	art: boolean?, -- a designed one (StickDesigns.Tapes, same id); the color shows until it's ready
 	unreleased: boolean?, -- Studio only
@@ -18,9 +19,9 @@ local TAPES: { Tape } = {
 	{ id = "none", displayName = "None" },
 	{ id = "black", displayName = "Black", color = Color3.fromRGB(25, 25, 28) },
 	{ id = "white", displayName = "White", color = Color3.fromRGB(240, 240, 235) },
-	{ id = "skate_lace", displayName = "Skate Lace", color = Color3.fromRGB(46, 40, 42), art = true, unreleased = true },
-	{ id = "knit", displayName = "Grandma's Knit", color = Color3.fromRGB(186, 44, 48), art = true, unreleased = true },
-	{ id = "dragon_scale", displayName = "Dragon Scale", color = Color3.fromRGB(24, 72, 58), art = true, unreleased = true },
+	{ id = "skate_lace", rarity = "Uncommon", displayName = "Skate Lace", color = Color3.fromRGB(46, 40, 42), art = true, unreleased = true },
+	{ id = "knit", rarity = "Uncommon", displayName = "Grandma's Knit", color = Color3.fromRGB(186, 44, 48), art = true, unreleased = true },
+	{ id = "dragon_scale", rarity = "Rare", displayName = "Dragon Scale", color = Color3.fromRGB(24, 72, 58), art = true, unreleased = true },
 }
 
 local TapeCosmetics = {}

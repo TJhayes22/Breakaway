@@ -2,6 +2,7 @@
 -- CustomizeScreen (client only; "Customize" in Screens): your hockey player in a plain grey
 -- jersey, with your name, number, stick and tape (docs/LOBBY_PLAN.md, L1). Drag to look around
 -- it. The Card tab shows your player card instead (PlayerCard).
+-- What you don't own yet (Items) has a lock: you can look at it here, but not save it.
 --
 -- The player is a display-only skater on this screen, standing still on a small stage outside
 -- the arena, in workspace.PreviewSkaters. SkaterLooks and StickVisuals draw it with the same
@@ -18,6 +19,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
 local Config = require(ReplicatedStorage.Config)
+local Items = require(ReplicatedStorage.Items)
 local JerseyRules = require(ReplicatedStorage.JerseyRules)
 local Levels = require(ReplicatedStorage.Levels)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
@@ -141,7 +143,7 @@ local nameBox = Ui.input(panel, "NameBox", "Your name", 24, 86, W - 48)
 Ui.text(panel, "NumberHead", "Number", 15, 24, 138, 150, Ui.Gray)
 local numberBox = Ui.input(panel, "NumberBox", "0-99", 24, 162, 90)
 -- What's picked, by the look's field (JerseyService).
-type Item = { id: string, displayName: string }
+local KIND = { stick = "stick", handleTape = "tape", bladeTape = "tape", card = "card" } -- of item
 local picked: { [string]: string } = {
 	stick = StickCosmetics.DefaultId,
 	handleTape = TapeCosmetics.DefaultId,
@@ -149,7 +151,13 @@ local picked: { [string]: string } = {
 	card = CardCosmetics.DefaultId,
 }
 local rings: { [string]: { [string]: UIStroke } } = { stick = {}, handleTape = {}, bladeTape = {}, card = {} }
-local function pickable(b: TextButton, field: string, id: string)
+local locks: { { button: TextButton, lock: Frame, field: string, id: string } } = {}
+-- lockAt = x, y and size of the lock.
+local function pickable(b: TextButton, field: string, id: string, lockAt: Vector3)
+	if Items.of(KIND[field], id) then
+		local lock = Ui.lock(b, lockAt.X, lockAt.Y, lockAt.Z, Ui.Gray)
+		table.insert(locks, { button = b, lock = lock, field = field, id = id })
+	end
 	local ring = Instance.new("UIStroke")
 	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	ring.Color = Color3.fromRGB(255, 205, 60)
@@ -190,16 +198,20 @@ local function listPage(name: string, field: string, items: { any }, swatchOf: (
 	list.ScrollBarThickness = 6
 	list.ScrollingDirection = Enum.ScrollingDirection.Y
 	list.Parent = panel
-	for i, item in items do
+	for i, item in Items.sorted(items) do
 		local b = Ui.button(list, item.id, item.displayName, 15, 4, 4 + (i - 1) * ROW, W - 52, 40, Ui.Mid)
 		b.TextXAlignment = Ui.Left
 		local pad = Instance.new("UIPadding")
 		pad.PaddingLeft = UDim.new(0, 52)
 		pad.Parent = b
+		if item.rarity then -- under the name
+			pad.PaddingBottom = UDim.new(0, 13)
+			Ui.text(b, "Rarity", string.upper(item.rarity), 10, 0, 22, 120, Items.Rarity[item.rarity].color)
+		end
 		local main, second = swatchOf(item)
 		local swatch = Ui.box(b, "Swatch", -40, 8, 28, 24, main, 5)
 		Ui.box(swatch, "Second", 18, 0, 10, 24, second)
-		pickable(b, field, item.id)
+		pickable(b, field, item.id, Vector3.new(W - 132, 12, 16))
 	end
 	return list
 end
@@ -216,12 +228,15 @@ pages.Tape = tapePage
 for part, field in { "handleTape", "bladeTape" } do
 	local top = (part - 1) * 134
 	Ui.text(tapePage, field .. "Head", if part == 1 then "Handle" else "Blade", 14, 0, top, 150, Ui.Gray)
-	for i, tape in TapeCosmetics.List do
+	for i, tape in Items.sorted(TapeCosmetics.List) do
 		local column, row = (i - 1) % 3, (i - 1) // 3
 		local b = Ui.button(tapePage, field .. "_" .. tape.id, tape.displayName, 12, column * 99, top + 22 + row * 36, 94, 31, Ui.Mid)
 		b.Font = Enum.Font.GothamBold
 		b.TextWrapped = true
-		pickable(b, field, tape.id)
+		if tape.rarity then
+			Ui.box(b, "Rarity", 32, 26, 30, 3, Items.Rarity[tape.rarity].color, 2)
+		end
+		pickable(b, field, tape.id, Vector3.new(83, -4, 13))
 	end
 end
 
@@ -284,6 +299,16 @@ tip.AnchorPoint = Vector2.new(0.5, 1)
 tip.Position = UDim2.new(0.36, 0, 1, -24)
 tip.TextStrokeTransparency = 0.6
 
+-- The first picked thing they don't own.
+local function notOwned(): Items.Item?
+	for _, field in { "stick", "handleTape", "bladeTape", "card" } do
+		if not Items.owns(player, KIND[field], picked[field]) then
+			return Items.of(KIND[field], picked[field])
+		end
+	end
+	return nil
+end
+
 -- Puts what's typed and picked on the player, and says what's wrong with it.
 local busy = false
 dress = function()
@@ -302,6 +327,12 @@ dress = function()
 			ring.Enabled = id == picked[field]
 		end
 	end
+	for _, l in locks do
+		local owned = Items.owns(player, KIND[l.field], l.id)
+		l.lock.Visible = not owned
+		l.button.TextColor3 = if owned then Ui.White else Ui.Gray
+	end
+	local missing = notOwned()
 	for page, b in tabs do
 		pages[page].Visible = page == tab
 		b.BackgroundColor3 = if page == tab then Ui.Go else Ui.Mid
@@ -309,11 +340,20 @@ dress = function()
 	showCard(if okName then name else "", if okNumber then number else "")
 	tip.Text = if tab == "Card" then "Everyone sees this when you score" else "Drag to turn"
 	counter.Text = #name .. "/" .. JerseyRules.MaxNameLength
-	status.Text = if not okName then why or "" elseif not okNumber then "Numbers 0-99 or 00." else ""
-	save.Active = okName and okNumber and not busy
+	status.Text = if not okName then why or "" elseif not okNumber then "Numbers 0-99 or 00." elseif missing then "You don't own " .. missing.displayName .. " yet. This is just a look." else ""
+	save.Active = okName and okNumber and not missing and not busy
 	save.AutoButtonColor = save.Active
 	save.BackgroundColor3 = if save.Active then Ui.Go else Ui.Mid
 end
+
+-- Got something while it's open.
+task.spawn(function()
+	player:WaitForChild("Owned").AttributeChanged:Connect(function()
+		if gui.Enabled then
+			dress()
+		end
+	end)
+end)
 
 -- What's saved, back into the boxes (each time it opens).
 gui:GetPropertyChangedSignal("Enabled"):Connect(function()

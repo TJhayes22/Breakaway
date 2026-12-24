@@ -17,6 +17,7 @@ export type Graphic = { text: string, color: Color3, wide: boolean?, at: number?
 export type Skin = {
 	id: string,
 	displayName: string,
+	rarity: string?, -- an Items.Rarity; nil = free for everyone
 	shaft: { color: Color3, material: Enum.Material }, -- lower shaft and upper shaft (handle)
 	graphic: Graphic?, -- small mark on both sides of the lower shaft
 	blade: { color: Color3, material: Enum.Material }, -- blade and the hosel (blade-shaft neck)
@@ -52,6 +53,7 @@ local SKINS: { Skin } = {
 	},
 	{
 		id = "northern_lights",
+		rarity = "Legendary",
 		displayName = "Northern Lights",
 		-- What shows while the aurora loads, or where it can't be drawn.
 		shaft = { color = Color3.fromRGB(35, 190, 160), material = Enum.Material.SmoothPlastic },
@@ -66,6 +68,7 @@ local SKINS: { Skin } = {
 	-- The designed sticks (StickDesigns).
 	{
 		id = "galaxy",
+		rarity = "Legendary",
 		displayName = "Galaxy",
 		shaft = { color = Color3.fromRGB(110, 60, 220), material = Enum.Material.SmoothPlastic },
 		blade = { color = Color3.fromRGB(110, 60, 220), material = Enum.Material.SmoothPlastic },
@@ -79,6 +82,7 @@ local SKINS: { Skin } = {
 	},
 	{
 		id = "duct_tape",
+		rarity = "Uncommon",
 		displayName = "Duct Tape Special",
 		shaft = { color = Color3.fromRGB(165, 118, 74), material = Enum.Material.SmoothPlastic },
 		graphic = { text = "MINE", color = Color3.fromRGB(24, 24, 30), wide = true, at = 3.22, length = 0.6, height = 0.15, lift = 0.016, font = Enum.Font.PermanentMarker },
@@ -91,6 +95,7 @@ local SKINS: { Skin } = {
 	},
 	{
 		id = "birch",
+		rarity = "Uncommon",
 		displayName = "Backyard Birch",
 		shaft = { color = Color3.fromRGB(232, 226, 214), material = Enum.Material.SmoothPlastic },
 		blade = { color = Color3.fromRGB(214, 174, 120), material = Enum.Material.SmoothPlastic },
@@ -102,6 +107,7 @@ local SKINS: { Skin } = {
 	},
 	{
 		id = "carbon",
+		rarity = "Uncommon",
 		displayName = "Carbon Pro",
 		shaft = { color = Color3.fromRGB(48, 50, 56), material = Enum.Material.SmoothPlastic },
 		graphic = { text = "BREAKAWAY", color = Color3.fromRGB(205, 210, 218), wide = true, at = 2.45, length = 0.8, height = 0.085, lift = 0.009, font = Enum.Font.Michroma },
@@ -114,6 +120,7 @@ local SKINS: { Skin } = {
 	},
 	{
 		id = "nachos",
+		rarity = "Rare",
 		displayName = "Third Period Nachos",
 		shaft = { color = Color3.fromRGB(245, 190, 90), material = Enum.Material.SmoothPlastic },
 		blade = { color = Color3.fromRGB(245, 190, 90), material = Enum.Material.SmoothPlastic },
@@ -126,6 +133,7 @@ local SKINS: { Skin } = {
 	},
 	{
 		id = "resurfacer",
+		rarity = "Rare",
 		displayName = "Ice Resurfacer",
 		shaft = { color = Color3.fromRGB(236, 239, 242), material = Enum.Material.SmoothPlastic },
 		graphic = { text = "PUDDLE CREEK", color = Color3.fromRGB(38, 104, 200), wide = true, at = 2.36, length = 0.76, height = 0.1, lift = 0.003, font = Enum.Font.GothamBlack },
@@ -138,6 +146,7 @@ local SKINS: { Skin } = {
 	},
 	{
 		id = "damascus",
+		rarity = "Rare",
 		displayName = "Damascus",
 		shaft = { color = Color3.fromRGB(150, 156, 166), material = Enum.Material.SmoothPlastic },
 		blade = { color = Color3.fromRGB(150, 156, 166), material = Enum.Material.SmoothPlastic },
@@ -149,6 +158,7 @@ local SKINS: { Skin } = {
 	},
 	{
 		id = "icicle",
+		rarity = "Epic",
 		displayName = "Icicle",
 		shaft = { color = Color3.fromRGB(140, 206, 248), material = Enum.Material.SmoothPlastic },
 		blade = { color = Color3.fromRGB(140, 206, 248), material = Enum.Material.SmoothPlastic },
@@ -161,6 +171,7 @@ local SKINS: { Skin } = {
 	},
 	{
 		id = "kintsugi",
+		rarity = "Epic",
 		displayName = "Kintsugi",
 		shaft = { color = Color3.fromRGB(22, 24, 30), material = Enum.Material.SmoothPlastic },
 		blade = { color = Color3.fromRGB(22, 24, 30), material = Enum.Material.SmoothPlastic },
