@@ -1,5 +1,6 @@
 --!strict
--- Packs: which pack each level gives and what can be inside (docs/PROGRESSION_PLAN.md §14).
+-- Packs: which pack each level gives and what can be inside (docs/PROGRESSION_PLAN.md §14;
+-- DailyReward gives the daily ones).
 -- One card per pack. The server rolls (PlayerProfile.open); screens read the odds from here.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -7,16 +8,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Items = require(ReplicatedStorage.Items)
 
 -- biscuits: how often it's biscuits instead of an item, and how many (least, most).
--- odds: an item's rarity, in percent.
+-- xp: the same for XP. odds: an item's rarity, in percent.
 export type Pack = {
 	id: string, -- saved: never change it
 	displayName: string,
 	biscuits: { chance: number, least: number, most: number }?,
+	xp: { chance: number, least: number, most: number }?,
 	odds: { [string]: number },
 }
 
--- What's inside: an item (an Items key) or biscuits.
-export type Roll = { item: string?, biscuits: number? }
+-- What's inside: an item (an Items key), biscuits or XP.
+export type Roll = { item: string?, biscuits: number?, xp: number? }
 
 local Packs = {}
 
@@ -26,6 +28,8 @@ Packs.List = {
 	{ id = "Pro", displayName = "Pro Pack", biscuits = { chance = 60, least = 50, most = 125 }, odds = { Uncommon = 55, Rare = 32, Epic = 11, Legendary = 2 } },
 	{ id = "Regular", displayName = "Puddle Creek Pack", odds = { Uncommon = 70, Rare = 23, Epic = 6, Legendary = 1 } },
 	{ id = "Gold", displayName = "Gold Pack", odds = { Rare = 78, Epic = 18, Legendary = 4 } },
+	{ id = "Daily", displayName = "Daily Pack", biscuits = { chance = 55, least = 25, most = 75 }, xp = { chance = 33, least = 50, most = 150 }, odds = { Uncommon = 70, Rare = 23, Epic = 6, Legendary = 1 } },
+	{ id = "Gold4", displayName = "Epic Gold Pack", odds = { Epic = 85, Legendary = 15 } }, -- a four-week streak
 } :: { Pack }
 
 local RARITIES = { "Uncommon", "Rare", "Epic", "Legendary" }
@@ -57,9 +61,12 @@ end
 
 function Packs.roll(id: string, random: Random): Roll
 	local pack = byId[id]
-	local b = pack.biscuits
-	if b and random:NextNumber() * 100 < b.chance then
+	local b, x = pack.biscuits, pack.xp
+	local kind = random:NextNumber() * 100
+	if b and kind < b.chance then
 		return { biscuits = random:NextInteger(b.least, b.most) }
+	elseif x and kind < x.chance + (if b then b.chance else 0) then
+		return { xp = random:NextInteger(x.least, x.most) }
 	end
 	local at, chosen = random:NextNumber() * 100, #RARITIES
 	for i, rarity in RARITIES do

@@ -718,16 +718,19 @@ local function makeCard(id: string): Prize
 	}
 end
 
--- A biscuit (Ui.biscuit) as a part, `d` across, facing +Z.
-local function biscuit(d: number, cf: CFrame, rim: boolean): { BasePart }
+-- A biscuit (Ui.biscuit) as a part, `d` across, facing +Z. An XP token is the same in blue.
+type Coin = { face: Color3, rim: Color3, ink: Color3, text: string }
+local BISCUIT: Coin = { face = RGB(240, 180, 85), rim = RGB(205, 130, 45), ink = RGB(140, 75, 20), text = "B" }
+local XP: Coin = { face = RGB(70, 190, 235), rim = RGB(30, 120, 190), ink = WHITE, text = "XP" }
+local function biscuit(coin: Coin, d: number, cf: CFrame, rim: boolean): { BasePart }
 	local flat = CFrame.Angles(0, math.pi / 2, 0)
-	local b = still(folder :: Folder, "Biscuit", V(d * 0.16, d, d), cf * flat, RGB(240, 180, 85))
+	local b = still(folder :: Folder, "Biscuit", V(d * 0.16, d, d), cf * flat, coin.face)
 	b.Shape = Enum.PartType.Cylinder
 	local list: { BasePart } = { b }
 	if rim then
 		for i = 1, 14 do
 			local a = i / 14 * 2 * math.pi
-			local p = still(folder :: Folder, "Crimp", V(d * 0.15, d * 0.19, d * 0.19), cf * CFrame.new(math.cos(a) * d * 0.48, math.sin(a) * d * 0.48, 0) * flat, RGB(205, 130, 45))
+			local p = still(folder :: Folder, "Crimp", V(d * 0.15, d * 0.19, d * 0.19), cf * CFrame.new(math.cos(a) * d * 0.48, math.sin(a) * d * 0.48, 0) * flat, coin.rim)
 			p.Shape = Enum.PartType.Cylinder
 			table.insert(list, p)
 		end
@@ -743,9 +746,9 @@ local function biscuit(d: number, cf: CFrame, rim: boolean): { BasePart }
 			l.Size = UDim2.fromScale(1, 1)
 			l.BackgroundTransparency = 1
 			l.Font = Enum.Font.GothamBlack
-			l.TextSize = 170
-			l.TextColor3 = RGB(140, 75, 20)
-			l.Text = "B"
+			l.TextSize = if #coin.text > 1 then 110 else 170
+			l.TextColor3 = coin.ink
+			l.Text = coin.text
 			l.Parent = gui
 			table.insert(list, plate)
 		end
@@ -754,8 +757,8 @@ local function biscuit(d: number, cf: CFrame, rim: boolean): { BasePart }
 end
 
 -- One big one, and a shower of small ones.
-local function showBiscuits(amount: number)
-	local parts = biscuit(2.5, CFrame.identity, true)
+local function showCoins(coin: Coin, amount: number)
+	local parts = biscuit(coin, 2.5, CFrame.identity, true)
 	local held = {}
 	for _, p in parts do
 		table.insert(held, { part = p, at = p.CFrame })
@@ -775,7 +778,7 @@ local function showBiscuits(amount: number)
 				return
 			end
 			local at = CFrame.new(AT + PRIZE + V(0, -0.3, 0.3)) * CFrame.Angles(0, random:NextNumber(0, 6), random:NextNumber(0, 6))
-			local parts2 = biscuit(random:NextNumber(0.45, 0.7), at, false)
+			local parts2 = biscuit(coin, random:NextNumber(0.45, 0.7), at, false)
 			throw(parts2, at, V(random:NextNumber(-7, 7), random:NextNumber(8, 15), random:NextNumber(-3, 5)), anyway(12), 0.25, 2.6, 0.5)
 			PackSounds.play("Coin", 1, random:NextNumber(0.9, 1.15))
 			task.wait(0.045)
@@ -806,9 +809,9 @@ function PackStage.prepare(item: string)
 	made = make(item)
 end
 
--- The pack comes forward and tears open, then what's inside. item: an Items key; else biscuits.
+-- The pack comes forward and tears open, then what's inside. item: an Items key; else biscuits, or XP.
 -- opened() runs as it opens. Yields until then; false if it was replaced meanwhile.
-function PackStage.reveal(item: string?, biscuits: number, color: Color3, grand: number, quick: boolean, opened: () -> ()): boolean
+function PackStage.reveal(item: string?, amount: number, xp: boolean, color: Color3, grand: number, quick: boolean, opened: () -> ()): boolean
 	local this = token
 	local now = pack
 	if quick or not now then
@@ -864,7 +867,7 @@ function PackStage.reveal(item: string?, biscuits: number, color: Color3, grand:
 		shown.start()
 		PackSounds.play("Chime", 0.7 + grand * 0.1, 0.9 + grand * 0.05)
 	else
-		showBiscuits(biscuits)
+		showCoins(if xp then XP else BISCUIT, amount)
 	end
 	if grand >= 3 then
 		PackSounds.play("Cheer", if grand >= 4 then 1 else 0.7)

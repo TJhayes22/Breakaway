@@ -200,6 +200,52 @@ local LOOKS: { [string]: Look } = {
 			return sheen(gui, RGB(255, 170, 180), 0.35, 3)
 		end,
 	},
+	-- A page off the calendar, on morning orange.
+	Daily = {
+		foil = RGB(244, 132, 44), strip = RGB(190, 78, 20),
+		draw = function(gui)
+			gradient(frame(gui, W / 2, H / 2, W, H, WHITE), 90, { { 0, RGB(255, 178, 74) }, { 0.55, RGB(246, 122, 48) }, { 1, RGB(204, 70, 40) } })
+			round(frame(gui, W / 2 + 4, 140, 142, 142, RGB(150, 56, 20)), 0.08)
+			round(frame(gui, W / 2, 135, 142, 142, WHITE), 0.08)
+			round(frame(gui, W / 2, 82, 142, 36, RGB(206, 36, 48)), 0.3)
+			for _, x in { -42, 42 } do -- the rings
+				round(frame(gui, W / 2 + x, 64, 10, 28, RGB(70, 76, 90)), 0.5)
+			end
+			round(frame(gui, W / 2, 160, 86, 52, RGB(10, 12, 16)), 0.5)
+			round(frame(gui, W / 2, 148, 86, 48, RGB(46, 50, 60)), 0.5)
+			round(frame(gui, W / 2, 147, 66, 34, RGB(30, 33, 40)), 0.5)
+			words(gui, "BREAKAWAY", 22, W / 2, 26, WHITE, nil, RGB(140, 50, 16))
+			words(gui, "DAILY", 62, W / 2, 252, WHITE, nil, RGB(140, 50, 16))
+			words(gui, "PACK", 24, W / 2, 300, WHITE, nil, RGB(140, 50, 16))
+			return sheen(gui, WHITE, 0.4, 3.6)
+		end,
+	},
+	-- Four weeks in a row: the gold one in royal purple.
+	Gold4 = {
+		foil = RGB(112, 52, 176), strip = RGB(226, 162, 40),
+		draw = function(gui)
+			gradient(frame(gui, W / 2, H / 2, W, H, WHITE), 60, { { 0, RGB(48, 16, 92) }, { 0.3, RGB(138, 66, 214) }, { 0.5, RGB(90, 36, 154) }, { 0.7, RGB(168, 98, 240) }, { 1, RGB(44, 14, 84) } })
+			local rays: { Frame } = {}
+			for i = 1, 8 do
+				local ray = frame(gui, W / 2, 142, 10, 200, RGB(255, 214, 96), i * 22.5)
+				ray.BackgroundTransparency = 0.4
+				table.insert(rays, ray)
+			end
+			round(frame(gui, W / 2, 142, 122, 122, RGB(255, 208, 84)), 0.5)
+			round(frame(gui, W / 2, 142, 106, 106, RGB(70, 26, 124)), 0.5)
+			words(gui, "★", 92, W / 2, 138, RGB(255, 214, 96), nil, RGB(120, 66, 4))
+			words(gui, "BREAKAWAY", 22, W / 2, 26, RGB(255, 224, 140))
+			words(gui, "EPIC GOLD", 42, W / 2, 262, RGB(255, 214, 96), nil, RGB(40, 12, 76))
+			words(gui, "PACK", 22, W / 2, 304, RGB(255, 224, 140))
+			local shine = sheen(gui, WHITE, 0.6, 2.2)
+			return function(t)
+				shine(t)
+				for i, ray in rays do
+					ray.Rotation = i * 22.5 - t * 18
+				end
+			end
+		end,
+	},
 	-- Solid gold, with rays turning behind the star.
 	Gold = {
 		foil = RGB(236, 172, 44), strip = RGB(176, 112, 12),

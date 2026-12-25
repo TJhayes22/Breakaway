@@ -14,6 +14,8 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+local DailyReward = require(ReplicatedStorage.DailyReward)
+local DailyTasks = require(ReplicatedStorage.DailyTasks)
 local Items = require(ReplicatedStorage.Items)
 local Levels = require(ReplicatedStorage.Levels)
 local Packs = require(ReplicatedStorage.Packs)
@@ -24,17 +26,18 @@ local Screens = require(script.Parent:WaitForChild("Screens"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local SHOT_GAP = 0.22 -- s between two pucks
-local HITS = { 3, 3, 4, 5 } -- by rarity; biscuits take 3
+local HITS = { 3, 3, 4, 5 } -- by rarity; biscuits and XP take 3
 local RARITIES = { "Uncommon", "Rare", "Epic", "Legendary" }
 local KINDS = { stick = "STICK", tape = "TAPE", card = "PLAYER CARD" }
 local BISCUIT = Color3.fromRGB(240, 180, 85)
+local XP = Color3.fromRGB(70, 190, 235)
 
 local player = Players.LocalPlayer
 local openPack = ReplicatedStorage:WaitForChild("OpenPack") :: RemoteFunction
 local saveLook = ReplicatedStorage:WaitForChild("SaveLook") :: RemoteFunction
 local folder = player:WaitForChild("Packs", math.huge) :: Instance
 
-type Result = { ok: boolean, message: string?, item: string?, new: boolean?, biscuits: number? }
+type Result = { ok: boolean, message: string?, item: string?, new: boolean?, biscuits: number?, xp: number?, level: number? }
 
 local PackScreen = {}
 
@@ -154,6 +157,10 @@ local function drawOdds()
 		left -= pack.biscuits.chance
 		table.insert(rows, { string.format("%d-%d biscuits", pack.biscuits.least, pack.biscuits.most), pack.biscuits.chance, BISCUIT })
 	end
+	if pack.xp then
+		left -= pack.xp.chance
+		table.insert(rows, { string.format("%d-%d XP", pack.xp.least, pack.xp.most), pack.xp.chance, XP })
+	end
 	for _, rarity in RARITIES do
 		if pack.odds[rarity] then
 			table.insert(rows, { rarity, pack.odds[rarity] * left / 100, Items.Rarity[rarity].color })
@@ -268,6 +275,7 @@ local function ready()
 	local level = Levels.fromXp(if typeof(xp) == "number" then xp else 0) + 1
 	local nextPack = Packs.find(Packs.forLevel(level))
 	emptyWhen.Text = if player:GetAttribute("ProgressOff") == true then "Your packs couldn't be loaded. Try again later."
+		elseif DailyReward.next(DailyReward.read(player:GetAttribute("Streak")), DailyTasks.day()) then "Today's pack is waiting under DAILY"
 		else string.format("Next: %s at level %d", if nextPack then nextPack.displayName else "a pack", level)
 	refresh()
 end
@@ -299,18 +307,21 @@ local function showPrize(r: Result, quick: boolean)
 	refresh()
 	local found = if r.item then Items.find(r.item) else nil
 	local rarity = if found then Items.Rarity[found.rarity] else nil
-	local color = if rarity then rarity.color else BISCUIT
+	local isXp = r.xp ~= nil
+	local color = if rarity then rarity.color elseif isXp then XP else BISCUIT
 	local grand = if rarity then rarity.order else 0
-	local amount = r.biscuits or 0
-	PackStage.reveal(r.item, amount, color, grand, quick, function()
+	local amount = r.xp or r.biscuits or 0
+	local unit = if isXp then " XP" else ""
+	PackStage.reveal(r.item, amount, isXp, color, grand, quick, function()
 		if this ~= run then
 			return
 		end
 		light(color:Lerp(Ui.White, 0.5), 0.55 + grand * 0.08, 0.45)
 		tag.BackgroundColor3 = color
-		tagText.Text = if found then string.upper(found.rarity) .. "  " .. KINDS[found.kind] else "BISCUITS"
-		prizeName.Text = if found then found.displayName else "+" .. amount
-		note.Text = if not found then ""
+		tagText.Text = if found then string.upper(found.rarity) .. "  " .. KINDS[found.kind] elseif isXp then "XP" else "BISCUITS"
+		prizeName.Text = if found then found.displayName else "+" .. amount .. unit
+		note.Text = if r.level then "You reached level " .. r.level .. ": another pack!"
+			elseif not found then ""
 			elseif r.new then "New! It's in Customize."
 			else "You have this one already: +" .. amount .. " biscuits instead"
 		wear.Visible = found ~= nil
@@ -325,10 +336,10 @@ local function showPrize(r: Result, quick: boolean)
 		if not found then -- count up
 			local start = os.clock()
 			while this == run and phase == "Prize" and os.clock() - start < 0.8 do
-				prizeName.Text = "+" .. math.floor(amount * (os.clock() - start) / 0.8)
+				prizeName.Text = "+" .. math.floor(amount * (os.clock() - start) / 0.8) .. unit
 				RunService.RenderStepped:Wait()
 			end
-			prizeName.Text = "+" .. amount
+			prizeName.Text = "+" .. amount .. unit
 		end
 	end)
 end
@@ -497,6 +508,12 @@ wear.Activated:Connect(function()
 	wearing = worked
 end)
 
+-- Opens the screen with this pack on the ice.
+function PackScreen.show(id: string)
+	chosen = id
+	Screens.open("Packs")
+end
+
 for _, b in { close, emptyClose } do
 	b.Activated:Connect(function()
 		Screens.close("Packs")
@@ -534,7 +551,9 @@ RunService.RenderStepped:Connect(function()
 		local fit = math.clamp(math.min(view.X / 1000, view.Y / 640), 0.5, 1.15)
 		for i = #scales, 1, -1 do
 			local s = scales[i]
-			if s.Parent then
+			if s.Parent == tray then
+				s.Scale = math.min(fit, (view.X - 40) / tray.Size.X.Offset) -- many kinds of packs
+			elseif s.Parent then
 				s.Scale = fit
 			else
 				table.remove(scales, i)

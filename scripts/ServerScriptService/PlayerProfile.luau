@@ -19,7 +19,8 @@
 -- game, and every Config.Progress.Autosave seconds. The player's attributes XP and Coins show the
 -- totals; ProgressOff is true while they couldn't be loaded. Daily holds today's tasks (DailyTasks.write).
 -- The attributes of the folder "Owned" in the player are the items they own (Items.owns);
--- those of "Packs" are how many unopened packs they have.
+-- those of "Packs" are how many unopened packs they have. Streak is the daily reward's
+-- (DailyReward.write).
 --
 -- In Studio nothing real is read or written: a stand-in store lasts as long as the playtest.
 -- The workspace attribute DevSaveFail makes it fail: "Before" or "After" the write.
@@ -31,6 +32,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Config)
+local DailyReward = require(ReplicatedStorage.DailyReward)
 local DailyTasks = require(ReplicatedStorage.DailyTasks)
 local Items = require(ReplicatedStorage.Items)
 local Levels = require(ReplicatedStorage.Levels)
@@ -56,12 +58,13 @@ export type Profile = {
 	owned: { [string]: number }, -- item key -> when they got it (Unix time)
 	packs: { [string]: number }, -- unopened, by Packs id
 	packLevel: number, -- packs were given up to this level
+	streak: DailyReward.Streak?, -- the daily reward; nil = never claimed
 }
 
 -- Changes not written yet. set: "name", "number", "tutorial" or a LOOK field to its new value.
 -- daily: by day, that day's task ids and what was added to each. items: keys of items they got.
 -- packs: Packs ids of packs they were given (level packs come from the XP). opens: packs they
--- opened, with what was inside.
+-- opened, with what was inside. claims: days they claimed the daily reward.
 type DailyAdd = { ids: { string }, add: { [string]: number } }
 type Batch = {
 	id: string,
@@ -72,6 +75,7 @@ type Batch = {
 	items: { string },
 	packs: { string },
 	opens: { { pack: string, roll: Packs.Roll } },
+	claims: { number },
 }
 type Entry = {
 	data: Profile,
@@ -143,7 +147,7 @@ local function key(player: Player): string
 end
 
 local function newBatch(): Batch
-	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {}, items = {}, packs = {}, opens = {} }
+	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {}, items = {}, packs = {}, opens = {}, claims = {} }
 end
 
 -- The packs for levels they reached and didn't get one for yet.
@@ -189,6 +193,12 @@ local function clean(raw: any): Profile
 		p.packs = {}
 	end
 	p.packLevel = math.max(1, count(p.packLevel))
+	local s = p.streak
+	if typeof(s) ~= "table" or typeof(s.day) ~= "number" or count(s.count) < 1 then
+		p.streak = nil
+	else
+		s.count, s.missed = count(s.count), s.missed == true
+	end
 	levelPacks(p)
 	return p
 end
@@ -237,6 +247,13 @@ local function gain(p: Profile, item: string)
 	end
 end
 
+-- XP, with the biscuits and packs of the levels it reaches.
+local function addXp(p: Profile, xp: number)
+	p.coins += Levels.coinsBetween(p.xp, p.xp + xp)
+	p.xp += xp
+	levelPacks(p)
+end
+
 -- Makes a batch's changes. The biscuits for new levels are worked out here, from the XP that's
 -- really stored, so a level never pays twice. The same goes for daily tasks: returns the XP they
 -- paid and the ids that just got done.
@@ -271,9 +288,17 @@ local function apply(p: Profile, b: Batch): (number, { string })
 	for _, item in b.items do
 		gain(p, item)
 	end
-	p.coins += b.coins + Levels.coinsBetween(p.xp, p.xp + xp)
-	p.xp += xp
-	levelPacks(p)
+	p.coins += b.coins
+	addXp(p, xp)
+	for _, day in b.claims do
+		local streak = DailyReward.next(p.streak, day)
+		if streak then -- else another server claimed that day first
+			local reward = DailyReward.reward(streak.count)
+			p.streak = streak
+			p.coins += reward.coins
+			p.packs[reward.pack] = (p.packs[reward.pack] or 0) + 1
+		end
+	end
 	for _, id in b.packs do
 		p.packs[id] = (p.packs[id] or 0) + 1
 	end
@@ -282,6 +307,7 @@ local function apply(p: Profile, b: Batch): (number, { string })
 		if have > 0 then -- else another server opened it first
 			p.packs[open.pack] = if have > 1 then have - 1 else nil
 			p.coins += open.roll.biscuits or 0
+			addXp(p, open.roll.xp or 0)
 			if open.roll.item then
 				gain(p, open.roll.item)
 			end
@@ -327,6 +353,7 @@ local function publish(player: Player)
 		player:SetAttribute("XP", entry.data.xp)
 		player:SetAttribute("Coins", entry.data.coins)
 		player:SetAttribute("Daily", DailyTasks.write(today(player, entry.data)))
+		player:SetAttribute("Streak", DailyReward.write(entry.data.streak))
 		player:SetAttribute("ProgressOff", if entry.loaded then nil else true)
 	end
 end
@@ -398,6 +425,7 @@ local function change(player: Player, b: Batch): (number, { string })
 	table.move(b.items, 1, #b.items, #entry.pending.items + 1, entry.pending.items)
 	table.move(b.packs, 1, #b.packs, #entry.pending.packs + 1, entry.pending.packs)
 	table.move(b.opens, 1, #b.opens, #entry.pending.opens + 1, entry.pending.opens)
+	table.move(b.claims, 1, #b.claims, #entry.pending.claims + 1, entry.pending.claims)
 	for day, more in b.daily do
 		local have = entry.pending.daily[day]
 		if have then
@@ -472,21 +500,39 @@ function PlayerProfile.givePack(player: Player, pack: string)
 	change(player, b)
 end
 
+-- Claims today's daily reward: its pack and biscuits. nil if it's claimed already. Written by the
+-- next save().
+function PlayerProfile.claim(player: Player): DailyReward.Reward?
+	local entry = entries[player]
+	local day = DailyTasks.day()
+	local streak = if entry then DailyReward.next(entry.data.streak, day) else nil
+	if not streak then
+		return nil
+	end
+	local b = newBatch()
+	b.claims = { day }
+	change(player, b)
+	return DailyReward.reward(streak.count)
+end
+
 -- Opens one of their packs: rolls it and gives what's inside. nil if they have none. For a
--- duplicate, `new` is false and `biscuits` what it paid. Written by the next save().
+-- duplicate, `new` is false and `biscuits` what it paid. `level` is the one its XP reached, if
+-- that's new. Written by the next save().
 local random = Random.new()
-function PlayerProfile.open(player: Player, pack: string): { item: string?, new: boolean?, biscuits: number? }?
+function PlayerProfile.open(player: Player, pack: string): { item: string?, new: boolean?, biscuits: number?, xp: number?, level: number? }?
 	local entry = entries[player]
 	if not entry or (entry.data.packs[pack] or 0) < 1 then
 		return nil
 	end
 	local roll = Packs.roll(pack, random)
 	if RunService:IsStudio() then
-		local want = workspace:GetAttribute("DevPackRoll") -- an Items key, or "biscuits"
+		local want = workspace:GetAttribute("DevPackRoll") -- an Items key, "biscuits" or "xp"
 		if Items.find(want) then
 			roll = { item = want }
 		elseif want == "biscuits" then
 			roll = { biscuits = 60 }
+		elseif want == "xp" then
+			roll = { xp = 100 }
 		end
 	end
 	local new, biscuits = nil :: boolean?, roll.biscuits
@@ -499,8 +545,10 @@ function PlayerProfile.open(player: Player, pack: string): { item: string?, new:
 	end
 	local b = newBatch()
 	b.opens = { { pack = pack, roll = roll } }
+	local before = (Levels.fromXp(entry.data.xp))
 	change(player, b)
-	return { item = roll.item, new = new, biscuits = biscuits }
+	local level = (Levels.fromXp(entry.data.xp))
+	return { item = roll.item, new = new, biscuits = biscuits, xp = roll.xp, level = if level > before then level else nil }
 end
 
 -- Writes one batch. After an error it stays, to be tried again as it is.

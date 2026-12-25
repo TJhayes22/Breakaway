@@ -1,6 +1,7 @@
 --!strict
--- PackServer: opening packs (docs/PROGRESSION_PLAN.md §16). ReplicatedStorage.OpenPack(pack id)
--- returns { ok, message?, item?, new?, biscuits? }. The server rolls and pays before it answers,
+-- PackServer: opening packs (docs/PROGRESSION_PLAN.md §16) and claiming the daily one (§18).
+-- ReplicatedStorage.ClaimDaily() returns { ok, message?, pack?, coins? }, and OpenPack(pack id)
+-- { ok, message?, item?, new?, biscuits?, xp?, level? }. The server rolls and pays before it answers,
 -- so the opening on screen only shows what already happened.
 
 local Players = game:GetService("Players")
@@ -34,9 +35,24 @@ remote.OnServerInvoke = function(player: Player, id: any): { [string]: any }
 			PlayerProfile.save(player)
 		end)
 	end
-	return { ok = true, item = result.item, new = result.new, biscuits = result.biscuits }
+	return { ok = true, item = result.item, new = result.new, biscuits = result.biscuits, xp = result.xp, level = result.level }
 end
 remote.Parent = ReplicatedStorage
+
+local claim = Instance.new("RemoteFunction")
+claim.Name = "ClaimDaily"
+claim.OnServerInvoke = function(player: Player): { [string]: any }
+	if not PlayerProfile.isLoaded(player) then
+		return { ok = false, message = "Your progress couldn't be loaded. Try again later." }
+	end
+	local reward = PlayerProfile.claim(player)
+	if not reward then
+		return { ok = false, message = "You have today's reward already." }
+	end
+	task.spawn(PlayerProfile.save, player)
+	return { ok = true, pack = reward.pack, coins = reward.coins }
+end
+claim.Parent = ReplicatedStorage
 
 Players.PlayerRemoving:Connect(function(player)
 	saving[player] = nil

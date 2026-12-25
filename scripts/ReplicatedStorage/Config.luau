@@ -444,7 +444,9 @@ Config.Progress = {
 	Autosave = 60, -- s
 	TaskXp = { 50, 75, 100 }, -- daily tasks: easy, medium, hard
 	AllTasksXp = 75, -- on top, for all three
-	DayStartHour = 8, -- UTC: when the new day's tasks come
+	DayStartHour = 8, -- UTC: when the new day's tasks and reward come
+	StreakDayCoins = { 0, 20, 30, 40, 50, 60 }, -- daily reward, on top of the pack: days 1-6
+	StreakWeekCoins = { 100, 200, 300, 300 }, -- day 7 of each week
 }
 
 -- Body checks (docs/MATCH_PLAN.md §18, Q62-Q67). Simulation.Checking runs on every machine.

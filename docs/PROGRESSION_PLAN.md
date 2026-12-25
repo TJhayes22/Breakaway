@@ -212,3 +212,12 @@ The rarity columns apply when it isn't biscuits.
 - Studio only: P gives one of every pack; the workspace attribute `DevPackRoll` (server) picks what's inside.
 - **Live from the next publish (2026-12-24):** the 16 items lost `unreleased`. The user published v289 without them first and checked real saves (solo): fine. `unreleased` stays for future items that aren't ready.
 - **Not tested yet:** opening packs in the published game, phones, controllers.
+
+## 18. Stage 4 as built: daily reward and streak (2026-12-24)
+- As planned in §7. `DailyReward` (shared) has the rules, `PlayerProfile.claim` pays and saves (`streak`), `PackServer` takes the claim, `DailyScreen` shows it above the tasks. The numbers are in `Config.Progress` and `Packs`.
+- Two new packs with their own look: **Daily** (orange, a calendar page) and **Epic Gold** (purple and gold, day 7 of week 4). Packs can now hold XP; a level reached that way gives its pack too.
+- Week 4's day 7 gives +300 biscuits as well (§7 left that open). After four weeks the rewards start over at week 1, and the count of days goes on.
+- The window opens by itself once a day in the lobby while there's something to claim, after the tutorial question for new players. DAILY has a red "!" until it's claimed. After claiming, the button opens the pack.
+- Claims go through the same safe batches: claiming twice, or on two servers, pays once.
+- **Testing in Studio:** the workspace attribute `DevDayOffset` (server) = 1, 2, ... is a later day; `DevPackRoll` can be "xp".
+- **Not tested yet:** the user's own test, real saves of the streak, a real day change while playing, phones.

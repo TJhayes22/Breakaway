@@ -68,6 +68,8 @@ profileTest.OnInvoke = function(what: string, player: Player, xp: any, coins: nu
 		return PlayerProfile.save(player)
 	elseif what:sub(1, 5) == "Task:" then
 		return { PlayerProfile.progress(player, what:sub(6), xp or 1) }
+	elseif what == "Claim" then
+		return PlayerProfile.claim(player)
 	elseif what == "Tutorial" then
 		Rewards.tutorial(player)
 	end

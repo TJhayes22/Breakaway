@@ -88,6 +88,8 @@ packs.Activated:Connect(function()
 		Screens.open("Packs")
 	end
 end)
+local dot = Ui.box(daily, "Badge", 106, -8, 28, 24, Color3.fromRGB(225, 50, 60), 12) -- a reward to claim
+Ui.text(dot, "Mark", "!", 15, 0, 1, 28, nil, Ui.Middle)
 local badge = Ui.box(packs, "Badge", 106, -8, 28, 24, Color3.fromRGB(225, 50, 60), 12)
 local badgeCount = Ui.text(badge, "Count", "", 14, 0, 2, 28, nil, Ui.Middle)
 local off = Ui.text(top, "Off", "Progress unavailable right now", 15, 0, 12, 430, Ui.Gray, Ui.Middle)
@@ -106,6 +108,7 @@ local function refresh()
 	if #Items.List == 0 then
 		packs.Visible = false -- nothing to win yet
 	end
+	dot.Visible = DailyScreen.claimable() ~= nil
 	local waitingPacks = PackScreen.count()
 	badge.Visible = waitingPacks > 0
 	badgeCount.Text = if waitingPacks > 99 then "99+" else tostring(waitingPacks)
@@ -119,7 +122,7 @@ local function refresh()
 		end
 	end
 end
-for _, name in { "XP", "Coins", "ProgressOff", "OnIce", "Daily" } do
+for _, name in { "XP", "Coins", "ProgressOff", "OnIce", "Daily", "Streak" } do
 	player:GetAttributeChangedSignal(name):Connect(refresh)
 end
 Screens.Changed:Connect(refresh);
