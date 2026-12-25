@@ -220,7 +220,7 @@ local function sign(parent: Instance)
 	-- Few pixels per stud, because text can't be bigger than 100 pixels.
 	local gui = sheet("Sign", parent, Vector3.new(48, 10.4, 0.1), CFrame.new(0, (y0 + y1) / 2, HALL_Z1 + 0.15), Enum.NormalId.Back, 14, 0)
 	gui.Brightness = 2
-	local name = words(gui, "BREAKAWAY", 92, 0, 0.06, 1, 0.64, Color3.new(1, 1, 1))
+	local name = words(gui, "FACEOFF HOCKEY", 68, 0, 0.06, 1, 0.64, Color3.new(1, 1, 1))
 	local fade = Instance.new("UIGradient")
 	fade.Rotation = 80
 	fade.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(120, 200, 255))
@@ -247,7 +247,7 @@ local function strip(parent: Instance, length: number, cf: CFrame)
 	local gui = sheet("StripArt", parent, Vector3.new(length, 1.7, 0.1), cf * CFrame.new(0, 0, 0.1), Enum.NormalId.Back, 24, 0.3)
 	local n = math.floor(length / 16)
 	for i = 1, n do
-		local l = words(gui, '<font color="#5ABEFF">BREAKAWAY</font>  HOCKEY  <font color="#FFCD5A">///</font>', 27, (i - 1) / n, 0, 1 / n, 1, Color3.new(1, 1, 1))
+		local l = words(gui, '<font color="#5ABEFF">FACEOFF</font>  HOCKEY  <font color="#FFCD5A">///</font>', 27, (i - 1) / n, 0, 1 / n, 1, Color3.new(1, 1, 1))
 		l.RichText = true
 	end
 end

@@ -393,7 +393,7 @@ local function pack(parent: Instance, x: number, z: number, color: Color3, dark:
 		gui.PixelsPerStud = 80
 		gui.LightInfluence = 0.4
 		gui.Parent = body
-		H.words(gui, "BREAKAWAY", 23, 0, 0.06, 1, 0.16, WHITE)
+		H.words(gui, "FACEOFF", 23, 0, 0.06, 1, 0.16, WHITE)
 		H.words(gui, "?", 92, 0, 0.3, 1, 0.4, WHITE)
 		H.words(gui, "PACK", 34, 0, 0.78, 1, 0.16, WHITE)
 	end

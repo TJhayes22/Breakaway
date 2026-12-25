@@ -746,7 +746,7 @@ local function makeCard(id: string): Prize
 	title.Font = Enum.Font.GothamBlack
 	title.TextSize = 30
 	title.TextColor3 = WHITE
-	title.Text = "BREAKAWAY"
+	title.Text = "FACEOFF\nHOCKEY"
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 14)
 	corner.Parent = title
