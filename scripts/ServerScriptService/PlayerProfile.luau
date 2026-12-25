@@ -38,6 +38,7 @@ local DailyTasks = require(ReplicatedStorage.DailyTasks)
 local Items = require(ReplicatedStorage.Items)
 local Levels = require(ReplicatedStorage.Levels)
 local Packs = require(ReplicatedStorage.Packs)
+local Shop = require(ReplicatedStorage.Shop)
 local Stats = require(ReplicatedStorage.Stats)
 
 local PlayerProfile = {}
@@ -67,12 +68,18 @@ export type Profile = {
 	streak: DailyReward.Streak?, -- the daily reward; nil = never claimed
 	stats: { [string]: number }, -- Stats.Totals
 	ratings: { number }, -- of the last matches, the newest last
+	codes: { [string]: number }, -- secret codes they used -> when
+	receipts: { string }, -- ids of Robux purchases they were given
 }
+
+-- What a secret code gives.
+export type Reward = { biscuits: number?, pack: string?, item: string? }
 
 -- Changes not written yet. set: "name", "number", "tutorial", "settings" or a LOOK field to its new value.
 -- daily: by day, that day's task ids and what was added to each. items: keys of items they got.
--- packs: Packs ids of packs they were given (level packs come from the XP). opens: packs they
--- opened, with what was inside. claims: days they claimed the daily reward. stats: added to the
+-- packs: Packs ids of packs they were given (level packs come from the XP). acts: packs they
+-- bought (how many, and the price in all) and opened (with what was inside), in the order they did it: a
+-- pack's biscuits can pay for the next one. codes, receipts: see Profile. claims: days they claimed the daily reward. stats: added to the
 -- totals. ratings: of matches just finished.
 type DailyAdd = { ids: { string }, add: { [string]: number } }
 type Batch = {
@@ -83,7 +90,9 @@ type Batch = {
 	daily: { [number]: DailyAdd },
 	items: { string },
 	packs: { string },
-	opens: { { pack: string, roll: Packs.Roll } },
+	acts: { { pack: string, count: number?, price: number?, roll: Packs.Roll? } },
+	codes: { { code: string, reward: Reward } },
+	receipts: { { id: string, sold: Shop.Sold } },
 	claims: { number },
 	stats: { [string]: number },
 	ratings: { number },
@@ -104,6 +113,7 @@ local STORE = "PlayerProfiles"
 local VERSION = 1
 local RETRIES = 3
 local SAVES_KEPT = 10
+local RECEIPTS_KEPT = 200
 local CLOSE_WAIT = 25 -- s a closing server waits for its saves
 
 local function copy(value: any): any
@@ -158,7 +168,7 @@ local function key(player: Player): string
 end
 
 local function newBatch(): Batch
-	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {}, items = {}, packs = {}, opens = {}, claims = {}, stats = {}, ratings = {} }
+	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {}, items = {}, packs = {}, acts = {}, codes = {}, receipts = {}, claims = {}, stats = {}, ratings = {} }
 end
 
 -- The packs for levels they reached and didn't get one for yet.
@@ -203,6 +213,12 @@ local function clean(raw: any): Profile
 	end
 	if typeof(p.packs) ~= "table" then
 		p.packs = {}
+	end
+	if typeof(p.codes) ~= "table" then
+		p.codes = {}
+	end
+	if typeof(p.receipts) ~= "table" then
+		p.receipts = {}
 	end
 	p.packLevel = math.max(1, count(p.packLevel))
 	local s = p.streak
@@ -329,14 +345,48 @@ local function apply(p: Profile, b: Batch): (number, { string })
 	for _, id in b.packs do
 		p.packs[id] = (p.packs[id] or 0) + 1
 	end
-	for _, open in b.opens do
-		local have = p.packs[open.pack] or 0
-		if have > 0 then -- else another server opened it first
-			p.packs[open.pack] = if have > 1 then have - 1 else nil
-			p.coins += open.roll.biscuits or 0
-			addXp(p, open.roll.xp or 0)
-			if open.roll.item then
-				gain(p, open.roll.item)
+	for _, c in b.codes do
+		if not p.codes[c.code] then -- else they used it on another server first
+			p.codes[c.code] = os.time()
+			p.coins += c.reward.biscuits or 0
+			if c.reward.pack then
+				p.packs[c.reward.pack] = (p.packs[c.reward.pack] or 0) + 1
+			end
+			if c.reward.item then
+				gain(p, c.reward.item)
+			end
+		end
+	end
+	for _, r in b.receipts do
+		if not table.find(p.receipts, r.id) then
+			table.insert(p.receipts, r.id)
+			while #p.receipts > RECEIPTS_KEPT do
+				table.remove(p.receipts, 1)
+			end
+			local sold = r.sold
+			if sold.item and p.owned[sold.item] then
+				p.coins += sold.instead or 0
+			elseif sold.item then
+				gain(p, sold.item)
+			end
+			p.coins += sold.biscuits or 0
+			if sold.pack then
+				p.packs[sold.pack] = (p.packs[sold.pack] or 0) + (sold.count or 1)
+			end
+		end
+	end
+	for _, act in b.acts do
+		local have = p.packs[act.pack] or 0
+		local price, roll = act.price, act.roll
+		if price and p.coins >= price then -- else another server spent them first
+			p.coins -= price
+			p.packs[act.pack] = have + (act.count or 1)
+		elseif roll and have > 0 then -- else another server opened it first
+			p.packs[act.pack] = if have > 1 then have - 1 else nil
+			p.coins += roll.biscuits or 0
+			addXp(p, roll.xp or 0)
+			if roll.item then
+				gain(p, roll.item)
 			end
 		end
 	end
@@ -476,7 +526,9 @@ local function change(player: Player, b: Batch): (number, { string })
 	entry.pending.coins += b.coins
 	table.move(b.items, 1, #b.items, #entry.pending.items + 1, entry.pending.items)
 	table.move(b.packs, 1, #b.packs, #entry.pending.packs + 1, entry.pending.packs)
-	table.move(b.opens, 1, #b.opens, #entry.pending.opens + 1, entry.pending.opens)
+	table.move(b.acts, 1, #b.acts, #entry.pending.acts + 1, entry.pending.acts)
+	table.move(b.codes, 1, #b.codes, #entry.pending.codes + 1, entry.pending.codes)
+	table.move(b.receipts, 1, #b.receipts, #entry.pending.receipts + 1, entry.pending.receipts)
 	table.move(b.claims, 1, #b.claims, #entry.pending.claims + 1, entry.pending.claims)
 	table.move(b.ratings, 1, #b.ratings, #entry.pending.ratings + 1, entry.pending.ratings)
 	for name, n in b.stats do
@@ -567,6 +619,47 @@ function PlayerProfile.givePack(player: Player, pack: string)
 	change(player, b)
 end
 
+-- Sells them packs of one kind for `price` biscuits in all. Returns whether they had enough. Written by the next save().
+function PlayerProfile.buy(player: Player, pack: string, count: number, price: number): boolean
+	local entry = entries[player]
+	assert(Packs.find(pack) and price > 0, "can't sell " .. pack)
+	if not entry or entry.data.coins < price then
+		return false
+	end
+	local b = newBatch()
+	b.acts = { { pack = pack, count = count, price = price } }
+	change(player, b)
+	return true
+end
+
+-- Uses a secret code. Returns false if they used it before. Written by the next save().
+function PlayerProfile.redeem(player: Player, code: string, reward: Reward): boolean
+	local entry = entries[player]
+	if not entry or entry.data.codes[code] then
+		return false
+	end
+	local b = newBatch()
+	b.codes = { { code = code, reward = reward } }
+	change(player, b)
+	return true
+end
+
+-- Gives what they bought with Robux and saves.
+-- Yields. Returns whether it's saved: only then may the receipt be confirmed. The same receipt never
+-- gives anything twice.
+function PlayerProfile.receipt(player: Player, id: string, sold: Shop.Sold): boolean
+	local entry = entries[player]
+	if not entry or entry.leaving then
+		return false
+	end
+	if not table.find(entry.data.receipts, id) then
+		local b = newBatch()
+		b.receipts = { { id = id, sold = sold } }
+		change(player, b)
+	end
+	return PlayerProfile.save(player)
+end
+
 -- Claims today's daily reward: its pack and biscuits. nil if it's claimed already. Written by the
 -- next save().
 function PlayerProfile.claim(player: Player): DailyReward.Reward?
@@ -611,7 +704,7 @@ function PlayerProfile.open(player: Player, pack: string): { item: string?, new:
 		end
 	end
 	local b = newBatch()
-	b.opens = { { pack = pack, roll = roll } }
+	b.acts = { { pack = pack, roll = roll } }
 	local before = (Levels.fromXp(entry.data.xp))
 	change(player, b)
 	local level = (Levels.fromXp(entry.data.xp))

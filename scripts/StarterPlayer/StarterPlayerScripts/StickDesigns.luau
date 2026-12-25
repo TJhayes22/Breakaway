@@ -555,17 +555,18 @@ do
 	local function carved(q: number, v: number, side: number): number
 		return (0.010 + 0.009 * sin(q * 4 + v * 3 * side) + 0.007 * sin(q * 9.5 + v * 6) + 0.005 * sin(v * 9 + q * 17 * side)) * step(3.86, 3.74, q)
 	end
-	local SNOW, ICE = RGB(246, 250, 255), RGB(178, 226, 255)
+	local SNOW, ICE = RGB(246, 250, 255), RGB(112, 184, 236)
 	StickDesigns.icicle = {
 		main = function(s)
 			local wx, wy = s.q + 0.12 * noise(s.q * 5, s.d * 5, 2), s.d + 0.08 * noise(s.q * 5, s.d * 5, 7)
 			local _, border = cells(wx * 5, wy * 5)
 			local crack = step(0.045, 0.01, border)
 			local clearer = step(1.7, 2.0, s.q) * step(2.95, 2.65, s.q)
-			local frost = step(0.50 + 0.14 * clearer, 0.78, fbm(s.q * 8, s.d * 10, 3, 5))
+			local frost = step(0.56 + 0.3 * clearer, 0.82 + 0.3 * clearer, fbm(s.q * 8, s.d * 10, 3, 5))
 			local deep = fbm(s.q * 2.4, s.d * 5, 12, 3)
-			local c = V(74, 160, 226):Lerp(V(150, 214, 250), deep)
-			local white = max(frost, crack * 0.75)
+			-- Blue enough to stand out on the white rink.
+			local c = V(14, 76, 150):Lerp(V(52, 140, 212), deep)
+			local white = max(frost * 0.5, crack * 0.7)
 			return c:Lerp(V(240, 249, 255), white), 0.012 * fbm(s.q * 7, s.d * 12, 21, 3) - 0.004 * crack, 0.06 + 0.5 * white, 0
 		end,
 		wrap = function(s) -- packed snow
@@ -574,22 +575,35 @@ do
 			return V(214, 228, 244):Lerp(V(250, 252, 255), lump) * (0.88 + 0.12 * step(0, 0.2, t)), 0.010 * lump + 0.007 * t, 0.9, 0
 		end,
 		shapes = function(design)
-			local shaft = design:shape("Shaft", { picture = "main", clear = 0.32 })
-			shaft:sleeve(0.42, 5.10, 90, carved, mainUV)
+			-- Solid ice, so the rink never shows through. The fish lies in a shallow pocket in both
+			-- faces, under a thin clear layer; the edges stay full, or the stick looks pinched there.
+			local function pocket(q: number, v: number): boolean
+				return q > 1.80 and q < 2.58 and abs(v - 0.5) < 0.21
+			end
+			local shaft = design:shape("Shaft", { picture = "main" })
+			shaft:sleeve(0.42, 5.10, 90, function(q, v, side)
+				local pad = carved(q, v, side)
+				return if pocket(q, v) then min(pad, -0.012) else pad
+			end, mainUV)
+			design:shape("Window", { picture = "main", clear = 0.6 }):sleeve(1.76, 2.62, 16, function(q, v, side)
+				local pad = carved(q, v, side)
+				return if pocket(q, v) then max(pad, 0.004) else pad - 0.008
+			end, mainUV)
 			-- A small fish, frozen on its way to the heel.
 			local fish = design:shape("Fish", { material = Enum.Material.Neon })
 			local orange, light, at = RGB(255, 112, 24), RGB(255, 176, 70), 2.32
-			fish:ball(V(at, 0, 0), 0.050, orange, V(2.0, 0.75, 1.0), nil, 8)
-			fish:sheet({ { V(at + 0.08, 0, -0.006), V(at + 0.08, 0, 0.006) }, { V(at + 0.17, 0, -0.056), V(at + 0.17, 0, 0.056) } }, light)
-			fish:sheet({ { V(at - 0.04, 0, -0.040), V(at + 0.06, 0, -0.034) }, { V(at + 0.01, 0, -0.066), V(at + 0.05, 0, -0.056) } }, light)
+			fish:ball(V(at, 0, 0), 0.050, orange, V(2.0, 1.42, 1.0), nil, 8)
 			for side = -1, 1, 2 do
-				fish:ball(V(at - 0.064, side * 0.026, -0.010), 0.014, RGB(255, 255, 255), nil, nil, 4)
-				fish:ball(V(at - 0.069, side * 0.036, -0.010), 0.008, RGB(10, 10, 14), nil, nil, 4)
+				local n = side * 0.052
+				fish:sheet({ { V(at + 0.08, n, -0.006), V(at + 0.08, n, 0.006) }, { V(at + 0.17, n, -0.056), V(at + 0.17, n, 0.056) } }, light)
+				fish:sheet({ { V(at - 0.04, n, -0.040), V(at + 0.06, n, -0.034) }, { V(at + 0.01, n, -0.066), V(at + 0.05, n, -0.056) } }, light)
+				fish:ball(V(at - 0.064, side * 0.054, -0.010), 0.014, RGB(255, 255, 255), nil, nil, 4)
+				fish:ball(V(at - 0.069, side * 0.064, -0.010), 0.008, RGB(10, 10, 14), nil, nil, 4)
 			end
 			for _ = 1, 9 do
-				fish:ball(V(at - 0.13 - some(0, 0.34), some(-0.03, 0.03), some(-0.05, 0.04)), some(0.004, 0.009), RGB(235, 250, 255), nil, nil, 3)
+				fish:ball(V(at - 0.13 - some(0, 0.34), (if some(0, 1) > 0.5 then 1 else -1) * 0.052, some(-0.05, 0.04)), some(0.004, 0.009), RGB(235, 250, 255), nil, nil, 3)
 			end
-			local ice = design:shape("Icicles", { clear = 0.18, reflect = 0.12 })
+			local ice = design:shape("Icicles", { clear = 0.06, reflect = 0.1 })
 			for i = 0, 25 do -- hanging straight down
 				local q = 0.72 + 0.118 * i + some(-0.04, 0.04)
 				local top = V(q, some(-0.025, 0.025), 0.062)
@@ -602,16 +616,16 @@ do
 			local function thick(q: number, part: number): number
 				return 0.034 + 0.016 * sin(q * 21 + part) + 0.03 * noise(q * 8, part * 2, 5)
 			end
-			snow:drape(0.55, 1.45, 34, cover, thick, SNOW)
-			snow:drape(2.95, 3.74, 30, cover, thick, SNOW)
+			snow:drape(0.55, 1.05, 20, cover, thick, SNOW)
+			snow:drape(3.30, 3.74, 18, cover, thick, SNOW)
 			local pack = design:shape("BladeSnow", { cover = true }, true)
-			pack:drape(-1.30, -0.12, 40, function(q, side)
+			pack:drape(-0.52, -0.12, 16, function(q, side)
 				return 0.105 + 0.03 * sin(q * 11 + side) + 0.05 * noise(q * 7, side, 9)
 			end, function(q, part)
 				return 0.022 + 0.008 * sin(q * 19 + part * 2)
 			end, SNOW)
-			local knob = design:shape("Knob", { clear = 0.12, reflect = 0.12 })
-			knob:lathe(CFrame.new(5.14, 0, 0), { { -0.11, 0 }, { -0.09, 0.070 }, { -0.01, 0.125 }, { 0.06, 0.095 }, { 0.10, 0 } }, { ICE, RGB(206, 238, 255), ICE, RGB(206, 238, 255) }, 7, true)
+			local knob = design:shape("Knob", { clear = 0.04, reflect = 0.1 })
+			knob:lathe(CFrame.new(5.14, 0, 0), { { -0.11, 0 }, { -0.09, 0.070 }, { -0.01, 0.125 }, { 0.06, 0.095 }, { 0.10, 0 } }, { ICE, RGB(170, 218, 248), ICE, RGB(170, 218, 248) }, 7, true)
 			for i = 0, 4 do
 				local a = i * TURN / 5
 				knob:cone(V(5.16, 0.05 * cos(a), 0.05 * sin(a)), V(5.29, 0.105 * cos(a), 0.105 * sin(a)), 0.030, 0.002, RGB(226, 246, 255), 5)

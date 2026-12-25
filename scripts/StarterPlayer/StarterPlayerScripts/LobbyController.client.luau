@@ -23,7 +23,7 @@ local Config = require(ReplicatedStorage.Config)
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Screens = require(script.Parent:WaitForChild("Screens"))
 local Settings = require(script.Parent:WaitForChild("Settings"))
-for _, name in { "PlayScreen", "ServersScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen", "StatsScreen", "SettingsScreen", "TutorialScreens", "DailyScreen", "PackScreen" } do
+for _, name in { "PlayScreen", "ServersScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen", "StatsScreen", "SettingsScreen", "TutorialScreens", "DailyScreen", "PackScreen", "ShopScreen" } do
 	task.spawn(function()
 		(require :: any)(script.Parent:WaitForChild(name))
 	end)

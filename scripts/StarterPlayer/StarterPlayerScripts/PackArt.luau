@@ -282,6 +282,36 @@ for id, look in LOOKS do
 	PackArt.Colors[id] = if id == "First" then RGB(200, 30, 50) else look.foil
 end
 
+-- The pack flat, for menus: PackArt.Size x 100 px, times `scale`. Returns its step, as Pack.step.
+function PackArt.picture(parent: Instance, id: string, x: number, y: number, scale: number): (number) -> ()
+	local look = LOOKS[id]
+	local w, h, strip = PackArt.Size.X * PPS, PackArt.Size.Y * PPS, STRIP * PPS
+	local holder = Instance.new("CanvasGroup") -- it also cuts off turned pieces that stick out
+	holder.Name = "Pack"
+	holder.Position = UDim2.fromOffset(x, y)
+	holder.Size = UDim2.fromOffset(w, h)
+	holder.BackgroundColor3 = look.foil
+	holder.BorderSizePixel = 0
+	local s = Instance.new("UIScale")
+	s.Scale = scale
+	s.Parent = holder
+	local face = Instance.new("CanvasGroup")
+	face.Position = UDim2.fromOffset((w - W) / 2, (h - H) / 2)
+	face.Size = UDim2.fromOffset(W, H)
+	face.BackgroundColor3 = look.foil
+	face.BorderSizePixel = 0
+	face.Parent = holder
+	local step = look.draw(face)
+	for _, at in { strip / 2, h - strip / 2 } do
+		frame(holder, w / 2, at, w, strip, look.strip)
+		for r = 0, 12 do
+			frame(holder, 5 + (w - 10) * r / 12, at, 7, strip, look.strip:Lerp(WHITE, 0.18))
+		end
+	end
+	holder.Parent = parent
+	return step or function() end
+end
+
 function PackArt.build(id: string): Pack
 	local look = LOOKS[id] or LOOKS.Rookie
 	local model = Instance.new("Model")

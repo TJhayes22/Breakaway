@@ -1,7 +1,7 @@
 --!strict
 -- ProgressHud (client only): your level, XP and biscuits (docs/PROGRESSION_PLAN.md §8).
 --   * In the lobby, top left: your name, level, XP bar and biscuits (player attributes XP and
---     Coins), and the DAILY (DailyScreen) and PACKS (PackScreen) buttons. Not on the right:
+--     Coins), and the DAILY (DailyScreen), PACKS (PackScreen) and SHOP (ShopScreen) buttons. Not on the right:
 --     Roblox's own player list is there.
 --   * During a match only a short "+20 XP" for a goal, an assist or a finished daily task.
 --   * After the final score: what the match paid, line by line, with the bar filling up.
@@ -62,7 +62,7 @@ end
 ---------------------------------------------------------------------------------------------
 -- The lobby
 
-local top = Kit.group(gui, "Lobby", 20, 68, 372, 170)
+local top = Kit.group(gui, "Lobby", 20, 68, 372, 246)
 top.Visible = false
 Kit.fit(top, 0.55, 1.3)
 local tag = Kit.plate(top, "Tag", 0, 0, 372, 92, Kit.White, { cut = 16, edge = Kit.Line })
@@ -101,6 +101,15 @@ packs.Activated:Connect(function()
 	end
 end)
 
+local shop = Kit.button(top, "Shop", "", 10, 0, 178, 372, 52, Kit.Blue, { cut = 13 })
+Kit.title(shop, "Name", "SHOP", 16, 18, 14, 110, Kit.White)
+Kit.text(shop, "Line", "Packs, featured items, codes", 16, 112, 14, 244, Kit.Pale, Kit.Right)
+shop.Activated:Connect(function()
+	if not player:GetAttribute("JoinAt") then
+		Screens.open("Shop")
+	end
+end)
+
 local function refresh()
 	local xp, have = player:GetAttribute("XP"), player:GetAttribute("Coins")
 	local ready = typeof(xp) == "number" and typeof(have) == "number"
@@ -110,6 +119,7 @@ local function refresh()
 	off.Visible = isOff
 	progress.Visible, chip.Visible, daily.Visible = not isOff, not isOff, not isOff
 	packs.Visible = not isOff and #Items.List > 0 -- else nothing to win yet
+	shop.Visible = packs.Visible
 	dot.Visible = DailyScreen.claimable() ~= nil
 	local waitingPacks = PackScreen.count()
 	badge.Visible = waitingPacks > 0

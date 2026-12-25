@@ -5,8 +5,8 @@
 --   * Locker room (front right, seen from the start): six stalls, a rack of sticks. Opens Customize.
 --   * Practice (back right): the rink's goal with a shooting tarp on a patch of ice. Its pad and
 --     the ice itself ask if you want to go to a practice rink (PracticeOffer, in PlayScreen).
---   * Shop (front left): made-up sticks and floating packs (moved by LobbyPacks), placeholders until
---     there is a shop.
+--   * Shop (front left): made-up sticks and floating packs (moved by LobbyPacks), just decoration.
+--     Opens Shop.
 --   * Trophies (back left): three cases of joke Puddle Creek trophies.
 --   * Game board: the live score and clock, hanging over the window (run by LobbyBoard).
 
@@ -444,7 +444,7 @@ local function shop(parent: Instance)
 	pack(parent, 36.9, z + 7.6, rgb(30, 110, 235), rgb(16, 58, 140))
 	pack(parent, 36.9, z - 7.6, rgb(130, 50, 225), rgb(70, 24, 130))
 	pack(parent, 36.9, z - 11.2, rgb(238, 160, 24), rgb(150, 92, 10))
-	pad(parent, 31, z, 6.6, 9, GOLD, "COMING SOON", nil)
+	pad(parent, 31, z, 6.6, 9, GOLD, "SHOP", "Shop")
 end
 
 local AWARD = Color3.fromRGB(232, 176, 58)
