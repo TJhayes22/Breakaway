@@ -1,8 +1,9 @@
 --!strict
 -- PackScreen (client only; "Packs" in Screens): your unopened packs, and opening them
 -- (docs/PROGRESSION_PLAN.md §16). The chosen pack stands frozen in a block of ice (PackStage).
--- Every click fires a puck at it; the cracks climb through the rarity colors up to what's
--- inside, and better things take more hits.
+-- Every click fires a puck at it; any hit can step the cracks' color up a rarity, and after
+-- the last one the ice holds the color of what's inside, then bursts. Every pack takes HITS hits,
+-- so counting them gives nothing away.
 --
 -- The first puck asks the server (ReplicatedStorage.OpenPack), which rolls and pays right away.
 -- The rest only shows it, so leaving halfway loses nothing.
@@ -26,9 +27,10 @@ local Screens = require(script.Parent:WaitForChild("Screens"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local SHOT_GAP = 0.22 -- s between two pucks
-local HITS = { 3, 3, 4, 5 } -- by rarity; biscuits and XP take 3
+local HITS = 4 -- as many as there are rarities
+local HOLD = 0.55 -- s the ice glows in its final color before it bursts
 local RARITIES = { "Uncommon", "Rare", "Epic", "Legendary" }
-local KINDS = { stick = "STICK", tape = "TAPE", card = "PLAYER CARD" }
+local KINDS = { face = "FACE", stick = "STICK", tape = "TAPE", card = "PLAYER CARD" }
 local BISCUIT = Color3.fromRGB(240, 180, 85)
 local XP = Color3.fromRGB(70, 190, 235)
 
@@ -127,7 +129,8 @@ local chosen = ""
 local run = 0 -- goes up with every new pack or on closing, so an older opening stops
 local hits, lastShot, inAir = 0, 0, 0
 local result: Result? = nil
-local plan: { Color3 }? = nil
+type Step = { color: Color3, rarity: string? } -- rarity: it just stepped up to this one
+local plan: { Step }? = nil
 local wearing = false
 local WORN = Color3.fromRGB(46, 150, 80)
 
@@ -135,7 +138,7 @@ local function worn(item: Items.Item): boolean
 	if item.kind == "tape" then
 		return player:GetAttribute("HandleTape") == item.id and player:GetAttribute("BladeTape") == item.id
 	end
-	return player:GetAttribute(if item.kind == "stick" then "StickSkin" else "Card") == item.id
+	return player:GetAttribute(if item.kind == "stick" then "StickSkin" elseif item.kind == "face" then "Face" else "Card") == item.id
 end
 
 local function percent(n: number): string
@@ -280,23 +283,28 @@ local function ready()
 	refresh()
 end
 
--- The cracks' color after each hit. The ice breaks on the last one.
-local function planFor(pack: Packs.Pack, r: Result): { Color3 }
-	local list = { PackStage.Frost }
+-- The cracks' color after each hit: from the lowest rarity in the pack up to the item's own, the
+-- steps on random hits. The last one is always the item's. Biscuits and XP stay white.
+local function planFor(pack: Packs.Pack, r: Result): { Step }
+	local list: { Step } = {}
 	local found = if r.item then Items.find(r.item) else nil
 	if not found then
-		return { PackStage.Frost, PackStage.Frost, PackStage.Frost }
+		for i = 1, HITS do
+			list[i] = { color = PackStage.Frost }
+		end
+		return list
 	end
 	local order = Items.Rarity[found.rarity].order
-	local least = order
+	local now = order
 	for rarity in pack.odds do
-		least = math.min(least, Items.Rarity[rarity].order)
+		now = math.min(now, Items.Rarity[rarity].order)
 	end
-	for i = least, order do
-		table.insert(list, Items.Rarity[RARITIES[i]].color)
-	end
-	while #list < HITS[order] do
-		table.insert(list, 2, list[2])
+	for i = 1, HITS do
+		-- Steps left over the hits left, so they're all done by the last one.
+		local up = i > 1 and math.random() < (order - now) / (HITS - i + 1)
+		now += if up then 1 else 0
+		local rarity = RARITIES[now]
+		list[i] = { color = Items.Rarity[rarity].color, rarity = if up then rarity else nil }
 	end
 	return list
 end
@@ -376,32 +384,33 @@ local function land(aim: Vector3)
 		return
 	end
 	hits += 1
-	local colors = plan
-	local color = if colors then colors[hits] else PackStage.Frost
-	local before = if colors and hits > 1 then colors[hits - 1] else PackStage.Frost
-	if colors and result and hits >= #colors then
-		local r = result
-		local this = run
-		local big = #colors > 3
-		phase = "Break"
-		light(color:Lerp(Ui.White, 0.4), if big then 0.8 else 0.4, if big then 0.8 else 0.3)
-		PackStage.shatter(aim, color, big)
-		task.delay(if big then 0.95 else 0.45, function()
-			if this == run and phase == "Break" then
-				showPrize(r, false)
-			end
-		end)
+	local steps = plan
+	local step: Step = if steps then steps[hits] else { color = PackStage.Frost }
+	local color = step.color
+	PackStage.crack(aim, color, hits)
+	if step.rarity then
+		light(color, 0.3, 0.4)
+		say(string.upper(step.rarity) .. "!", color:Lerp(Ui.White, 0.3))
+	end
+	local r = result
+	if not (steps and r and hits >= #steps) then
 		return
 	end
-	PackStage.crack(aim, color, hits)
-	if color ~= before then
-		light(color, 0.22, 0.35)
-	end
-	if hits == 3 then -- anything common would be open by now
-		say("IT'S HOLDING!", color:Lerp(Ui.White, 0.45))
-	elseif hits == 4 then
-		say("ONE MORE!", color:Lerp(Ui.White, 0.45))
-	end
+	local this = run
+	local found = if r.item then Items.find(r.item) else nil
+	local big = found ~= nil and Items.Rarity[found.rarity].order >= 3
+	phase = "Break"
+	task.delay(HOLD, function()
+		if this ~= run or phase ~= "Break" then
+			return
+		end
+		light(color:Lerp(Ui.White, 0.4), if big then 0.8 else 0.4, if big then 0.8 else 0.3)
+		PackStage.shatter(aim, color, big)
+		task.wait(if big then 0.95 else 0.45)
+		if this == run and phase == "Break" then
+			showPrize(r, false)
+		end
+	end)
 end
 
 local function shoot(at: Vector2?)
@@ -489,6 +498,8 @@ wear.Activated:Connect(function()
 		handleTape = player:GetAttribute("HandleTape"),
 		bladeTape = player:GetAttribute("BladeTape"),
 		card = player:GetAttribute("Card"),
+		face = player:GetAttribute("Face"),
+		skin = player:GetAttribute("Skin"),
 	} :: { [string]: any }
 	if found.kind == "tape" then
 		look.handleTape, look.bladeTape = found.id, found.id

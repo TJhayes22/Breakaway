@@ -16,8 +16,9 @@
 -- Blender body (tools/blender/export_character.py, one mesh per paint slot) and keeps its
 -- offset from Origin. Its "Paint" attribute says how it's colored here: a kit key (Jersey,
 -- Pants, Hem, Wide, Thin, Collar, Shell, Trim) takes the color from the skater's team kit
--- (Config.Look.Kits, by the skater's "Team" attribute); Skin, Face (skin color under its
--- face texture), Dark, Metal and Glass are the same for everyone. Its "Slot" attribute names
+-- (Config.Look.Kits, by the skater's "Team" attribute); Skin and Face take the
+-- skater's own skin color ("Skin" attribute, SkinTone; the face is a picture over it, "Face"
+-- attribute, FaceArt); Dark, Metal and Glass are the same for everyone. Its "Slot" attribute names
 -- the cosmetic slot it belongs to (Jersey, Pants, Head, Face, Helmet); later cosmetics swap a
 -- slot's pieces or colors.
 --
@@ -42,8 +43,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Config)
+local SkinTone = require(ReplicatedStorage.SkinTone)
 local CorrectionSmoothing = require(script.Parent:WaitForChild("CorrectionSmoothing"))
 local JerseyLettering = require(script.Parent:WaitForChild("JerseyLettering"))
+local FaceArt = require(script.Parent:WaitForChild("FaceArt"))
 local SkaterPose = require(script.Parent:WaitForChild("SkaterPose"))
 local GoaliePose = require(script.Parent:WaitForChild("GoaliePose"))
 local MyPuck = require(script.Parent:WaitForChild("MyPuck"))
@@ -87,19 +90,18 @@ local function lookOnly(p: BasePart)
 end
 
 -- Colors one piece by its Paint attribute. Kit pieces are listed so a team change can
--- recolor them (the kit's color is set by recolor in build).
+-- recolor them (the kit's color is set by recolor in build, the skin's and the face by dressHead).
 local function paint(p: BasePart, kitParts: { BasePart })
 	local kind = p:GetAttribute("Paint")
 	p.Material = Enum.Material.SmoothPlastic
 	if kind == "Face" then
-		p.Color = L.Skin -- shows through the face texture's clear parts
 		return
 	end
 	if p:IsA("MeshPart") then
 		p.TextureID = ""
 	end
 	if kind == "Skin" then
-		p.Color = L.Skin
+		return
 	elseif kind == "Dark" then
 		p.Color = L.Dark
 	elseif kind == "Metal" then
@@ -295,6 +297,22 @@ local function build(skater: Model, root: BasePart): Look
 		letter()
 	end
 	recolor()
+	-- Goalies have neither attribute: the default face and skin.
+	local function dressHead()
+		local color = SkinTone.color(skater:GetAttribute("Skin"))
+		for _, piece in pieces do
+			local kind = piece.part:GetAttribute("Paint")
+			if kind == "Skin" or kind == "Face" then
+				piece.part.Color = color
+			end
+			if kind == "Face" then
+				FaceArt.wear(piece.part, skater:GetAttribute("Face"))
+			end
+		end
+	end
+	dressHead()
+	table.insert(look.conns, skater:GetAttributeChangedSignal("Skin"):Connect(dressHead))
+	table.insert(look.conns, skater:GetAttributeChangedSignal("Face"):Connect(dressHead))
 	table.insert(look.conns, skater:GetAttributeChangedSignal("Team"):Connect(recolor))
 	table.insert(look.conns, skater:GetAttributeChangedSignal("JerseyName"):Connect(letter))
 	table.insert(look.conns, skater:GetAttributeChangedSignal("JerseyNumber"):Connect(letter))

@@ -1,6 +1,6 @@
 --!strict
 -- PlayerProfile: each player's saved data (docs/CHARACTER_PLAN.md §18, PROGRESSION_PLAN.md §10).
--- Server only: the jersey, the look (StickCosmetics, TapeCosmetics and CardCosmetics ids), the
+-- Server only: the jersey, the look (StickCosmetics, TapeCosmetics, CardCosmetics and FaceCosmetics ids, SkinTone), the
 -- tutorial, XP, biscuits ("coins" in code), the items they own (Items keys)
 -- and their unopened packs (Packs ids).
 --
@@ -50,6 +50,8 @@ export type Profile = {
 	handleTape: string?,
 	bladeTape: string?,
 	card: string?,
+	face: string?,
+	skin: string?, -- a SkinTone
 	tutorial: string?, -- "skipped", "started" or "done"; nil = never asked
 	xp: number,
 	coins: number,
@@ -87,7 +89,7 @@ type Entry = {
 	leaving: boolean,
 }
 
-local LOOK = { stick = true, handleTape = true, bladeTape = true, card = true }
+local LOOK = { stick = true, handleTape = true, bladeTape = true, card = true, face = true, skin = true }
 
 local STORE = "PlayerProfiles"
 local VERSION = 1

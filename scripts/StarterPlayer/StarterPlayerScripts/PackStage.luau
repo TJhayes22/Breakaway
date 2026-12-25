@@ -15,6 +15,8 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Config)
 local Items = require(ReplicatedStorage.Items)
 local Levels = require(ReplicatedStorage.Levels)
+local SkinTone = require(ReplicatedStorage.SkinTone)
+local FaceArt = require(script.Parent:WaitForChild("FaceArt"))
 local PackArt = require(script.Parent:WaitForChild("PackArt"))
 local PackSounds = require(script.Parent:WaitForChild("PackSounds"))
 local PlayerCard = require(script.Parent:WaitForChild("PlayerCard"))
@@ -35,7 +37,7 @@ local PRIZE = V(0, 3.35, 2.4) -- where the pack and what's inside are shown
 local COLUMNS, ROWS = 6, 7 -- the cracks and shards
 local FLIGHT = 0.16 -- s a puck takes to the ice
 local GRAVITY = 42
-local PUCKS = 5
+local PUCKS = 4 -- one for each hit (PackScreen's HITS)
 local ICE = RGB(176, 216, 240)
 PackStage.Frost = RGB(200, 236, 255) -- the cracks before they take a color
 
@@ -83,6 +85,14 @@ local links: { [number]: { number } } = {}
 local cracks: { Crack } = {}
 local cracked: { [string]: boolean } = {}
 local tint, tintGoal, heat = PackStage.Frost, PackStage.Frost, 0
+
+-- Neon brightens the weaker channels too, so blue would look turquoise: a deeper color to draw
+-- it with. The stronger the color, the deeper; white stays white.
+local function forNeon(color: Color3): Color3
+	local _, s = color:ToHSV()
+	local power = 1 + 1.6 * s
+	return Color3.new(color.R ^ power, color.G ^ power, color.B ^ power)
+end
 
 -- ---------------------------------------------------------------- the rink
 local function buildRink(): Folder
@@ -633,6 +643,53 @@ local function makeStick(attributes: { [string]: any }): Prize
 	}
 end
 
+-- The face on a big head in a blue helmet, in their own skin color. No visor, so nothing covers it.
+local HEAD_SCALE = 3.6
+local function makeHead(id: string): Prize
+	local model = Instance.new("Model")
+	model.Name = "PackPrize"
+	local kit = Config.Look.Kits.Home :: { [string]: any }
+	for _, src in ReplicatedStorage.SkaterParts.Skater:GetChildren() do
+		local slot = src:GetAttribute("Slot")
+		if src:IsA("BasePart") and (slot == "Head" or slot == "Face" or slot == "Helmet") and src.Name ~= "Visor" then
+			local p = src:Clone()
+			local paint = p:GetAttribute("Paint")
+			p.Anchored = true
+			p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+			p.Material = Enum.Material.SmoothPlastic
+			if paint == "Skin" or paint == "Face" then
+				p.Color = SkinTone.color(player:GetAttribute("Skin"))
+			else
+				p.Color = kit[paint] or (if paint == "Metal" then Config.Look.Metal else Config.Look.Dark)
+			end
+			if paint == "Face" then
+				FaceArt.wear(p, id)
+			elseif p:IsA("MeshPart") then
+				p.TextureID = ""
+			end
+			p.Parent = model
+			if slot == "Head" then
+				model.PrimaryPart = p
+				p.PivotOffset = p.CFrame.Rotation:Inverse() -- turns with the face at -Z
+			end
+		end
+	end
+	model:ScaleTo(HEAD_SCALE)
+	model:PivotTo(CFrame.new(BACKSTAGE))
+	model.Parent = folder
+	return {
+		model = model,
+		start = function()
+			local began = clock
+			steps.prize = function(t)
+				local share = ease((clock - began) / 1.1)
+				local turn = math.pi + (1 - share) * -9 + 0.4 * math.sin((clock - began) * 0.9) * share
+				model:PivotTo(CFrame.new(AT + PRIZE + V(0, 0.1 - 1.4 * (1 - share) + 0.07 * math.sin(t * 1.6), 0)) * CFrame.Angles(0, turn, 0))
+			end
+		end,
+	}
+end
+
 -- Their player card, as a real card.
 local function makeCard(id: string): Prize
 	local w, h = PlayerCard.Width / 78, PlayerCard.Height / 78
@@ -641,6 +698,8 @@ local function makeCard(id: string): Prize
 		StickSkin = player:GetAttribute("StickSkin"),
 		HandleTape = player:GetAttribute("HandleTape"),
 		BladeTape = player:GetAttribute("BladeTape"),
+		Face = player:GetAttribute("Face"),
+		Skin = player:GetAttribute("Skin"),
 		JerseyName = player:GetAttribute("JerseyName"),
 		JerseyNumber = player:GetAttribute("JerseyNumber"),
 	})
@@ -791,6 +850,7 @@ local made: Prize? = nil -- waiting out of sight
 local function make(item: string): Prize
 	local found = Items.find(item) :: Items.Item
 	return if found.kind == "card" then makeCard(found.id)
+		elseif found.kind == "face" then makeHead(found.id)
 		elseif found.kind == "tape" then makeStick({ HandleTape = found.id, BladeTape = found.id })
 		else makeStick({ StickSkin = found.id })
 end
@@ -997,13 +1057,13 @@ RunService:BindToRenderStep("PackStage", Enum.RenderPriority.Camera.Value + 2, f
 				local tip = c.a:Lerp(c.b, share)
 				local size = (tip - c.a).Magnitude
 				c.part.Transparency = 0
-				c.part.Color = tint:Lerp(WHITE, 0.04 + 0.1 * pulse)
+				c.part.Color = forNeon(tint):Lerp(WHITE, 0.08 * pulse)
 				c.part.Size = V(c.wide, c.wide, size + c.wide * 0.6)
 				c.part.CFrame = CFrame.lookAt(home + (c.a + tip) / 2 + V(0, 0, 0.02), home + tip + V(0, 0, 0.02), V(0, 0, 1))
 			end
 		end
 		if core and shell and glow then
-			core.Color = ICE:Lerp(tint, math.min(1, heat * 2))
+			core.Color = ICE:Lerp(forNeon(tint), math.min(1, heat * 2))
 			core.Transparency = 0.84 - heat * (0.3 + 0.15 * pulse)
 			shell.Color = ICE:Lerp(tint, heat * 0.7)
 			glow.Color = tint

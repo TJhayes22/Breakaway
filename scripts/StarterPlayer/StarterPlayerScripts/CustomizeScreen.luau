@@ -1,6 +1,6 @@
 --!strict
 -- CustomizeScreen (client only; "Customize" in Screens): your hockey player in a plain grey
--- jersey, with your name, number, stick and tape (docs/LOBBY_PLAN.md, L1). Drag to look around
+-- jersey, with your name, number, stick, tape, face and skin color (docs/LOBBY_PLAN.md, L1). Drag to look around
 -- it. The Card tab shows your player card instead (PlayerCard).
 -- What you don't own yet (Items) has a lock: you can look at it here, but not save it.
 --
@@ -19,11 +19,14 @@ local UserInputService = game:GetService("UserInputService")
 
 local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
 local Config = require(ReplicatedStorage.Config)
+local FaceCosmetics = require(ReplicatedStorage.FaceCosmetics)
 local Items = require(ReplicatedStorage.Items)
 local JerseyRules = require(ReplicatedStorage.JerseyRules)
 local Levels = require(ReplicatedStorage.Levels)
+local SkinTone = require(ReplicatedStorage.SkinTone)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
 local TapeCosmetics = require(ReplicatedStorage.TapeCosmetics)
+local ColorWheel = require(script.Parent:WaitForChild("ColorWheel"))
 local PlayerCard = require(script.Parent:WaitForChild("PlayerCard"))
 local PreviewSkater = require(script.Parent:WaitForChild("PreviewSkater"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -31,7 +34,10 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local AT = Vector3.new(0, Config.Rink.IceY, -260) -- the stage, well behind the lobby
 local FOV, DISTANCE = 40, 14
 local TAPE_DISTANCE = 9.5 -- closer, to see the tape
+local FACE_DISTANCE = 3.5
+local BODY_Y, FACE_Y = 2.7, 4.85 -- the height the camera looks at
 local FRONT, BACK = math.rad(-32), math.rad(180) -- the camera's side: 0 = straight in front
+local FACE_FRONT = math.rad(-14)
 local DRAG = 0.008 -- radians per pixel
 local ROW = 48
 local PAGE_Y, LIST_H = 252, 5.5 * ROW -- a half row shows there is more to scroll to
@@ -43,7 +49,7 @@ local remote = ReplicatedStorage:WaitForChild("SaveLook") :: RemoteFunction
 local stage: Folder? = nil
 local skater: Model? = nil
 local yaw, yawGoal = FRONT, FRONT
-local distance = DISTANCE
+local distance, lookY = DISTANCE, BODY_Y
 local before: CFrame? = nil -- the lobby view, put back on closing
 
 local still = PreviewSkater.still
@@ -70,7 +76,7 @@ end
 
 local dress: () -> ()
 local function onShow()
-	yaw, yawGoal, distance = FRONT, FRONT, DISTANCE
+	yaw, yawGoal, distance, lookY = FRONT, FRONT, DISTANCE, BODY_Y
 	before = workspace.CurrentCamera.CFrame
 	stage = buildStage()
 	skater = PreviewSkater.build("Preview", AT, { StickSkin = player:GetAttribute("StickSkin") })
@@ -102,15 +108,21 @@ local nameBox = Ui.input(panel, "NameBox", "Your name", 24, 86, W - 48)
 Ui.text(panel, "NumberHead", "Number", 15, 24, 138, 150, Ui.Gray)
 local numberBox = Ui.input(panel, "NumberBox", "0-99", 24, 162, 90)
 -- What's picked, by the look's field (JerseyService).
-local KIND = { stick = "stick", handleTape = "tape", bladeTape = "tape", card = "card" } -- of item
+local KIND = { stick = "stick", handleTape = "tape", bladeTape = "tape", card = "card", face = "face", skin = "skin" } -- of item
 local picked: { [string]: string } = {
 	stick = StickCosmetics.DefaultId,
 	handleTape = TapeCosmetics.DefaultId,
 	bladeTape = TapeCosmetics.DefaultId,
 	card = CardCosmetics.DefaultId,
+	face = FaceCosmetics.DefaultId,
+	skin = SkinTone.DefaultId,
 }
-local rings: { [string]: { [string]: UIStroke } } = { stick = {}, handleTape = {}, bladeTape = {}, card = {} }
+local rings: { [string]: { [string]: UIStroke } } = { stick = {}, handleTape = {}, bladeTape = {}, card = {}, face = {}, skin = {} }
 local locks: { { button: TextButton, lock: Frame, field: string, id: string } } = {}
+local tab = "Stick"
+local function front(): number
+	return if tab == "Face" then FACE_FRONT else FRONT
+end
 -- lockAt = x, y and size of the lock.
 local function pickable(b: TextButton, field: string, id: string, lockAt: Vector3)
 	if Items.of(KIND[field], id) then
@@ -126,21 +138,20 @@ local function pickable(b: TextButton, field: string, id: string, lockAt: Vector
 	rings[field][id] = ring
 	b.Activated:Connect(function()
 		picked[field] = id
-		yawGoal = FRONT
+		yawGoal = front()
 		dress()
 	end)
 end
 
--- Three tabs share the space under the number.
-local tab = "Stick"
+-- Four tabs share the space under the number.
 local pages: { [string]: GuiObject } = {}
 local tabs: { [string]: TextButton } = {}
-for i, name in { "Stick", "Tape", "Card" } do
-	local b = Ui.button(panel, name .. "Tab", string.upper(name), 14, 24 + (i - 1) * 99, 212, 94, 32, Ui.Mid)
+for i, name in { "Stick", "Tape", "Face", "Card" } do
+	local b = Ui.button(panel, name .. "Tab", string.upper(name), 14, 24 + (i - 1) * 74, 212, 70, 32, Ui.Mid)
 	tabs[name] = b
 	b.Activated:Connect(function()
 		tab = name
-		yawGoal = FRONT
+		yawGoal = front()
 		dress()
 	end)
 end
@@ -199,6 +210,47 @@ for part, field in { "handleTape", "bladeTape" } do
 	end
 end
 
+-- The faces, drawn on your skin color, and the skin color itself.
+local facePage = Ui.box(panel, "Faces", 24, PAGE_Y, W - 48, LIST_H, Ui.Dark)
+facePage.BackgroundTransparency = 1
+pages.Face = facePage
+local faceButtons: { [any]: TextButton } = {}
+for i, face in Items.sorted(FaceCosmetics.List) do
+	local column, row = (i - 1) % 4, (i - 1) // 4
+	local b = Ui.button(facePage, face.id, "", 12, 2 + column * 73, 2 + row * 47, 69, 42, Ui.Mid)
+	b.AutoButtonColor = false
+	local picture = Instance.new("ImageLabel")
+	picture.Name = "Picture"
+	picture.BackgroundTransparency = 1
+	picture.Image = face.picture
+	picture.Position = UDim2.fromOffset(1, 0)
+	picture.Size = UDim2.fromOffset(67, 40)
+	picture.Parent = b
+	if face.rarity then
+		Ui.box(b, "Rarity", 19, 37, 31, 3, Items.Rarity[face.rarity].color, 2)
+	end
+	pickable(b, "face", face.id, Vector3.new(53, 3, 13))
+	faceButtons[face] = b
+end
+local faceName = Ui.text(facePage, "FaceName", "", 14, 0, 143, 292, nil, Ui.Middle)
+local setSkin: (string) -> ()
+local wheel = ColorWheel.new(facePage, 0, 168, 94, function(color)
+	setSkin(SkinTone.from(color))
+end)
+Ui.text(facePage, "SkinHead", "Skin color", 14, 108, 166, 100, Ui.Gray)
+for i, id in SkinTone.Quick do
+	local b = Ui.button(facePage, "Skin_" .. id, "", 12, 108 + (i - 1) % 6 * 31, 217 + (i - 1) // 6 * 25, 27, 21, SkinTone.color(id))
+	pickable(b, "skin", id, Vector3.zero)
+	b.Activated:Connect(function()
+		wheel.set(SkinTone.color(id))
+	end)
+end
+setSkin = function(id: string)
+	picked.skin = id
+	yawGoal = front()
+	dress()
+end
+
 -- Your card, where your player stands, as it shows when you score.
 local card: PlayerCard.Card? = nil
 local cardLook = "" -- the look its picture was taken of
@@ -240,7 +292,7 @@ RunService.RenderStepped:Connect(function()
 		-- A stick's design can come a moment after it's picked: take the picture again.
 		local stick = workspace.StickLooks:FindFirstChild(skater.Name)
 		local shaft = stick and stick:FindFirstChild("Shaft") :: BasePart?
-		local look = table.concat({ picked.stick, picked.handleTape, picked.bladeTape, if stick then #stick:GetDescendants() else 0, if shaft then shaft.Material.Name else "" }, " ")
+		local look = table.concat({ picked.stick, picked.handleTape, picked.bladeTape, picked.face, picked.skin, if stick then #stick:GetDescendants() else 0, if shaft then shaft.Material.Name else "" }, " ")
 		if look ~= cardLook and stick then
 			cardLook = look
 			now.pose(skater)
@@ -260,7 +312,7 @@ tip.TextStrokeTransparency = 0.6
 
 -- The first picked thing they don't own.
 local function notOwned(): Items.Item?
-	for _, field in { "stick", "handleTape", "bladeTape", "card" } do
+	for _, field in { "stick", "handleTape", "bladeTape", "card", "face" } do
 		if not Items.owns(player, KIND[field], picked[field]) then
 			return Items.of(KIND[field], picked[field])
 		end
@@ -280,7 +332,17 @@ dress = function()
 		skater:SetAttribute("StickSkin", picked.stick)
 		skater:SetAttribute("HandleTape", picked.handleTape)
 		skater:SetAttribute("BladeTape", picked.bladeTape)
+		skater:SetAttribute("Face", picked.face)
+		skater:SetAttribute("Skin", picked.skin)
 	end
+	local color = SkinTone.color(picked.skin)
+	for item, b in faceButtons do
+		b.BackgroundColor3 = color;
+		(b:FindFirstChild("Picture") :: ImageLabel).ImageColor3 = FaceCosmetics.tint(item, color)
+	end
+	local face = FaceCosmetics.get(picked.face)
+	faceName.Text = face.displayName
+	faceName.TextColor3 = if face.rarity then Items.Rarity[face.rarity].color else Ui.White
 	for field, byId in rings do
 		for id, ring in byId do
 			ring.Enabled = id == picked[field]
@@ -324,6 +386,9 @@ gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 		picked.handleTape = TapeCosmetics.get(player:GetAttribute("HandleTape")).id
 		picked.bladeTape = TapeCosmetics.get(player:GetAttribute("BladeTape")).id
 		picked.card = CardCosmetics.get(player:GetAttribute("Card")).id
+		picked.face = FaceCosmetics.get(player:GetAttribute("Face")).id
+		picked.skin = SkinTone.get(player:GetAttribute("Skin")).id
+		wheel.set(SkinTone.color(picked.skin))
 		dress()
 	else
 		dropCard()
@@ -386,8 +451,11 @@ RunService:BindToRenderStep("CustomizeCamera", Enum.RenderPriority.Camera.Value 
 		return
 	end
 	yaw += (yawGoal - yaw) * (1 - math.exp(-dt / 0.15))
-	distance += ((if tab == "Tape" then TAPE_DISTANCE else DISTANCE) - distance) * (1 - math.exp(-dt / 0.2))
-	local target = AT + Vector3.new(0, 2.7, 0)
+	local ease = 1 - math.exp(-dt / 0.2)
+	local close = tab == "Face" and yawGoal ~= BACK -- all of you while you type a name
+	distance += ((if close then FACE_DISTANCE elseif tab == "Tape" then TAPE_DISTANCE else DISTANCE) - distance) * ease
+	lookY += ((if close then FACE_Y else BODY_Y) - lookY) * ease
+	local target = AT + Vector3.new(0, lookY, 0)
 	local from = target + Vector3.new(math.sin(yaw), 0.12, -math.cos(yaw)) * distance
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = FOV

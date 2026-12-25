@@ -205,7 +205,7 @@ The rarity columns apply when it isn't biscuits.
 - The server decides and pays before the opening plays, so leaving halfway loses nothing.
 
 ## 17. Stage 3, part 3 as built: the opening (2026-12-24)
-- The idea (user OK): the pack is frozen in a block at center ice, each click fires a puck at it. The cracks start white and climb green, blue, purple, gold up to the rarity inside. Biscuits, Uncommon and Rare take 3 hits, Epic 4, Legendary 5. Then the ice shatters, the pack tears open and the item floats in front of turning rays.
+- The idea (user OK): the pack is frozen in a block at center ice, each click fires a puck at it. Every pack takes 4 hits (since 2026-12-24; was 3 to 5 by rarity). The cracks start at the pack's lowest rarity and can step up on any later hit, with the rarity's name; after the last hit the ice holds the item's own color for 0.55 s. Biscuits and XP stay white. Then the ice shatters, the pack tears open and the item floats in front of turning rays.
 - Every pack has its own look (`PackArt`): First red, white and blue; Rookie steel blue; Puddle Creek a sunset over the creek; Pro black with a red slash; Gold foil.
 - `PackScreen` is the menu (PACKS button in the lobby, odds shown for each pack, SKIP, WEAR IT, NEXT PACK), `PackStage` the 3D scene, `PackSounds` the sounds, `PreviewSkater` the skater or stick on display (Customize uses it too).
 - A ViewportFrame isn't drawn on a SurfaceGui in the world: the card's SurfaceGui is in PlayerGui with the card as Adornee.

@@ -8,6 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
+local FaceCosmetics = require(ReplicatedStorage.FaceCosmetics)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
 local TapeCosmetics = require(ReplicatedStorage.TapeCosmetics)
 
@@ -25,7 +26,7 @@ Items.Rarity = {
 
 Items.List = {} :: { Item }
 local byKey: { [string]: Item } = {}
-for kind, cosmetics in { stick = StickCosmetics.List, tape = TapeCosmetics.List, card = CardCosmetics.List } :: { [string]: { any } } do
+for kind, cosmetics in { stick = StickCosmetics.List, tape = TapeCosmetics.List, card = CardCosmetics.List, face = FaceCosmetics.List } :: { [string]: { any } } do
 	for _, c in cosmetics do
 		assert(c.rarity == nil or Items.Rarity[c.rarity], "unknown rarity on " .. c.id)
 		assert(c.rarity or not c.unreleased, c.id .. " is unreleased but would be free")

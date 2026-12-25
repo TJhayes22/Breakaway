@@ -23,8 +23,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 
 local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
+local FaceCosmetics = require(ReplicatedStorage.FaceCosmetics)
 local Items = require(ReplicatedStorage.Items)
 local JerseyRules = require(ReplicatedStorage.JerseyRules)
+local SkinTone = require(ReplicatedStorage.SkinTone)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
 local TapeCosmetics = require(ReplicatedStorage.TapeCosmetics)
 local PlayerProfile = require(script.Parent.PlayerProfile)
@@ -38,6 +40,8 @@ local LOOK: { { field: string, kind: string, attribute: string, get: (any) -> { 
 	{ field = "handleTape", kind = "tape", attribute = "HandleTape", get = TapeCosmetics.get :: any },
 	{ field = "bladeTape", kind = "tape", attribute = "BladeTape", get = TapeCosmetics.get :: any },
 	{ field = "card", kind = "card", attribute = "Card", get = CardCosmetics.get :: any },
+	{ field = "face", kind = "face", attribute = "Face", get = FaceCosmetics.get :: any },
+	{ field = "skin", kind = "skin", attribute = "Skin", get = SkinTone.get :: any }, -- any color, free
 }
 
 type Jersey = { name: string, number: string }

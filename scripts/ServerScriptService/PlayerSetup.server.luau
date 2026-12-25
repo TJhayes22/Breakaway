@@ -75,7 +75,7 @@ local function buildSkater(player: Player): Model
 		root:SetAttribute("Heading", heading)
 	end
 	-- The look picked in Customize (JerseyService loads it; nil = the default).
-	for _, attribute in { "StickSkin", "HandleTape", "BladeTape", "Card" } do
+	for _, attribute in { "StickSkin", "HandleTape", "BladeTape", "Card", "Face", "Skin" } do
 		local value = player:GetAttribute(attribute)
 		if value then
 			model:SetAttribute(attribute, value)

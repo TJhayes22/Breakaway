@@ -39,7 +39,7 @@ Play is first person, so where an item is *seen* decides how much work it deserv
 - Toppers stay small and don't change what can be hit. Nothing on your helmet or visor changes your own view.
 - Goal effects only play after the goal, while play is stopped.
 
-## 4. The launch set: 25 items and 8 titles
+## 4. The launch set: 31 items and 8 titles
 **Sticks (10)**
 | Item | Rarity | The idea |
 |---|---|---|
@@ -67,11 +67,18 @@ Play is first person, so where an item is *seen* decides how much work it deserv
 | Fogged Up | Uncommon | Steamed-up glass with a smiley drawn by finger |
 | Fishbowl | Epic | A round glass bowl, half full, with a goldfish that swims as you skate |
 
-**Faces (2)**
+**Faces (8, and 4 free)**: how they're built is in §7
 | Item | Rarity | The idea |
 |---|---|---|
+| Classic, Game Face, Smirk, 6 AM Practice | Free | A choice for everyone from the start |
 | Lost a Tooth | Uncommon | A proud grin with a gap and a bandage |
 | Cocoa Mustache | Uncommon | Caught straight from the snack bar |
+| Brain Freeze | Uncommon | Drank the slushie too fast |
+| Playoff Beard | Uncommon | Can't shave until the season ends |
+| Took a Puck | Rare | Big shiner, seeing spirals, still playing |
+| Nacho Thief | Rare | The evidence is all over their face |
+| Scoreboard | Epic | Made of scoreboard bulbs; it blinks |
+| Cold Fire | Legendary | Burning blue eyes; the flames move and glow |
 
 **Goal effects (2)**
 | Item | Rarity | The idea |
@@ -107,7 +114,7 @@ Play is first person, so where an item is *seen* decides how much work it deserv
 | Employee of the Month | All three daily tasks on 30 days |
 | Puddle Creek Legend | Level 50 |
 
-Without the titles that's 10 Uncommon, 8 Rare, 5 Epic and 2 Legendary. Free from the start: Classic Wood, Black & White, the clear visor, the default face.
+Without the titles that's 12 Uncommon, 10 Rare, 6 Epic and 3 Legendary. Free from the start: Classic Wood, Black & White, the clear visor, four faces and any skin color.
 
 **A new player's first pack (level 2) always gives a cosmetic, any of them** by the usual odds (user, 2026-12-23).
 
@@ -122,3 +129,13 @@ Order: **the 10 sticks**, then goal effects and player cards, then toppers, viso
 
 ## 6. After launch
 Puck trails (goal replays only), then seasonal sets every couple of months (winter, playoffs, summer rink), and more of every kind.
+
+## 7. Faces and skin color as built (2026-12-24)
+- The user approved all 12 pictures, four free ones and a free skin color picker with a color wheel.
+- `FaceCosmetics` lists the faces, `SkinTone` checks skin colors (six hex digits). They're saved and checked like sticks (`face`, `skin`; skater attributes `Face`, `Skin`).
+- **Pictures:** drawn by `tools/art_faces.py`, uploaded as 20 images. In the game they're SurfaceAppearances in `ReplicatedStorage.SkaterParts.Faces.<id>` ("1", "2" ...), which exist only in the place file, not in `scripts/`.
+- `FaceArt` puts a face on a head and moves the ones that move, also on replay copies and player cards.
+- Customize has a Face tab: 12 faces, the wheel (`ColorWheel`), a brightness bar and 12 quick colors.
+- **Limits:** skin can't go darker than 32% brightness, or the eyes and mouth disappear. The beard and cocoa are drawn darker on dark skin (`FaceCosmetics.tint`). Goalies and bots keep the classic face and default skin.
+- **Tested in Studio:** wheel drag, saving, refused items and colors, a face from a pack, WEAR IT, a goal with card and replay.
+- **Not tested:** phones, real saves, a published game.
