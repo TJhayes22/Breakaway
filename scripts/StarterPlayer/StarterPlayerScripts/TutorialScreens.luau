@@ -10,7 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Screens = require(script.Parent:WaitForChild("Screens"))
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local player = Players.LocalPlayer
 local state = ReplicatedStorage:WaitForChild("Tutorial")
@@ -18,19 +18,19 @@ local joinPractice = ReplicatedStorage:WaitForChild("JoinPractice") :: RemoteFun
 local skipOffer = ReplicatedStorage:WaitForChild("TutorialSkipOffer") :: RemoteEvent
 local after = ReplicatedStorage:WaitForChild("TutorialNext") :: RemoteEvent
 
-local W, H = 460, 210
+local W, H = 580, 240
 
 -- Asking a new player.
 local going = false
-local _, offer = Ui.screen("TutorialOffer", "NEW HERE?", W, H, nil, nil, function()
+local _, offer = Kit.window("TutorialOffer", "NEW HERE?", W, H, nil, nil, function()
 	if not going then
 		skipOffer:FireServer()
 	end
 end)
-Ui.text(offer, "About", "Learn to skate, pass and shoot in about 2 minutes.", 15, 24, 60, W - 48, Ui.Gray)
-local yes = Ui.button(offer, "Play", "PLAY TUTORIAL", 20, 24, 108, 262, 64, Ui.Go)
-local no = Ui.button(offer, "Skip", "SKIP", 17, 298, 108, W - 322, 64, Ui.Mid)
-Ui.text(offer, "Later", "It's always under PLAY.", 13, 24, 180, W - 48, Ui.Gray)
+Kit.text(offer, "About", "Learn to skate, pass and shoot in about 2 minutes.", 19, 32, 76, W - 64, Kit.Gray)
+local yes = Kit.button(offer, "Play", "PLAY TUTORIAL", 19, 32, 116, 330, 66, Kit.Blue, { cut = 15 })
+local no = Kit.button(offer, "Skip", "SKIP", 16, 376, 116, W - 408, 66, Kit.Ice, { cut = 15 }, Kit.Ink)
+Kit.text(offer, "Later", "It's always under PLAY.", 16, 34, 194, W - 90, Kit.Gray)
 yes.Activated:Connect(function()
 	if going then
 		return
@@ -66,15 +66,15 @@ follow("TutorialOffer", "TutorialOffer")
 follow("PickSpot", "Spots")
 
 -- The end.
-local _, done = Ui.screen("TutorialEnd", "YOU'RE READY!", W, H, nil, function()
+local _, done = Kit.window("TutorialEnd", "YOU'RE READY!", W, H, nil, function()
 	player:SetAttribute("MenuOpen", true)
 end, function()
 	player:SetAttribute("MenuOpen", false)
 end)
-Ui.text(done, "About", "Jump into a game, or practice on your own rink first.", 15, 24, 60, W - 48, Ui.Gray)
-local jump = Ui.button(done, "JumpIn", "JUMP IN", 20, 24, 108, 200, 64, Ui.Go)
-local rink = Ui.button(done, "Practice", "PRACTICE RINK", 17, 236, 108, W - 260, 64, Ui.Mid)
-Ui.text(done, "More", "Sprint, jump and more: H shows all the controls.", 13, 24, 180, W - 48, Ui.Gray)
+Kit.text(done, "About", "Jump into a game, or practice on your own rink first.", 19, 32, 76, W - 64, Kit.Gray)
+local jump = Kit.button(done, "JumpIn", "JUMP IN", 20, 32, 116, 250, 66, Kit.Blue, { cut = 15 })
+local rink = Kit.button(done, "Practice", "PRACTICE RINK", 16, 296, 116, W - 328, 66, Kit.Ice, { cut = 15 }, Kit.Ink)
+Kit.text(done, "More", "Sprint, jump and more: H shows all the controls.", 16, 34, 194, W - 90, Kit.Gray)
 for button, where in { [jump] = "JumpIn", [rink] = "Practice" } do
 	button.Activated:Connect(function()
 		after:FireServer(where)

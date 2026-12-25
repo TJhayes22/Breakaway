@@ -12,32 +12,34 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
 local TeamSlots = require(ReplicatedStorage.TeamSlots)
 local Screens = require(script.Parent:WaitForChild("Screens"))
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local match = ReplicatedStorage:WaitForChild("Match")
 local joinPractice = ReplicatedStorage:WaitForChild("JoinPractice") :: RemoteFunction
-local W, H = 740, 476
+local W, H = 960, 548
 
 local update: () -> ()
-local _, panel = Ui.screen("Play", "PLAY", W, H, function()
+local _, panel = Kit.window("Play", "PLAY", W, H, function()
 	update()
 end)
 
 -- Left: ways to play.
-local go = Ui.button(panel, "JumpIn", "", 26, 24, 64, 300, 150, Ui.Go)
-Ui.text(go, "Name", "JUMP IN NOW", 26, 20, 40, 260)
-Ui.text(go, "About", "Pick a team and a position", 15, 20, 78, 260, Color3.fromRGB(205, 225, 255))
+local LEFT, LW = 32, 392
+local go = Kit.button(panel, "JumpIn", "", 10, LEFT, 92, LW, 150, Kit.Blue, { cut = 20 })
+Kit.title(go, "Name", "JUMP IN", 36, 28, 36, LW - 50, Kit.White)
+Kit.text(go, "About", "Pick a team and a position", 19, 30, 86, LW - 50, Kit.Pale)
 go.Activated:Connect(function()
 	Screens.open("Spots")
 end)
-do
-	local card = Ui.button(panel, "SwitchServer", "", 17, 24, 226, 300, 66, Ui.Mid)
-	Ui.text(card, "Name", "SWITCH SERVER", 17, 20, 10, 260)
-	Ui.text(card, "About", "Join a random game or pick one", 13, 20, 36, 260, Ui.Gray)
-	card.Activated:Connect(function()
-		Screens.open("Servers")
-	end)
+-- A smaller card. Returns the line under its name.
+local function card(name: string, title: string, about: string, y: number): (TextButton, TextLabel)
+	local b = Kit.button(panel, name, "", 10, LEFT, y, LW, 78, Kit.Ice, { cut = 15 })
+	Kit.title(b, "Name", title, 18, 24, 14, LW - 44)
+	return b, Kit.text(b, "About", about, 17, 24, 41, LW - 44, Kit.Gray)
 end
+card("SwitchServer", "SWITCH SERVER", "Join a random game or pick one", 256).Activated:Connect(function()
+	Screens.open("Servers")
+end)
 -- Makes `button`, on `screen`, take you to a private server of your own. `about` shows why not.
 local function goesTo(kind: string, button: TextButton, about: TextLabel, screen: string)
 	local ABOUT = about.Text
@@ -59,45 +61,51 @@ local function goesTo(kind: string, button: TextButton, about: TextLabel, screen
 		asking = false
 	end)
 end
-local function private(kind: string, title: string, ABOUT: string, y: number)
-	local card = Ui.button(panel, kind, "", 17, 24, y, 300, 66, Ui.Mid)
-	Ui.text(card, "Name", title, 17, 20, 10, 260)
-	goesTo(kind, card, Ui.text(card, "About", ABOUT, 13, 20, 36, 260, Ui.Gray), "Play")
+local function private(kind: string, title: string, about: string, y: number)
+	local b, line = card(kind, title, about, y)
+	goesTo(kind, b, line, "Play")
 end
-private("Practice", "PRACTICE RINK", "Your own private rink. Invite friends", 302)
-private("Tutorial", "TUTORIAL", "New here? Learn the basics", 378)
+private("Practice", "PRACTICE RINK", "Your own private rink. Invite friends", 346)
+private("Tutorial", "TUTORIAL", "New here? Learn the basics", 436)
 
 -- The practice area's question.
 do
-	local OW = 460
-	local _, offer = Ui.screen("PracticeOffer", "PRACTICE RINK", OW, 198)
-	local about = Ui.text(offer, "About", "Go to your own private rink? You can invite friends.", 15, 24, 60, OW - 48, Ui.Gray)
-	goesTo("Practice", Ui.button(offer, "Go", "GO TO THE RINK", 20, 24, 108, 262, 64, Ui.Go), about, "PracticeOffer")
-	Ui.button(offer, "Stay", "NOT NOW", 17, 298, 108, OW - 322, 64, Ui.Mid).Activated:Connect(function()
+	local OW = 560
+	local _, offer = Kit.window("PracticeOffer", "PRACTICE RINK", OW, 224)
+	local about = Kit.text(offer, "About", "Go to your own private rink? You can invite friends.", 19, 32, 78, OW - 64, Kit.Gray)
+	goesTo("Practice", Kit.button(offer, "Go", "GO TO THE RINK", 19, 32, 128, 310, 66, Kit.Blue, { cut = 15 }), about, "PracticeOffer")
+	Kit.button(offer, "Stay", "NOT NOW", 16, 356, 128, OW - 388, 66, Kit.Ice, { cut = 15 }, Kit.Ink).Activated:Connect(function()
 		Screens.close("PracticeOffer")
 	end)
 end
 
 -- Right: who's playing.
-local side = Ui.box(panel, "Who", 344, 64, W - 368, H - 98, Ui.Low, 8)
-local SW = W - 368
-local status = Ui.text(side, "Status", "", 16, 16, 12, SW - 32, Ui.Gray, Ui.Middle)
-local score = Ui.text(side, "Score", "", 34, 16, 34, SW - 32, nil, Ui.Middle)
+local RIGHT, RW = 456, W - 456 - 32
+local scores = Kit.plate(panel, "Scores", RIGHT, 92, RW, 150, Kit.Ink, { cut = 20 })
+local homeScore = Kit.title(scores, "Home", "", 62, 30, 38, 120, Kit.White, Kit.Middle)
+local awayScore = Kit.title(scores, "Away", "", 62, RW - 150, 38, 120, Kit.White, Kit.Middle)
+local status = Kit.text(scores, "Status", "", 17, 20, 30, RW - 40, Kit.Pale, Kit.Middle)
+local clock = Kit.title(scores, "Clock", "", 30, 140, 58, RW - 280, Kit.White, Kit.Middle)
+for i, color in { Kit.GlowBlue, Kit.GlowRed } do
+	Kit.ticks(scores, RW / 2 - 45 + (i - 1) * 50, 112, 4, 12, color)
+end
 local rows: { [string]: { [string]: TextLabel } } = {}
+local TW = (RW - 20) / 2
 for i, team in { "Home", "Away" } do
-	local x = if i == 1 then 16 else SW / 2 + 8
-	local color = if i == 1 then Ui.Home else Ui.Away
-	Ui.text(side, team, string.upper(team), 16, x, 88, SW / 2 - 24, color)
+	local x = RIGHT + (i - 1) * (TW + 20)
+	local bar = Kit.plate(panel, team, x, 258, TW, 38, if i == 1 then Kit.Blue else Kit.Red, { slant = 11 })
+	Kit.title(bar, "Name", string.upper(team), 16, 24, 7, TW - 40, Kit.White)
 	rows[team] = {}
 	for k, position in TeamSlots.Order do
-		local y = 114 + (k - 1) * 28
-		Ui.text(side, team .. position, position, 15, x, y, 30, Ui.Gray)
-		rows[team][position] = Ui.text(side, team .. position .. "Name", "", 15, x + 32, y, SW / 2 - 56)
+		local y = 302 + (k - 1) * 42
+		Kit.title(panel, team .. position, position, 14, x + 6, y + 9, 44, Kit.Gray)
+		rows[team][position] = Kit.text(panel, team .. position .. "Name", "", 19, x + 56, y + 7, TW - 62)
+		Kit.bar(panel, "Line", x, y + 41, TW, 1, Kit.Line)
 	end
 end
-Ui.text(side, "LobbyHead", "IN THE LOBBY", 13, 16, 212, SW - 32, Ui.Gray)
-local lobby = Ui.text(side, "Lobby", "", 15, 16, 232, SW - 32)
-lobby.Size = UDim2.fromOffset(SW - 32, 56)
+Kit.title(panel, "LobbyHead", "IN THE LOBBY", 13, RIGHT + 6, 446, 300, Kit.Gray)
+local lobby = Kit.text(panel, "Lobby", "", 18, RIGHT + 6, 468, RW - 12)
+lobby.Size = UDim2.fromOffset(RW - 12, 48)
 lobby.TextWrapped = true
 lobby.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -108,20 +116,23 @@ update = function()
 	for team, list in rows do
 		for position, l in list do
 			local who = slots[team].taken[position]
-			l.Text = who or "open"
-			l.TextColor3 = if who then Ui.White else Color3.fromRGB(105, 114, 130)
+			l.Text = who or "Open spot"
+			l.TextColor3 = if who then Kit.Ink else Kit.Gray
 		end
 	end
 	local state = match:GetAttribute("State")
 	if state == "Waiting" or state == nil then
-		score.Text = "- : -"
-		status.Text = if slots.Home.count + slots.Away.count > 0 then "Warming up: needs one more player" else "Nobody on the ice yet"
+		homeScore.Text, awayScore.Text = "-", "-"
+		clock.Text = "WAITING"
+		status.Text = if slots.Home.count + slots.Away.count > 0 then "Needs one more player" else "Nobody on the ice yet"
 	else
-		score.Text = string.format("%d : %d", match:GetAttribute("HomeScore") or 0, match:GetAttribute("AwayScore") or 0)
+		homeScore.Text = tostring(match:GetAttribute("HomeScore") or 0)
+		awayScore.Text = tostring(match:GetAttribute("AwayScore") or 0)
 		local ends = (match:GetAttribute("ClockEndsAt") :: number?) or 0
 		local left = if ends > 0 then ends - workspace:GetServerTimeNow() else (match:GetAttribute("ClockLeft") :: number?) or 0
 		local sec = math.max(0, math.ceil(left))
-		status.Text = STATES[state] or string.format("Period %d of %d   %d:%02d", match:GetAttribute("Period") or 1, Config.Match.Periods, sec // 60, sec % 60)
+		status.Text = STATES[state] or string.format("Period %d of %d", match:GetAttribute("Period") or 1, Config.Match.Periods)
+		clock.Text = string.format("%d:%02d", sec // 60, sec % 60)
 	end
 	local names = {}
 	for _, p in Players:GetPlayers() do

@@ -1,7 +1,8 @@
 --!strict
 -- ProgressHud (client only): your level, XP and biscuits (docs/PROGRESSION_PLAN.md §8).
---   * In the lobby, along the top: level, XP bar and biscuits (player attributes XP and Coins),
---     and the DAILY (DailyScreen) and PACKS (PackScreen) buttons.
+--   * In the lobby, top left: your name, level, XP bar and biscuits (player attributes XP and
+--     Coins), and the DAILY (DailyScreen) and PACKS (PackScreen) buttons. Not on the right:
+--     Roblox's own player list is there.
 --   * During a match only a short "+20 XP" for a goal, an assist or a finished daily task.
 --   * After the final score: what the match paid, line by line, with the bar filling up.
 -- The last two come from the server (RemoteEvent Rewards, ServerScriptService.Rewards).
@@ -16,7 +17,7 @@ local Items = require(ReplicatedStorage.Items)
 local DailyScreen = require(script.Parent:WaitForChild("DailyScreen"))
 local PackScreen = require(script.Parent:WaitForChild("PackScreen"))
 local Screens = require(script.Parent:WaitForChild("Screens"))
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local TOAST_TIME = 2.2 -- s
 local SUMMARY_TIME = 7.6 -- s; the final score stays 8
@@ -27,11 +28,7 @@ local GOLD = Color3.fromRGB(255, 214, 90)
 local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("Rewards") :: RemoteEvent
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "ProgressHud"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 19 -- over the menu screens, for the tutorial's toast
+local gui = Kit.screenGui("ProgressHud", 19) -- over the menu screens, for the tutorial's toast
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local function commas(n: number): string
@@ -46,12 +43,11 @@ end
 type Bar = { set: (xp: number) -> number }
 -- A level chip and an XP bar.
 local function levelBar(parent: Frame, x: number, y: number, w: number): Bar
-	local chip = Ui.box(parent, "Level", x, y, 46, 30, Ui.Go, 7)
-	local level = Ui.text(chip, "Number", "1", 18, 0, 3, 46, nil, Ui.Middle)
-	local back = Ui.box(parent, "Bar", x + 56, y + 5, w - 56, 20, Ui.Mid, 7)
-	local fill = Ui.box(back, "Fill", 0, 0, 0, 20, Ui.Go, 7)
-	local amount = Ui.text(back, "Amount", "", 13, 0, 0, w - 56, nil, Ui.Middle)
-	amount.ZIndex = 2
+	local chip = Kit.plate(parent, "Level", x, y, 52, 36, Kit.Blue, { cut = 8 })
+	local level = Kit.title(chip, "Number", "1", 17, 0, 6, 52, Kit.White, Kit.Middle)
+	local back = Kit.bar(parent, "Bar", x + 64, y + 2, w - 64, 11, Kit.Line)
+	local fill = Kit.bar(back, "Fill", 0, 0, 0, 11, Kit.Blue)
+	local amount = Kit.text(parent, "Amount", "", 16, x + 64, y + 15, w - 64, Kit.Gray)
 	return {
 		set = function(xp: number): number
 			local n, into, cost = Levels.fromXp(xp)
@@ -66,15 +62,31 @@ end
 ---------------------------------------------------------------------------------------------
 -- The lobby
 
-local top = Ui.box(gui, "Lobby", 0, 0, 430, 46, Ui.Dark, 10)
-top.AnchorPoint = Vector2.new(0.5, 0)
-top.Position = UDim2.new(0.5, -132, 0, 12)
-top.BackgroundTransparency = 0.15
+local top = Kit.group(gui, "Lobby", 20, 68, 372, 170)
 top.Visible = false
-local topBar = levelBar(top, 8, 8, 290)
-Ui.biscuit(top, 312, 8, 30)
-local coins = Ui.text(top, "Coins", "", 18, 350, 11, 76)
-local daily = Ui.button(top, "Daily", "DAILY", 16, 438, 0, 124, 46, Ui.Go)
+Kit.fit(top, 0.55, 1.3)
+local tag = Kit.plate(top, "Tag", 0, 0, 372, 92, Kit.White, { cut = 16, edge = Kit.Line })
+local chip = Kit.plate(tag, "Level", 0, 0, 86, 92, Kit.Blue, { cut = 16 })
+Kit.text(chip, "Head", "LEVEL", 14, 0, 12, 86, Kit.White, Kit.Middle)
+local level = Kit.title(chip, "Number", "1", 30, 0, 36, 86, Kit.White, Kit.Middle)
+Kit.title(tag, "Name", string.upper(player.DisplayName), 16, 104, 11, 250)
+local progress = Kit.group(tag, "Progress", 104, 42, 252, 42)
+local track = Kit.bar(progress, "Bar", 0, 0, 252, 11, Kit.Line)
+local filled = Kit.bar(track, "Fill", 0, 0, 0, 11, Kit.Blue)
+local amount = Kit.text(progress, "Amount", "", 16, 0, 15, 150, Kit.Gray)
+Kit.biscuit(progress, 158, 15, 25)
+local coins = Kit.title(progress, "Coins", "", 14, 188, 16, 70)
+local off = Kit.text(tag, "Off", "Progress unavailable right now", 16, 104, 46, 250, Kit.Gray)
+
+-- DAILY and PACKS: a name, a line under it, and a red mark when something is waiting.
+local function tile(name: string, title: string, x: number): (TextButton, TextLabel, Frame, TextLabel)
+	local b = Kit.button(top, name, "", 10, x, 102, 181, 66, Kit.White, { cut = 13, edge = Kit.Line })
+	Kit.title(b, "Name", title, 16, 18, 9, 110)
+	local line = Kit.text(b, "Line", "", 16, 18, 34, 150, Kit.Gray)
+	local mark = Kit.plate(b, "Badge", 134, 17, 36, 32, Kit.Red, { slant = 8 })
+	return b, line, mark, Kit.title(mark, "Count", "!", 15, 0, 5, 36, Kit.White, Kit.Middle)
+end
+local daily, dailyLine, dot = tile("Daily", "DAILY", 0)
 daily.Activated:Connect(function()
 	if Screens.current() == "Daily" then
 		Screens.close("Daily")
@@ -82,44 +94,37 @@ daily.Activated:Connect(function()
 		Screens.open("Daily")
 	end
 end)
-local packs = Ui.button(top, "Packs", "PACKS", 16, 570, 0, 124, 46, Ui.Mid)
+local packs, packsLine, badge, badgeCount = tile("Packs", "PACKS", 191)
 packs.Activated:Connect(function()
 	if not player:GetAttribute("JoinAt") then
 		Screens.open("Packs")
 	end
 end)
-local dot = Ui.box(daily, "Badge", 106, -8, 28, 24, Color3.fromRGB(225, 50, 60), 12) -- a reward to claim
-Ui.text(dot, "Mark", "!", 15, 0, 1, 28, nil, Ui.Middle)
-local badge = Ui.box(packs, "Badge", 106, -8, 28, 24, Color3.fromRGB(225, 50, 60), 12)
-local badgeCount = Ui.text(badge, "Count", "", 14, 0, 2, 28, nil, Ui.Middle)
-local off = Ui.text(top, "Off", "Progress unavailable right now", 15, 0, 12, 430, Ui.Gray, Ui.Middle)
 
 local function refresh()
 	local xp, have = player:GetAttribute("XP"), player:GetAttribute("Coins")
 	local ready = typeof(xp) == "number" and typeof(have) == "number"
-	local screen = Screens.current() -- on Packs it would give away what's inside, on Customize it's in the way
-	top.Visible = ready and player:GetAttribute("OnIce") ~= true and screen ~= "Packs" and screen ~= "Customize"
+	local screen = Screens.current() -- the other windows need the room
+	top.Visible = ready and player:GetAttribute("OnIce") ~= true and (screen == "" or (screen == "Daily" and gui.AbsoluteSize.X >= 1300)) -- beside Daily only with room for both
 	local isOff = player:GetAttribute("ProgressOff") == true
-	for _, child in top:GetChildren() do
-		if child:IsA("GuiObject") then
-			child.Visible = (child == off) == isOff
-		end
-	end
-	if #Items.List == 0 then
-		packs.Visible = false -- nothing to win yet
-	end
+	off.Visible = isOff
+	progress.Visible, chip.Visible, daily.Visible = not isOff, not isOff, not isOff
+	packs.Visible = not isOff and #Items.List > 0 -- else nothing to win yet
 	dot.Visible = DailyScreen.claimable() ~= nil
 	local waitingPacks = PackScreen.count()
 	badge.Visible = waitingPacks > 0
 	badgeCount.Text = if waitingPacks > 99 then "99+" else tostring(waitingPacks)
-	packs.BackgroundColor3 = if waitingPacks > 0 then Color3.fromRGB(214, 140, 20) else Ui.Mid
+	packsLine.Text = if waitingPacks > 0 then "Ready to open" else "None right now"
 	if ready then
-		topBar.set(xp :: number)
+		local n, into, cost = Levels.fromXp(xp :: number)
+		level.Text = tostring(n)
+		filled.Size = UDim2.new(into / cost, 0, 1, 0)
+		amount.Text = string.format("%s / %s XP", commas(into), commas(cost))
 		coins.Text = commas(have :: number)
 		local tasks = DailyScreen.read()
-		if tasks then
-			daily.Text = string.format("DAILY  %d/%d", DailyScreen.done(tasks), #tasks)
-		end
+		dailyLine.Text = if dot.Visible then "Reward ready"
+			elseif tasks then string.format("%d of %d done", DailyScreen.done(tasks), #tasks)
+			else ""
 	end
 end
 for _, name in { "XP", "Coins", "ProgressOff", "OnIce", "Daily", "Streak" } do
@@ -132,10 +137,10 @@ refresh()
 ---------------------------------------------------------------------------------------------
 -- "+20 XP  Goal", one after the other
 
-local toast = Ui.text(gui, "Toast", "", 22, 0, 0, 600, GOLD, Ui.Middle)
+local toast = Kit.text(gui, "Toast", "", 22, 0, 0, 600, GOLD, Kit.Middle)
 toast.AnchorPoint = Vector2.new(0.5, 0)
-toast.Position = UDim2.new(0.5, 0, 0.3, 122)
-toast.TextStrokeTransparency = 0.5
+toast.Position = UDim2.new(0.5, 0, 0, 176) -- under the goal text, clear of the net
+toast.TextStrokeTransparency = 0.4
 toast.Visible = false
 local waiting: { string } = {}
 local function showToast(text: string)
@@ -156,7 +161,7 @@ end
 ---------------------------------------------------------------------------------------------
 -- After the match
 
-local W, ROW = 380, 28
+local W, ROW = 440, 30
 local summaries = 0
 local shown: Frame? = nil
 
@@ -169,34 +174,35 @@ local function showSummary(info: any)
 	table.clear(waiting) -- the summary says it all
 	toast.Text = ""
 	local rows = #info.lines + (if info.note then 1 else 0)
-	local panel = Ui.box(gui, "Summary", 0, 0, W, 50 + rows * ROW + 88, Ui.Dark, 12)
+	local panel = Kit.plate(gui, "Summary", 0, 0, W, 62 + rows * ROW + 102, Kit.White, { cut = 20, edge = Kit.Blue, edgeSize = 3 })
 	shown = panel
 	panel.AnchorPoint = Vector2.new(0.5, 0)
-	panel.Position = UDim2.new(0.5, 0, 0.3, 100) -- under the final score
-	panel.BackgroundTransparency = 0.1
+	local short = gui.AbsoluteSize.Y < 600 -- phones: right under the winner, over the final score
+	local gap = if short then 52 else 100
+	panel.Position = UDim2.new(0.5, 0, 0.3, gap)
 	local fit = Instance.new("UIScale")
-	fit.Scale = math.clamp((gui.AbsoluteSize.Y * 0.7 - 110) / panel.Size.Y.Offset, 0.5, 1)
+	fit.Scale = math.clamp((gui.AbsoluteSize.Y * 0.7 - gap - 10) / panel.Size.Y.Offset, 0.5, 1)
 	fit.Parent = panel
-	Ui.text(panel, "Title", info.title, 20, 20, 14, W - 40)
+	Kit.title(panel, "Title", string.upper(info.title), 18, 28, 20, W - 56)
 
-	local y = 48
+	local y = 58
 	local lines: { { TextLabel } } = {}
 	for _, line in info.lines do
-		local l = Ui.text(panel, "Line", line.text, 16, 20, y, 230)
-		local r = Ui.text(panel, "Xp", "+" .. line.xp .. " XP", 16, W - 140, y, 120, nil, Ui.Right)
+		local l = Kit.text(panel, "Line", line.text, 19, 28, y, 260)
+		local r = Kit.text(panel, "Xp", "+" .. line.xp .. " XP", 19, W - 148, y, 120, Kit.Blue, Kit.Right)
 		l.Visible, r.Visible = false, false
 		table.insert(lines, { l, r })
 		y += ROW
 	end
 	if info.note then
-		Ui.text(panel, "Note", info.note, 14, 20, y, W - 40, Ui.Gray)
+		Kit.text(panel, "Note", info.note, 17, 28, y, W - 56, Kit.Gray)
 		y += ROW
 	end
-	local bar = levelBar(panel, 20, y + 6, W - 40)
+	local bar = levelBar(panel, 28, y + 8, W - 56)
 	local level = bar.set(info.from)
-	Ui.biscuit(panel, 20, y + 48, 28)
-	local earned = Ui.text(panel, "Earned", "+" .. info.coins, 18, 56, y + 50, 90)
-	local up = Ui.text(panel, "LevelUp", "", 18, 140, y + 50, W - 160, GOLD, Ui.Right)
+	Kit.biscuit(panel, 28, y + 56, 30)
+	local earned = Kit.title(panel, "Earned", "+" .. info.coins, 16, 68, y + 59, 90)
+	local up = Kit.title(panel, "LevelUp", "", 15, 160, y + 59, W - 188, Kit.Blue, Kit.Right)
 
 	task.spawn(function()
 		for _, pair in lines do

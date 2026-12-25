@@ -12,7 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
 local Config = require(ReplicatedStorage.Config)
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local PlayerCard = {}
 
@@ -186,7 +186,7 @@ end
 type Style = {
 	stock: Color3?, -- nil = the team's color
 	window: { Color3 }?, -- behind the player, top to bottom; nil = see the card
-	font: Enum.Font,
+	font: Enum.Font?, -- nil = the menus' font, heavy
 	ink: Color3, -- the top line and the stats
 	band: Color3?, -- behind the name; nil = the team's color
 	nameInk: Color3,
@@ -194,8 +194,9 @@ type Style = {
 	tint: Color3?, -- the picture's
 	pictures: { string }, -- PAINTERS it needs
 }
+local HEAVY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Heavy)
 local STYLES: { [string]: Style } = {
-	classic = { font = Enum.Font.GothamBlack, ink = RGB(255, 255, 255), window = { RGB(214, 228, 242), RGB(150, 172, 198) }, band = RGB(18, 21, 28), nameInk = RGB(255, 255, 255), pictures = {} },
+	classic = { ink = RGB(255, 255, 255), window = { RGB(214, 228, 242), RGB(150, 172, 198) }, band = Kit.Ink, nameInk = RGB(255, 255, 255), pictures = {} },
 	rookie_74 = { stock = RGB(230, 212, 172), font = Enum.Font.DenkOne, ink = RGB(96, 58, 34), window = { RGB(238, 178, 84), RGB(204, 98, 44) }, band = RGB(126, 62, 32), nameInk = RGB(252, 236, 200), top = "PUDDLE CREEK '74", tint = RGB(255, 226, 184), pictures = { "paper", "wear" } },
 	stained_glass = { stock = RGB(30, 60, 130), font = Enum.Font.Fondamento, ink = RGB(255, 232, 170), band = RGB(18, 18, 22), nameInk = RGB(255, 222, 130), pictures = { "glass", "leading" } },
 	holo_foil = { stock = RGB(186, 196, 214), font = Enum.Font.Michroma, ink = RGB(22, 24, 40), band = RGB(16, 18, 32), nameInk = RGB(255, 255, 255), pictures = { "facets" } },
@@ -273,7 +274,7 @@ end
 
 -- ---------------------------------------------------------------- the card
 local function full(parent: Instance, name: string, z: number, round: number?): Frame
-	local f = Ui.box(parent, name, 0, 0, W, H, Ui.White, round)
+	local f = Kit.box(parent, name, 0, 0, W, H, Kit.White, round)
 	f.ZIndex = z
 	return f
 end
@@ -285,9 +286,13 @@ local function gradient(parent: Instance, colors: ColorSequence, turn: number): 
 	return g
 end
 local function line(parent: Instance, name: string, text: string, size: number, x: number, y: number, w: number, h: number, style: Style, color: Color3, align: Enum.TextXAlignment): TextLabel
-	local l = Ui.text(parent, name, text, size, x, y, w, color, align)
+	local l = Kit.text(parent, name, text, size, x, y, w, color, align)
 	l.Size = UDim2.fromOffset(w, h)
-	l.Font = style.font
+	if style.font then
+		l.Font = style.font
+	else
+		l.FontFace = HEAVY
+	end
 	l.TextScaled = true
 	l.ZIndex = 8
 	local most = Instance.new("UITextSizeConstraint")
@@ -321,7 +326,7 @@ function PlayerCard.new(parent: Instance, id: any): Card
 	shadow.BackgroundColor3 = Color3.new(0, 0, 0)
 	shadow.BackgroundTransparency = 0.6
 	local stock = full(frame, "Stock", 1, 14)
-	stock.BackgroundColor3 = style.stock or Ui.Mid
+	stock.BackgroundColor3 = style.stock or Kit.Gray
 	-- A painted layer; `plain` goes once its picture is there.
 	local function layer(name: string, z: number, plain: Frame?)
 		local l = Instance.new("ImageLabel")
@@ -342,7 +347,7 @@ function PlayerCard.new(parent: Instance, id: any): Card
 		return l
 	end
 
-	local window = Ui.box(frame, "Window", WIN.x, WIN.y, WIN.w, WIN.h, Ui.White, if card == "rookie_74" then 26 else 6)
+	local window = Kit.box(frame, "Window", WIN.x, WIN.y, WIN.w, WIN.h, Kit.White, if card == "rookie_74" then 26 else 6)
 	window.ZIndex = 4
 	if style.window then
 		gradient(window, ColorSequence.new(style.window[1], style.window[2]), 90)
@@ -356,17 +361,17 @@ function PlayerCard.new(parent: Instance, id: any): Card
 	view.Ambient = RGB(150, 152, 160)
 	view.LightColor = RGB(255, 250, 240)
 	view.LightDirection = V(0.5, -0.8, 1)
-	view.ImageColor3 = style.tint or Ui.White
+	view.ImageColor3 = style.tint or Kit.White
 	view.ZIndex = 5
 	view.Parent = window
-	Ui.corner(view, if card == "rookie_74" then 26 else 6)
+	Kit.round(view, if card == "rookie_74" then 26 else 6)
 
 	local steps: { (number) -> () } = {}
 	if card == "classic" then
 		local shine = full(frame, "Stripe", 2, 14)
 		gradient(shine, ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0, 0, 0)), 65).Transparency = NumberSequence.new(0.62, 0.72)
 		local rim = Instance.new("UIStroke")
-		rim.Color = Ui.White
+		rim.Color = Kit.White
 		rim.Thickness = 3
 		rim.Parent = window
 		local edge = rim:Clone()
@@ -378,32 +383,32 @@ function PlayerCard.new(parent: Instance, id: any): Card
 			local rim = Instance.new("UIStroke")
 			rim.Color = c
 			rim.Thickness = 10 - i * 2.6
-			local ring = Ui.box(frame, "Ring" .. i, WIN.x, WIN.y, WIN.w, WIN.h, c, 26)
+			local ring = Kit.box(frame, "Ring" .. i, WIN.x, WIN.y, WIN.w, WIN.h, c, 26)
 			ring.ZIndex = 3
 			rim.Parent = ring
 		end
 		local over = layer("wear", 1)
 		over.Position = UDim2.fromOffset(-WIN.x, -WIN.y)
-		local clip = Ui.box(frame, "Wear", WIN.x, WIN.y, WIN.w, WIN.h, Ui.White)
+		local clip = Kit.box(frame, "Wear", WIN.x, WIN.y, WIN.w, WIN.h, Kit.White)
 		clip.BackgroundTransparency = 1
 		clip.ClipsDescendants = true
 		clip.ZIndex = 6
 		over.Parent = clip
-		local badge = Ui.box(frame, "Badge", 164, 184, 58, 58, RGB(240, 186, 88), 29)
+		local badge = Kit.box(frame, "Badge", 164, 184, 58, 58, RGB(240, 186, 88), 29)
 		badge.ZIndex = 7
 		badge.Rotation = 12
 		local rim = Instance.new("UIStroke")
 		rim.Color = RGB(126, 62, 32)
 		rim.Thickness = 3
 		rim.Parent = badge
-		line(badge, "Text", "ROOKIE", 15, 4, 19, 50, 20, style, RGB(126, 62, 32), Ui.Middle)
+		line(badge, "Text", "ROOKIE", 15, 4, 19, 50, 20, style, RGB(126, 62, 32), Kit.Middle)
 	elseif card == "stained_glass" then
 		layer("glass", 2, stock)
 		layer("leading", 6)
 		-- The sun moves behind it.
 		local sun = full(frame, "Sun", 7, 12)
 		sun.BackgroundColor3 = RGB(255, 240, 190)
-		local beam = gradient(sun, ColorSequence.new(Ui.White), 28)
+		local beam = gradient(sun, ColorSequence.new(Kit.White), 28)
 		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.34, 1), NumberSequenceKeypoint.new(0.46, 0.62), NumberSequenceKeypoint.new(0.54, 0.7), NumberSequenceKeypoint.new(0.6, 0.86), NumberSequenceKeypoint.new(0.72, 1), NumberSequenceKeypoint.new(1, 1) })
 		table.insert(steps, function(t)
 			beam.Offset = Vector2.new(0.62 * sin(t * 0.8), 0)
@@ -411,7 +416,7 @@ function PlayerCard.new(parent: Instance, id: any): Card
 	elseif card == "holo_foil" then
 		local foil = full(frame, "Foil", 2, 14)
 		local colors = gradient(foil, rainbow(0, 0.45), 35)
-		local deep = Ui.box(frame, "Deep", WIN.x, WIN.y, WIN.w, WIN.h, RGB(24, 22, 52), 6)
+		local deep = Kit.box(frame, "Deep", WIN.x, WIN.y, WIN.w, WIN.h, RGB(24, 22, 52), 6)
 		deep.ZIndex = 3
 		deep.BackgroundTransparency = 0.25
 		local facets = layer("facets", 3)
@@ -426,20 +431,20 @@ function PlayerCard.new(parent: Instance, id: any): Card
 		end)
 	end
 
-	local top = line(frame, "Top", "", 15, 18, 13, 140, 20, style, style.ink, Ui.Left)
-	local level = line(frame, "Level", "", 15, 152, 13, 70, 20, style, style.ink, Ui.Right)
-	local number = line(window, "Number", "", 40, 9, 4, 70, 42, style, Ui.White, Ui.Left)
+	local top = line(frame, "Top", "", 15, 18, 13, 140, 20, style, style.ink, Kit.Left)
+	local level = line(frame, "Level", "", 15, 152, 13, 70, 20, style, style.ink, Kit.Right)
+	local number = line(window, "Number", "", 40, 9, 4, 70, 42, style, Kit.White, Kit.Left)
 	number.TextStrokeTransparency = 0.35
-	local band = Ui.box(frame, "Band", 12, 242, W - 24, 38, style.band or Ui.Dark, 6)
+	local band = Kit.box(frame, "Band", 12, 242, W - 24, 38, style.band or Kit.Ink, 6)
 	band.ZIndex = 6
-	local name = line(band, "Name", "", 24, 8, 4, W - 40, 30, style, style.nameInk, Ui.Middle)
-	local plate = Ui.box(frame, "Plate", 12, 285, W - 24, 41, style.band or Ui.Dark, 6)
+	local name = line(band, "Name", "", 24, 8, 4, W - 40, 30, style, style.nameInk, Kit.Middle)
+	local plate = Kit.box(frame, "Plate", 12, 285, W - 24, 41, style.band or Kit.Ink, 6)
 	plate.BackgroundTransparency = if card == "stained_glass" then 0.15 else 1
 	plate.ZIndex = 6
-	local goals = line(plate, "Goals", "", 24, 0, 1, 108, 25, style, style.ink, Ui.Middle)
-	local assists = line(plate, "Assists", "", 24, 108, 1, 108, 25, style, style.ink, Ui.Middle)
-	local goalsWord = line(plate, "GoalsWord", "", 11, 0, 26, 108, 13, style, style.ink, Ui.Middle)
-	local assistsWord = line(plate, "AssistsWord", "", 11, 108, 26, 108, 13, style, style.ink, Ui.Middle)
+	local goals = line(plate, "Goals", "", 24, 0, 1, 108, 25, style, style.ink, Kit.Middle)
+	local assists = line(plate, "Assists", "", 24, 108, 1, 108, 25, style, style.ink, Kit.Middle)
+	local goalsWord = line(plate, "GoalsWord", "", 11, 0, 26, 108, 13, style, style.ink, Kit.Middle)
+	local assistsWord = line(plate, "AssistsWord", "", 11, 108, 26, 108, 13, style, style.ink, Kit.Middle)
 	frame.Parent = parent
 
 	return {

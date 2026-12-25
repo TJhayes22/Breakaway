@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Config)
+local SoundLevels = require(script.Parent:WaitForChild("SoundLevels"))
 local PuckRink = require(ReplicatedStorage.Simulation.PuckRink)
 
 local C = Config.Sound.Stick
@@ -106,6 +107,7 @@ local function build(skater: Instance, root: BasePart, blade: BasePart): Stick
 	point.Name = "StickSound"
 	point.Parent = workspace.Terrain
 	local emitter = Instance.new("AudioEmitter")
+	SoundLevels.place(emitter)
 	emitter:SetDistanceAttenuation({ [C.NearDistance] = 1, [C.FarDistance * 0.4] = 0.35, [C.FarDistance] = 0 })
 	emitter.Parent = point
 

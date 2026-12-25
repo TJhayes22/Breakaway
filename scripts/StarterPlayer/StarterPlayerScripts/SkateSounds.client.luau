@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Config)
+local SoundLevels = require(script.Parent:WaitForChild("SoundLevels"))
 
 local C = Config.Sound.Skate
 local GLIDE, DIG = C.Glide, C.Dig
@@ -49,11 +50,11 @@ local folder = Instance.new("Folder")
 folder.Name = "SkateSounds"
 folder.Parent = SoundService
 
-local function wire(from: Instance, to: Instance)
+local function wire(from: Instance, to: Instance, parent: Instance?)
 	local w = Instance.new("Wire")
 	w.SourceInstance = from
 	w.TargetInstance = to
-	w.Parent = to
+	w.Parent = parent or to
 end
 
 local function layer(name: string, settings: any, part: NumberRange, mine: boolean, parent: Instance): Layer
@@ -91,8 +92,7 @@ local function build(skater: Instance, root: BasePart): Skate
 	local spot: Attachment? = nil
 	local out: Instance
 	if mine then
-		out = Instance.new("AudioDeviceOutput")
-		out.Parent = holder
+		out = SoundLevels.fader("Effects")
 	else
 		-- An emitter sounds from its parent's position. This point is moved onto the Root every
 		-- frame, so nothing is added to the simulated body. (AudioEmitter.PositionInstance would
@@ -102,12 +102,13 @@ local function build(skater: Instance, root: BasePart): Skate
 		point.Parent = workspace.Terrain
 		spot = point
 		local emitter = Instance.new("AudioEmitter")
+		SoundLevels.place(emitter)
 		emitter:SetDistanceAttenuation({ [C.NearDistance] = 1, [C.FarDistance * 0.4] = 0.35, [C.FarDistance] = 0 })
 		emitter.Parent = point
 		out = emitter
 	end
-	wire(tone, out)
-	wire(digTone, out)
+	wire(tone, out, holder)
+	wire(digTone, out, holder)
 	holder.Parent = folder
 	return {
 		root = root,

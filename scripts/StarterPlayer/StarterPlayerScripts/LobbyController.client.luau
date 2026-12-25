@@ -1,13 +1,14 @@
 --!strict
 -- LobbyController (client only): moving between the lobby and the ice (docs/LOBBY_PLAN.md).
 --   * In the lobby: the buttons along the bottom, each opening a screen (Screens): PLAY
---     (PlayScreen), CUSTOMIZE (CustomizeScreen) and CONTROLS (ControlsScreen). Stepping on the
+--     (PlayScreen), CUSTOMIZE (CustomizeScreen) and MY STATS (StatsScreen). Stepping on the
 --     glowing floor spot goes straight to the team and position picker (SpotPicker). Once a spot
 --     is picked, the big number counts down and PLAY becomes CANCEL.
 --   * The lobby sections' glowing pads (Workspace.Lobby.Pads) open the screen in their Opens
 --     attribute when you step on them. The practice area asks if you want to go to a practice
 --     rink ("PracticeOffer", in PlayScreen); walking away closes the question.
---   * On the ice: a small reminder of the H and L keys (a button on touch screens).
+--   * On the ice, top right: LOBBY (or L), and with a mouse also MOUSE (or M), which frees the
+--     mouse while you play (player attribute MouseFree, read by StickInputController).
 --   * The screen dips to black while the lobby character and the skater swap.
 -- The server decides (PlayerSetup): this asks with JoinIce and LeaveIce, and follows the player's OnIce
 -- attribute. It also turns the skating controls off in the lobby.
@@ -19,14 +20,15 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Config)
+local Kit = require(script.Parent:WaitForChild("Kit"))
 local Screens = require(script.Parent:WaitForChild("Screens"))
-for _, name in { "PlayScreen", "ServersScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen", "TutorialScreens", "DailyScreen", "PackScreen" } do
+local Settings = require(script.Parent:WaitForChild("Settings"))
+for _, name in { "PlayScreen", "ServersScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen", "StatsScreen", "SettingsScreen", "TutorialScreens", "DailyScreen", "PackScreen" } do
 	task.spawn(function()
 		(require :: any)(script.Parent:WaitForChild(name))
 	end)
 end
 
-local LEAVE_KEY = Enum.KeyCode.L
 local FADE_OUT, FADE_IN = 0.18, 0.35
 local WAIT_MOST = 6 -- s before the screen comes back even if nothing happened
 
@@ -37,72 +39,51 @@ local skaterFolder = workspace:WaitForChild("Skaters")
 local practice = ReplicatedStorage:WaitForChild("Practice")
 local tutorial = ReplicatedStorage:WaitForChild("Tutorial")
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "LobbyGui"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 15
+local gui = Kit.screenGui("LobbyGui", 15)
 
-local function button(name: string, text: string, color: Color3, size: UDim2, textSize: number): TextButton
-	local b = Instance.new("TextButton")
-	b.Name = name
-	b.AnchorPoint = Vector2.new(0.5, 1)
-	b.Size = size
-	b.BackgroundColor3 = color
-	b.BorderSizePixel = 0
-	b.Font = Enum.Font.GothamBlack
-	b.TextSize = textSize
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.Text = text
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 10)
-	c.Parent = b
-	b.Parent = gui
-	return b
-end
-
-local JOIN_COLOR, CANCEL_COLOR = Color3.fromRGB(38, 120, 235), Color3.fromRGB(70, 78, 92)
-local join = button("JumpIn", "PLAY", JOIN_COLOR, UDim2.fromOffset(240, 64), 28)
-join.Position = UDim2.new(0.5, 0, 1, -58)
+-- PLAY in the middle, CUSTOMIZE and MY STATS leaning on it, and who's on the ice below.
+local JOIN_COLOR, CANCEL_COLOR = Kit.Blue, Kit.Ink
+local bottom = Kit.group(gui, "Bottom", 0, 0, 760, 128)
+bottom.AnchorPoint = Vector2.new(0.5, 1)
+bottom.Position = UDim2.new(0.5, 0, 1, -18)
+Kit.fit(bottom, 0.55, 1.3)
+local join = Kit.button(bottom, "JumpIn", "PLAY", 38, 215, 0, 330, 88, JOIN_COLOR, { slant = 26 })
 local side: { TextButton } = {}
-for i, spec in { { "Customize", "CUSTOMIZE" }, { "Controls", "CONTROLS" } } do
-	local b = button(spec[1], spec[2], CANCEL_COLOR, UDim2.fromOffset(150, 48), 17)
-	b.Position = UDim2.new(0.5, if i == 1 then -209 else 209, 1, -66)
+for i, spec in { { "Customize", "CUSTOMIZE" }, { "Stats", "MY STATS" } } do
+	local b = Kit.button(bottom, spec[1], spec[2], 16, if i == 1 then 5 else 535, 30, 220, 58, Kit.White, { slant = 17 }, Kit.Ink)
 	b.Activated:Connect(function()
 		Screens.open(spec[1])
 	end)
 	table.insert(side, b)
 end
+local pill = Kit.plate(bottom, "OnIce", 270, 98, 220, 30, Kit.Ink, { slant = 9 })
+local count = Kit.text(pill, "Count", "", 17, 0, 1, 220, Kit.White, Kit.Middle)
 
-local function label(name: string, y: number): TextLabel
-	local l = Instance.new("TextLabel")
-	l.Name = name
-	l.AnchorPoint = Vector2.new(0.5, 1)
-	l.Position = UDim2.new(0.5, 0, 1, y)
-	l.Size = UDim2.fromOffset(400, 20)
-	l.BackgroundTransparency = 1
-	l.Font = Enum.Font.GothamBold
-	l.TextSize = 15
-	l.TextColor3 = Color3.new(1, 1, 1)
-	l.TextStrokeTransparency = 0.5
-	l.Parent = gui
-	return l
+-- On the ice, top right: back to the lobby, and the mouse on or off.
+local corner = Kit.group(gui, "Corner", 0, 0, 158, 120)
+corner.AnchorPoint = Vector2.new(1, 0)
+corner.Position = UDim2.new(1, -16, 0, 12)
+Kit.fit(corner, 0.7, 1.2)
+local leave = Kit.button(corner, "Leave", "LOBBY", 15, 0, 0, 158, 44, Kit.White, { cut = 10, edge = Kit.Line }, Kit.Ink)
+local mouse = Kit.button(corner, "Mouse", "MOUSE", 15, 0, 52, 158, 44, Kit.White, { cut = 10, edge = Kit.Line }, Kit.Ink)
+-- The key that does the same, at the button's left end.
+local leaveKey, mouseKey = Kit.key(leave, "", 10, 8, 30), Kit.key(mouse, "", 10, 8, 30)
+local mouseLabel = mouse:FindFirstChild("Label") :: TextLabel
+local leaveLabel = leave:FindFirstChild("Label") :: TextLabel
+mouseLabel.Position, mouseLabel.Size = UDim2.fromOffset(38, 0), UDim2.new(1, -38, 1, 0)
+local hint = Kit.text(corner, "Hint", "", 16, 0, 100, 158, Kit.White, Kit.Right)
+hint.TextStrokeTransparency = 0.5
+local function nameKeys()
+	(leaveKey:FindFirstChild("Label") :: TextLabel).Text = Settings.label("Lobby");
+	(mouseKey:FindFirstChild("Label") :: TextLabel).Text = Settings.label("Mouse")
+	hint.Text = Settings.label("Controls") .. "  controls"
 end
-local count = label("Count", -30)
-local hint = label("LeaveHint", -10)
-hint.Text = "H  controls      L  back to the lobby"
-hint.TextTransparency = 0.35
-local number = label("Countdown", 0)
-number.AnchorPoint = Vector2.new(0.5, 0.5)
-number.Position = UDim2.fromScale(0.5, 0.35)
-number.Size = UDim2.fromOffset(300, 120)
-number.TextSize = 96
-number.Font = Enum.Font.GothamBlack
-number.Text = ""
-local leave = button("Leave", "LOBBY", Color3.fromRGB(40, 46, 58), UDim2.fromOffset(90, 36), 15)
-leave.AnchorPoint = Vector2.new(1, 0)
-leave.Position = UDim2.new(1, -12, 0, 64)
-
+Settings.Changed:Connect(nameKeys)
+nameKeys()
+local number = Kit.glow(gui, "Countdown", 96)
+number.frame.AnchorPoint = Vector2.new(0.5, 0.5)
+number.frame.Position = UDim2.fromScale(0.5, 0.35)
+number.frame.Visible = false
 local black = Instance.new("Frame")
 black.Name = "Black"
 black.Size = UDim2.fromScale(1, 1)
@@ -138,12 +119,20 @@ local function refresh()
 	local menu = player:GetAttribute("MenuOpen") == true
 	controls.Enabled = onIce and not menu
 	join.Visible = not onIce and Screens.current() == ""
-	count.Visible = join.Visible
+	pill.Visible = join.Visible
 	for _, b in side do
 		b.Visible = join.Visible and not player:GetAttribute("JoinAt")
 	end
-	hint.Visible = onIce and not UserInputService.TouchEnabled
-	leave.Visible = onIce and UserInputService.TouchEnabled
+	corner.Visible = onIce
+	local input = UserInputService.PreferredInput
+	local keys = input == Enum.PreferredInput.KeyboardAndMouse
+	leaveKey.Visible, mouse.Visible, hint.Visible = keys, keys, keys
+	leaveLabel.Position = UDim2.fromOffset(if keys then 38 else 0, 0)
+	leaveLabel.Size = UDim2.new(1, if keys then -38 else 0, 1, 0)
+	local free = player:GetAttribute("MouseFree") == true
+	mouse.BackgroundColor3 = if free then Kit.Blue else Kit.White
+	mouse.TextColor3 = if free then Kit.White else Kit.Ink
+	mouseKey.BackgroundColor3 = if free then Kit.Ink else Kit.Blue
 end
 
 local fading = 0 -- goes up with every fade, so an older one stops
@@ -206,15 +195,16 @@ player:GetAttributeChangedSignal("JoinAt"):Connect(refresh)
 RunService.RenderStepped:Connect(function()
 	local joinAt = player:GetAttribute("JoinAt")
 	if typeof(joinAt) ~= "number" or isOnIce() then
-		if number.Text ~= "" then
-			number.Text = ""
+		if number.frame.Visible then
+			number.frame.Visible = false
 			join.Text = "PLAY"
 			join.BackgroundColor3 = JOIN_COLOR
 		end
 		return
 	end
 	local left = joinAt - workspace:GetServerTimeNow()
-	number.Text = tostring(math.max(1, math.ceil(left)))
+	number.frame.Visible = true
+	number.set(tostring(math.max(1, math.ceil(left))), Kit.GlowBlue)
 	join.Text = "CANCEL"
 	join.BackgroundColor3 = CANCEL_COLOR
 	if left <= FADE_OUT and not covered then
@@ -223,13 +213,29 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 leave.Activated:Connect(goBack)
+
+-- M: your mouse on or off while you play. On, the stick stays where it is and you can still skate.
+local function flipMouse()
+	if isOnIce() and player:GetAttribute("MenuOpen") ~= true and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
+		player:SetAttribute("MouseFree", player:GetAttribute("MouseFree") ~= true)
+	end
+end
+mouse.Activated:Connect(flipMouse)
+player:GetAttributeChangedSignal("MouseFree"):Connect(refresh)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+	player:SetAttribute("MouseFree", false)
+	refresh()
+end)
 UserInputService.InputBegan:Connect(function(input, processed)
-	if input.KeyCode == LEAVE_KEY and not processed and not UserInputService:GetFocusedTextBox() and player:GetAttribute("MenuOpen") ~= true then
+	if Settings.matches(input, "Mouse") and not processed and not UserInputService:GetFocusedTextBox() then
+		flipMouse()
+	elseif Settings.matches(input, "Lobby") and not processed and not UserInputService:GetFocusedTextBox() and player:GetAttribute("MenuOpen") ~= true then
 		goBack()
 	end
 end)
 
 player:GetAttributeChangedSignal("OnIce"):Connect(function()
+	player:SetAttribute("MouseFree", false)
 	Screens.close()
 	refresh()
 	if not covered then

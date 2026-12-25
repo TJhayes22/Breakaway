@@ -1,12 +1,13 @@
 --!strict
 -- PuckWatch: works out what players do with the puck, for the daily tasks (docs/PROGRESSION_PLAN.md
--- §6). MatchServer's simulation hook feeds it every server step of live play; it only reads there
+-- §6) and the saved stats (docs/STATS_PLAN.md). MatchServer's simulation hook feeds it every server step of live play; it only reads there
 -- and keeps what it saw. Rewards collects that outside the simulation with take().
 --   * "carry"   one second of skating with the puck
 --   * "past"    carried the puck past an opponent, toward their net
 --   * "steals"  got hold of the puck an opponent had
 --   * "shots"   a shot on target: the goalie stopped a puck that was going in. (Goals are shots
 --               too: Rewards adds those.)
+--   * "passes"  a teammate got hold of the puck you had
 -- Having the puck means touching it again and again with nobody else in between.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -154,8 +155,12 @@ function PuckWatch.step(puck: BasePart, toucher: Model?)
 		heldFor += 1
 		if heldFor >= HOLD then
 			if owner ~= holder then
-				if owner and owner:GetAttribute("Team") ~= holder:GetAttribute("Team") and step - ownerSeen <= LOST then
-					table.insert(events, { model = holder, kind = "steals" })
+				if owner and step - ownerSeen <= LOST then
+					if owner:GetAttribute("Team") ~= holder:GetAttribute("Team") then
+						table.insert(events, { model = holder, kind = "steals" })
+					else
+						table.insert(events, { model = owner, kind = "passes" })
+					end
 				end
 				owner = holder
 			end

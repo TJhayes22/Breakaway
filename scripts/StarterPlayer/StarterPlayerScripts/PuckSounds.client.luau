@@ -23,6 +23,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Config)
+local SoundLevels = require(script.Parent:WaitForChild("SoundLevels"))
 local Simulation = require(ReplicatedStorage.Simulation) :: any
 local PuckRink = require(ReplicatedStorage.Simulation.PuckRink)
 
@@ -92,6 +93,7 @@ local function pool(name: string, asset: string, count: number, far: boolean?): 
 		point.Name = "PuckSound"
 		point.Parent = workspace.Terrain
 		local emitter = Instance.new("AudioEmitter")
+		SoundLevels.place(emitter)
 		emitter:SetDistanceAttenuation({ [0] = 1, [10000] = 1 }) -- see heardAt
 		emitter.Parent = point
 		wire(player, tone)

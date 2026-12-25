@@ -15,6 +15,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Config)
+local SoundLevels = require(script.Parent:WaitForChild("SoundLevels"))
 local C = Config.Sound.Match
 if not Config.Sound.Enabled then
 	return
@@ -33,8 +34,6 @@ local function wire(from: Instance, to: Instance)
 	w.Parent = to
 end
 
-local output = Instance.new("AudioDeviceOutput")
-output.Parent = folder
 local tail = Instance.new("AudioReverb")
 tail.DecayTime = C.TailTime
 tail.WetLevel = C.TailLevel
@@ -42,10 +41,10 @@ tail.Parent = folder
 local room = Instance.new("AudioFader")
 room.Parent = folder
 wire(tail, room)
-wire(room, output)
+wire(room, SoundLevels.fader("Effects"))
 local songRoom = Instance.new("AudioFader")
 songRoom.Parent = folder
-wire(songRoom, output)
+wire(songRoom, SoundLevels.fader("Music"))
 local localPlayer = game:GetService("Players").LocalPlayer
 local function setRoom()
 	local onIce = localPlayer:GetAttribute("OnIce") == true

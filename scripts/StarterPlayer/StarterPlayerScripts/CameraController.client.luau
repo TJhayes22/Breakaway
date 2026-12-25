@@ -68,6 +68,7 @@ local function keepInLobby()
 	end
 end
 
+local Settings = require(script.Parent:WaitForChild("Settings"))
 local CC = Config.Camera
 local moveAction = player:WaitForChild("Inputs"):WaitForChild("Controls"):WaitForChild("Move") :: InputAction
 
@@ -153,7 +154,7 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 
 	-- Free-look (hold right mouse): the mouse turns the view. StickInputController leaves the
 	-- stick where it was meanwhile. On release the view eases back to the heading.
-	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+	if Settings.isDown("Look") then
 		local d = UserInputService:GetMouseDelta()
 		lookYaw = math.clamp(lookYaw - d.X * CC.LookSensitivity, -CC.LookYawMax, CC.LookYawMax)
 		lookPitch = math.clamp(lookPitch - d.Y * CC.LookSensitivity, CC.LookPitchMin + CC.PitchDown, CC.LookPitchMax + CC.PitchDown)
@@ -168,7 +169,7 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 	-- Puck tracking (hold left click): the view eases onto the puck and follows it. The mouse
 	-- keeps driving the stick (Q24).
 	local puck = MyPuck.get()
-	local tracking = puck ~= nil and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+	local tracking = puck ~= nil and Settings.isDown("Watch")
 	track = ease(track, if tracking then 1 else 0, if tracking then CC.TrackInTime else CC.TrackOutTime, dt)
 	if puck ~= watched then
 		watched = puck
@@ -185,7 +186,7 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 
 	-- Effects: a small dip and slight side-to-side roll each stride while pushing
 	-- (Config.Camera.StrideBob), and a wider view while sprinting (Config.Camera.SprintFov).
-	local bob, roll, fov = 0, 0, CC.FieldOfView
+	local bob, roll, fov = 0, 0, Settings.get("View")
 	if CC.StrideBob then
 		local v = r.AssemblyLinearVelocity
 		local speed = math.sqrt(v.X * v.X + v.Z * v.Z)

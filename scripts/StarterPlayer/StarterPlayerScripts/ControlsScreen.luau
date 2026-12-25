@@ -1,44 +1,46 @@
 --!strict
 -- ControlsScreen (client only; "Controls" in Screens): every key in one place. Opens from the
--- lobby's CONTROLS button, or with H anywhere. On the ice it frees the mouse and stops your
+-- round button at the top (TopIcons), or with H anywhere. On the ice it frees the mouse and stops your
 -- skating while it's open (player attribute MenuOpen).
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local Screens = require(script.Parent:WaitForChild("Screens"))
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
+local Settings = require(script.Parent:WaitForChild("Settings"))
 
-local KEY = Enum.KeyCode.H
 local player = Players.LocalPlayer
 
+-- "{Stop}": the player's key for it (SettingsList).
 local COLUMNS = {
 	{
 		{ "SKATING" },
-		{ "W  S", "Skate forward, back" },
-		{ "A  D", "Turn" },
-		{ "Shift", "Sprint (uses stamina)" },
-		{ "Ctrl", "Carve: tighter turns" },
-		{ "Space", "Jump (uses stamina)" },
-		{ "C", "Hard stop" },
+		{ "{Forward}  {Back}", "Skate forward, back" },
+		{ "{Left}  {Right}", "Turn" },
+		{ "{Sprint}", "Sprint (uses stamina)" },
+		{ "{Carve}", "Carve: tighter turns" },
+		{ "{Jump}", "Jump (uses stamina)" },
+		{ "{Stop}", "Hard stop" },
 	},
 	{
 		{ "STICK" },
 		{ "Mouse", "Move your stick" },
 		{ "Scroll", "Tilt the blade, to lift the puck" },
 		{ "VIEW" },
-		{ "Left click", "Hold: watch the puck" },
-		{ "Right click", "Hold: look around" },
+		{ "{Watch}", "Hold: watch the puck" },
+		{ "{Look}", "Hold: look around" },
 		{ "OTHER" },
-		{ "R", "Bring the puck to you (warm-up)" },
-		{ "Tab", "Stats" },
-		{ "L", "Back to the lobby" },
-		{ "H", "This screen" },
+		{ "{Puck}", "Bring the puck to you (warm-up)" },
+		{ "{List}", "Players and score" },
+		{ "{Mouse}", "Mouse on or off" },
+		{ "{Lobby}", "Back to the lobby" },
+		{ "{Controls}", "This screen" },
 	},
 }
-local W, H, COL = 800, 450, 376
+local W, H, COL = 900, 512, 424
 
-local _, panel = Ui.screen("Controls", "CONTROLS", W, H, nil, function()
+local _, panel = Kit.window("Controls", "CONTROLS", W, H, nil, function()
 	if player:GetAttribute("OnIce") == true then
 		player:SetAttribute("MenuOpen", true)
 	end
@@ -46,27 +48,40 @@ end, function()
 	player:SetAttribute("MenuOpen", false)
 end)
 
+local names: { [TextLabel]: string } = {}
 for c, list in COLUMNS do
-	local x, y = 24 + (c - 1) * COL, 62
+	local x, y = 32 + (c - 1) * COL, 82
 	for _, line in list do
 		if #line == 1 then
-			Ui.text(panel, "Head", line[1], 14, x, y + 6, COL - 20, Ui.Home)
+			Kit.title(panel, "Head", line[1], 13, x, y + 4, COL - 20, Kit.Blue)
 			y += 30
 		else
-			local key = Ui.box(panel, "Key", x, y, 92, 26, Ui.Mid, 6)
-			local label = Ui.text(key, "Label", line[1], 14, 0, 3, 92, nil, Ui.Middle)
-			label.Size = UDim2.fromOffset(92, 20)
-			Ui.text(panel, "About", line[2], 15, x + 104, y + 2, COL - 116)
-			y += 33
+			local key = Kit.plate(panel, "Key", x, y, 108, 28, Kit.Ice, { cut = 7 })
+			local label = Kit.text(key, "Label", "", 17, 0, 1, 108, nil, Kit.Middle)
+			Kit.shrink(label, 17, 108)
+			names[label] = line[1]
+			Kit.text(panel, "About", line[2], 18, x + 122, y, COL - 134)
+			y += 34
 		end
 	end
 end
-Ui.text(panel, "Tip", "There's no shoot button: swing your stick through the puck.", 15, 24, H - 100, COL - 30, Ui.Gray).TextWrapped = true
-local tip = panel:FindFirstChild("Tip") :: TextLabel
-tip.Size = UDim2.fromOffset(COL - 30, 44)
+local tip = Kit.text(panel, "Tip", "There's no shoot button: swing your stick through the puck.", 18, 32, 350, COL - 50, Kit.Gray)
+tip.Size = UDim2.fromOffset(COL - 50, 52)
+tip.TextWrapped = true
+
+local function nameKeys()
+	for label, text in names do
+		label.Text = Settings.fill(text)
+	end
+end
+Settings.Changed:Connect(nameKeys)
+nameKeys()
+Kit.button(panel, "Change", "CHANGE KEYS", 14, 32, H - 84, 240, 48, Kit.Blue, { cut = 12 }).Activated:Connect(function()
+	Screens.open("Settings")
+end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if input.KeyCode == KEY and not processed and not UserInputService:GetFocusedTextBox() then
+	if Settings.matches(input, "Controls") and not processed and not UserInputService:GetFocusedTextBox() then
 		if Screens.current() == "Controls" then
 			Screens.close("Controls")
 		elseif Screens.current() == "" then

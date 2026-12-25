@@ -8,6 +8,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local S = require(ReplicatedStorage.Config).Sound
+local SoundLevels = require(script.Parent:WaitForChild("SoundLevels"))
 
 type Clip = { asset: string, from: number, to: number, volume: number, pitch: number, fade: number? }
 local CLIPS: { [string]: Clip } = {
@@ -41,8 +42,7 @@ function PackSounds.load()
 	end
 	local f = Instance.new("Folder")
 	f.Name = "PackSounds"
-	local out = Instance.new("AudioDeviceOutput")
-	out.Parent = f
+	local out = SoundLevels.fader("Effects")
 	for name, clip in CLIPS do
 		voices[name] = {}
 		for i = 1, if name == "Coin" then 4 else 2 do

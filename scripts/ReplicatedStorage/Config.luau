@@ -449,6 +449,30 @@ Config.Progress = {
 	StreakWeekCoins = { 100, 200, 300, 300 }, -- day 7 of each week
 }
 
+-- Match ratings and the overall (docs/STATS_PLAN.md §2, module Stats). For show only. First guesses,
+-- to tune after playtests.
+Config.Rating = {
+	Start = 6,
+	Win = 0.5,
+	Loss = -0.4,
+	Worth = { -- what each one adds, and the most it can add in a match
+		goals = { 0.8, 2.4 },
+		assists = { 0.5, 1.5 },
+		shots = { 0.1, 0.6 },
+		passes = { 0.05, 0.5 },
+		past = { 0.1, 0.5 },
+		steals = { 0.1, 0.6 },
+		hits = { 0.1, 0.4 },
+	} :: { [string]: { number } },
+	DefenseKinds = { steals = true, hits = true } :: { [string]: boolean },
+	DefenseTimes = 1.5, -- those count this much more for defensemen
+	Kept = 15, -- the overall comes from this many last matches
+	MinMatches = 3, -- before there is one
+	MinShare = 0.5, -- of a full match, for a called-off one to get a rating
+	StyleMinTime = 600, -- s of play: less counts as this much, so one lucky minute isn't a 99
+	StyleFull = { Scoring = 4, Playmaking = 20, Control = 120, Defense = 20, Shooting = 12 }, -- per 10 minutes, for a 99
+}
+
 -- Body checks (docs/MATCH_PLAN.md §18, Q62-Q67). Simulation.Checking runs on every machine.
 -- Below HitSpeed a hit is just the physics bump; at HitSpeed and up the hit player is knocked
 -- down (both players on a head-on).

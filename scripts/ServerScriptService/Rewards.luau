@@ -7,6 +7,8 @@
 --   * A match that's called off pays its share of a full one, without a winner.
 --   * What the daily tasks count goes to PlayerProfile.progress, which pays the finished ones
 --     (docs/PROGRESSION_PLAN.md §6). Only real matches count.
+--   * The same things add up in their saved stats (docs/STATS_PLAN.md), and a match they get paid
+--     for also gets a rating (Stats.rate). Leaving early keeps what they did, without a rating.
 -- The client hears about it through the RemoteEvent Rewards (ProgressHud), for show only.
 
 local Players = game:GetService("Players")
@@ -15,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
 local DailyTasks = require(ReplicatedStorage.DailyTasks)
 local Levels = require(ReplicatedStorage.Levels)
+local Stats = require(ReplicatedStorage.Stats)
 local PlayerProfile = require(script.Parent.PlayerProfile)
 local PuckWatch = require(script.Parent.PuckWatch)
 
@@ -42,6 +45,8 @@ type Tally = {
 	tasks: number,
 	active: number, -- s of play not reported yet
 	shotAt: number,
+	counts: Stats.Counts, -- this match, for the rating
+	position: string?,
 }
 local tallies: { [number]: Tally } = {} -- by UserId
 local played = 0 -- s of play this match
@@ -50,14 +55,27 @@ local paid = true
 local function tallyOf(userId: number): Tally
 	local t = tallies[userId]
 	if not t then
-		t = { team = nil, time = 0, idle = 0, goals = 0, assists = 0, xp = 0, taskXp = 0, tasks = 0, active = 0, shotAt = -math.huge }
+		t = { team = nil, time = 0, idle = 0, goals = 0, assists = 0, xp = 0, taskXp = 0, tasks = 0, active = 0, shotAt = -math.huge, counts = {}, position = nil }
 		tallies[userId] = t
 	end
 	return t
 end
 
--- Something the daily tasks count. quiet: no toast (the summary tells it).
+-- For the saved stats: a Stats.Totals name.
+local function count(player: Player, t: Tally, kind: string, n: number)
+	if Stats.isTotal(kind) then
+		t.counts[kind] = (t.counts[kind] or 0) + n
+		local add = { [kind] = n }
+		if kind == "time" and t.position and Stats.isTotal("time" .. t.position) then
+			add["time" .. t.position] = n
+		end
+		PlayerProfile.count(player, add)
+	end
+end
+
+-- Something the daily tasks or the stats count. quiet: no toast (the summary tells it).
 local function report(player: Player, t: Tally, kind: string, n: number, quiet: boolean?)
+	count(player, t, kind, n)
 	local xp, finished = PlayerProfile.progress(player, kind, n)
 	t.taskXp += xp
 	t.tasks += #finished
@@ -143,6 +161,7 @@ function Rewards.step(dt: number, live: boolean, skaters: { Model })
 				t.team, t.time = team, 0 -- no changing to the winners at the last moment
 			end
 			t.time += dt
+			t.position = model:GetAttribute("Position") :: any
 			if live then
 				local v = root.AssemblyLinearVelocity
 				t.idle = if Vector2.new(v.X, v.Z).Magnitude > MOVING then 0 else t.idle + dt
@@ -171,6 +190,7 @@ function Rewards.point(userId: any, kind: "Goals" | "Assists")
 		t.goals += 1
 	else
 		t.assists += 1
+		count(player, t, "assists", 1)
 	end
 	xp = math.min(xp, P.PointXpMost - t.xp)
 	if xp > 0 then
@@ -192,7 +212,12 @@ local function plural(n: number, word: string): string
 	return n .. " " .. word .. (if n == 1 then "" else "s")
 end
 
-local function pay(player: Player, t: Tally, title: string, won: boolean, share: number)
+-- Did they play enough of it to be paid and rated?
+local function counted(t: Tally): boolean
+	return t.time >= P.MinTime and t.idle < P.IdleTime
+end
+
+local function pay(player: Player, t: Tally, title: string, won: boolean, share: number, rating: number?, star: boolean)
 	local lines: { { text: string, xp: number } } = {}
 	local xp, coins, note = 0, 0, nil :: string?
 	PlayerProfile.load(player)
@@ -211,6 +236,9 @@ local function pay(player: Player, t: Tally, title: string, won: boolean, share:
 		report(player, t, "match", 1, true)
 		if won then
 			report(player, t, "win", 1, true)
+		end
+		if rating then
+			PlayerProfile.count(player, { matches = 1, wins = if won then 1 else 0, stars = if star then 1 else 0 }, rating)
 		end
 	end
 	if t.xp > 0 then
@@ -241,12 +269,35 @@ local function pay(player: Player, t: Tally, title: string, won: boolean, share:
 		to = data.xp,
 		coins = coins,
 		levelCoins = Levels.coinsBetween(before, data.xp),
+		rating = rating,
+		star = star,
 	})
 	PlayerProfile.save(player)
 end
 
 local function payAll(skaters: { Model }, winner: string?, share: number)
 	paid = true
+	-- The ratings first: the best one, of at least two players, is the star of the match.
+	local ratings: { [number]: number } = {}
+	local best, bestIs, rated = 0, nil :: number?, 0
+	for _, model in skaters do
+		local userId = model:GetAttribute("UserId")
+		local t = if typeof(userId) == "number" then tallyOf(userId) else nil
+		if t and counted(t) and share >= Config.Rating.MinShare then
+			local won: boolean? = nil
+			if winner == "Home" or winner == "Away" then
+				won = model:GetAttribute("Team") == winner
+			end
+			local rating = Stats.rate(t.counts, t.position, won)
+			ratings[userId :: number] = rating
+			rated += 1
+			if rating > best then
+				best, bestIs = rating, userId :: number
+			elseif rating == best then
+				bestIs = nil -- a tie
+			end
+		end
+	end
 	for _, model in skaters do
 		local userId = model:GetAttribute("UserId")
 		local player = if typeof(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
@@ -256,7 +307,7 @@ local function payAll(skaters: { Model }, winner: string?, share: number)
 				elseif won then "YOU WON"
 				elseif winner == "Tie" then "TIE"
 				else "MATCH FINISHED"
-			task.spawn(pay, player, tallyOf(userId :: number), title, won, share)
+			task.spawn(pay, player, tallyOf(userId :: number), title, won, share, ratings[userId :: number], rated > 1 and bestIs == userId)
 		end
 	end
 end

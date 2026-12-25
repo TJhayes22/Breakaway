@@ -11,25 +11,22 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SocialService = game:GetService("SocialService")
 local UserInputService = game:GetService("UserInputService")
 
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
+local Settings = require(script.Parent:WaitForChild("Settings"))
 
 local player = Players.LocalPlayer
 local practice = ReplicatedStorage:WaitForChild("Practice")
 local command = ReplicatedStorage:WaitForChild("PracticeCommand") :: RemoteEvent
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "PracticeHud"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 10
+local gui = Kit.screenGui("PracticeHud", 10)
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local W, GAP = 170, 8
-local bar = Ui.box(gui, "Bar", 0, 12, 4 * W + 5 * GAP, 46, Ui.Dark, 10)
+local W, GAP = 182, 10
+local bar = Kit.group(gui, "Bar", 0, 0, 4 * W + 3 * GAP, 44)
 bar.AnchorPoint = Vector2.new(0.5, 0)
 bar.Position = UDim2.new(0.5, 0, 0, 12)
-bar.BackgroundTransparency = 0.25
+Kit.fit(bar, 0.54, 1.1) -- small enough on phones to stay clear of LOBBY
 
 local function ask(what: string)
 	if gui.Enabled and player:GetAttribute("MenuOpen") ~= true then
@@ -75,11 +72,11 @@ local function invite()
 	end
 end
 
-local function chip(i: number, key: string, text: string, what: string?): TextLabel
-	local b = Ui.button(bar, key, "", 14, GAP + (i - 1) * (W + GAP), 7, W, 32, Ui.Low)
-	b.AutoButtonColor = what ~= nil
-	local cap = Ui.box(b, "Key", 5, 5, 26, 22, Ui.Mid, 5)
-	Ui.text(cap, "Label", key, 14, 0, 1, 26, nil, Ui.Middle)
+local caps: { [string]: TextLabel } = {}
+local function chip(i: number, id: string, text: string, what: string?): TextLabel
+	local b = Kit.button(bar, id, "", 14, (i - 1) * (W + GAP), 0, W, 44, Kit.White, { cut = 10, edge = Kit.Line })
+	b.Active = what ~= nil
+	caps[id] = Kit.key(b, Settings.label(id), 10, 8, 30):FindFirstChild("Label") :: TextLabel
 	if what then
 		b.Activated:Connect(function()
 			if what == "Invite" then
@@ -89,18 +86,23 @@ local function chip(i: number, key: string, text: string, what: string?): TextLa
 			end
 		end)
 	end
-	return Ui.text(b, "About", text, 14, 40, 6, W - 44)
+	return Kit.text(b, "About", text, 18, 50, 8, W - 58)
 end
-chip(1, "R", "New puck")
-chip(2, "T", "Line up pucks", "LineUp")
-local goalies = chip(3, "G", "", "Goalies")
-inviteText = chip(4, "I", "Invite friends", "Invite")
+chip(1, "Puck", "New puck")
+chip(2, "LineUp", "Line up pucks", "LineUp")
+local goalies = chip(3, "Goalies", "", "Goalies")
+inviteText = chip(4, "Invite", "Invite friends", "Invite")
+Settings.Changed:Connect(function()
+	for id, label in caps do
+		label.Text = Settings.label(id)
+	end
+end)
 
 local function refresh()
 	gui.Enabled = practice:GetAttribute("On") == true and player:GetAttribute("OnIce") == true
 	local on = practice:GetAttribute("Goalies") == true
 	goalies.Text = if on then "Goalies: on" else "Goalies: off"
-	goalies.TextColor3 = if on then Ui.Home else Ui.White
+	goalies.TextColor3 = if on then Kit.Blue else Kit.Ink
 end
 practice.AttributeChanged:Connect(refresh)
 player:GetAttributeChangedSignal("OnIce"):Connect(refresh)
@@ -110,11 +112,11 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed or UserInputService:GetFocusedTextBox() then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.T then
+	if Settings.matches(input, "LineUp") then
 		ask("LineUp")
-	elseif input.KeyCode == Enum.KeyCode.G then
+	elseif Settings.matches(input, "Goalies") then
 		ask("Goalies")
-	elseif input.KeyCode == Enum.KeyCode.I then
+	elseif Settings.matches(input, "Invite") then
 		invite()
 	end
 end)

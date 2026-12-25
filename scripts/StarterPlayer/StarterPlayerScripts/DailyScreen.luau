@@ -16,15 +16,14 @@ local PackArt = require(script.Parent:WaitForChild("PackArt"))
 local PackScreen = require(script.Parent:WaitForChild("PackScreen"))
 local PackSounds = require(script.Parent:WaitForChild("PackSounds"))
 local Screens = require(script.Parent:WaitForChild("Screens"))
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
-local W, H = 640, 524
-local CELL, CELL_H, GAP = 78, 96, 7
-local TASKS, ROW = 262, 58 -- y where the tasks start, and one's height
+local W, H = 760, 598
+local CELL, CELL_H, GAP = 92, 108, 8
+local TASKS, ROW = 318, 60 -- y where the tasks start, and one's height
 local OPEN_AFTER = 1.5 -- s in the lobby with nothing else open
 local TIERS = { "EASY", "MEDIUM", "HARD" }
-local DONE = Color3.fromRGB(80, 200, 110)
-local GOLD = Color3.fromRGB(255, 205, 60)
+local DONE = Kit.Green
 
 local player = Players.LocalPlayer
 local claimDaily = ReplicatedStorage:WaitForChild("ClaimDaily") :: RemoteFunction
@@ -78,13 +77,12 @@ local function refreshReward()
 		local that = DailyReward.reward(count - reward.day + day)
 		local claimed = day < reward.day or (day == reward.day and after == nil and now ~= nil)
 		local today = day == reward.day and after ~= nil
-		cell.frame.BackgroundColor3 = if today then Ui.Mid else Ui.Low
-		cell.ring.Enabled = today
+		cell.ring.Visible = today
 		cell.swatch.BackgroundColor3 = PackArt.Colors[that.pack]
 		cell.swatch.BackgroundTransparency = if claimed then 0.65 else 0
 		cell.check.Visible = claimed
 		cell.coins.Text = if that.coins > 0 then "+" .. that.coins else ""
-		cell.coins.TextColor3 = if claimed then Ui.Gray else Ui.White
+		cell.coins.TextColor3 = if claimed then Kit.Gray else Kit.Ink
 		cell.biscuit.Visible = that.coins > 0
 	end
 	local days = if after then count - 1 else count
@@ -93,16 +91,16 @@ local function refreshReward()
 		elseif after and now and after.count == 1 then "You missed too many days: a new streak starts"
 		elseif after and now and after.day - now.day == 2 then "You missed a day. Your streak is safe this time"
 		else string.format("Week %d of %d", reward.week, #Config.Progress.StreakWeekCoins)
-	about.TextColor3 = if problem then Color3.fromRGB(255, 120, 110) else Ui.Gray
+	about.TextColor3 = if problem then Kit.Red else Kit.Gray
 	local canOpen = got ~= nil and PackScreen.count(got) > 0
 	claim.Text = if asking then "..."
 		elseif after then "CLAIM DAY " .. reward.day
 		elseif canOpen then "OPEN YOUR PACK"
 		elseif player:GetAttribute("ProgressOff") == true then "UNAVAILABLE RIGHT NOW"
 		else "NEXT ONE IN " .. string.upper(clockText(DailyTasks.left()))
-	claim.BackgroundColor3 = if after then Ui.Go elseif canOpen then Color3.fromRGB(214, 140, 20) else Ui.Low
-	claim.TextColor3 = if after or canOpen then Ui.White else Ui.Gray
-	claim.AutoButtonColor = after ~= nil or canOpen
+	claim.BackgroundColor3 = if after or canOpen then Kit.Blue else Kit.Ice
+	claim.TextColor3 = if after or canOpen then Kit.White else Kit.Gray
+	claim.Active = after ~= nil or canOpen
 end
 
 local function refresh()
@@ -120,40 +118,38 @@ local function refresh()
 			local n = math.min(item.n, t.need)
 			r.text.Text = t.text
 			r.xp.Text = if done then "DONE" else "+" .. DailyTasks.xp(t) .. " XP"
-			r.xp.TextColor3 = if done then DONE else Ui.White
+			r.xp.TextColor3 = if done then DONE else Kit.Ink
 			r.fill.Size = UDim2.new(n / t.need, 0, 1, 0)
-			r.fill.BackgroundColor3 = if done then DONE else Ui.Go
+			r.fill.BackgroundColor3 = if done then DONE else Kit.Blue
 			r.count.Text = if t.kind == "time" then string.format("%d:%02d / %d:00", n // 60, n % 60, t.need // 60) else n .. " / " .. t.need
 		end
 	end
 	local done = DailyScreen.done(list)
 	extra.Text = string.format("Finish all three  (%d of 3)", done)
 	extraXp.Text = if done >= 3 then "DONE" else "+" .. Config.Progress.AllTasksXp .. " XP"
-	extraXp.TextColor3 = if done >= 3 then DONE else Ui.White
+	extraXp.TextColor3 = if done >= 3 then DONE else Kit.Ink
 end
 
-local _, panel = Ui.screen("Daily", "DAILY REWARD", W, H, refresh, function()
+local _, panel = Kit.window("Daily", "DAILY REWARD", W, H, refresh, function()
 	problem = nil
 end)
-streakText = Ui.text(panel, "Streak", "", 16, 26, 52, 240, GOLD)
-about = Ui.text(panel, "About", "", 14, W - 386, 54, 360, Ui.Gray, Ui.Right)
+streakText = Kit.title(panel, "Streak", "", 14, 34, 80, 300, Kit.Blue)
+about = Kit.text(panel, "About", "", 17, W - 454, 78, 420, Kit.Gray, Kit.Right)
 for day = 1, 7 do
-	local f = Ui.box(panel, "Day" .. day, 26 + (day - 1) * (CELL + GAP), 80, CELL, CELL_H, Ui.Low, 8)
-	local ring = Instance.new("UIStroke")
-	ring.Color = GOLD
-	ring.Thickness = 2.5
-	ring.Parent = f
-	Ui.text(f, "Name", "DAY " .. day, 11, 0, 5, CELL, Ui.Gray, Ui.Middle)
-	local swatch = Ui.box(f, "Pack", CELL / 2 - 15, 26, 30, 42, Ui.Mid, 4)
-	local strip = Ui.box(swatch, "Strip", 0, 5, 30, 3, Ui.White)
+	local shape = { cut = 11 }
+	local f = Kit.plate(panel, "Day" .. day, 34 + (day - 1) * (CELL + GAP), 110, CELL, CELL_H, Kit.Ice, shape)
+	local ring = Kit.ring(f, CELL_H, shape, Kit.Blue, 3)
+	Kit.text(f, "Name", "DAY " .. day, 15, 0, 5, CELL, Kit.Gray, Kit.Middle)
+	local swatch = Kit.box(f, "Pack", CELL / 2 - 16, 31, 32, 44, Kit.Line, 3)
+	local strip = Kit.box(swatch, "Strip", 0, 5, 32, 3, Kit.White)
 	strip.BackgroundTransparency = 0.4
-	local check = Ui.text(f, "Check", "✓", 30, 0, 29, CELL, DONE, Ui.Middle)
+	local check = Kit.text(f, "Check", "✓", 34, 0, 32, CELL, DONE, Kit.Middle)
 	check.ZIndex = 3
-	local biscuit = Ui.biscuit(f, 12, 74, 16)
-	local coins = Ui.text(f, "Coins", "", 13, 32, 73, 44)
+	local biscuit = Kit.biscuit(f, 17, 82, 18)
+	local coins = Kit.text(f, "Coins", "", 16, 39, 79, 50)
 	cells[day] = { frame = f, ring = ring, swatch = swatch, check = check, biscuit = biscuit, coins = coins }
 end
-claim = Ui.button(panel, "Claim", "", 19, 26, 188, W - 52, 48, Ui.Go)
+claim = Kit.button(panel, "Claim", "", 18, 34, 232, W - 68, 56, Kit.Blue, { cut = 14 })
 claim.Activated:Connect(function()
 	if asking then
 		return
@@ -181,20 +177,20 @@ claim.Activated:Connect(function()
 	refresh()
 end)
 
-Ui.text(panel, "TasksTitle", "DAILY TASKS", 18, 26, TASKS - 10, 240)
-reset = Ui.text(panel, "Reset", "", 14, W - 290, TASKS - 7, 264, Ui.Gray, Ui.Right)
+Kit.title(panel, "TasksTitle", "DAILY TASKS", 16, 34, TASKS - 6, 260)
+reset = Kit.text(panel, "Reset", "", 17, W - 304, TASKS - 8, 270, Kit.Gray, Kit.Right)
 for i, tier in TIERS do
-	local f = Ui.box(panel, "Task" .. i, 26, TASKS + 20 + (i - 1) * (ROW + 7), W - 52, ROW, Ui.Low, 10)
-	Ui.text(f, "Tier", tier, 11, 16, 9, 70, Ui.Gray)
-	local text = Ui.text(f, "Text", "", 16, 78, 6, W - 260)
-	local xp = Ui.text(f, "Xp", "", 16, W - 162, 6, 94, nil, Ui.Right)
-	local back = Ui.box(f, "Bar", 16, 38, W - 190, 10, Ui.Mid, 5)
-	local fill = Ui.box(back, "Fill", 0, 0, 0, 10, Ui.Go, 5)
-	local count = Ui.text(f, "Count", "", 13, W - 162, 33, 94, Ui.Gray, Ui.Right)
+	local f = Kit.plate(panel, "Task" .. i, 34, TASKS + 24 + (i - 1) * (ROW + 7), W - 68, ROW, Kit.Ice, { cut = 12 })
+	Kit.text(f, "Tier", tier, 14, 20, 9, 70, Kit.Gray)
+	local text = Kit.text(f, "Text", "", 19, 92, 5, W - 300)
+	local xp = Kit.text(f, "Xp", "", 19, W - 198, 5, 110, nil, Kit.Right)
+	local back = Kit.bar(f, "Bar", 20, 40, W - 220, 8, Kit.Line)
+	local fill = Kit.bar(back, "Fill", 0, 0, 0, 8, Kit.Blue)
+	local count = Kit.text(f, "Count", "", 16, W - 198, 31, 110, Kit.Gray, Kit.Right)
 	rows[i] = { text = text, xp = xp, fill = fill, count = count }
 end
-extra = Ui.text(panel, "Extra", "", 16, 42, H - 40, 340)
-extraXp = Ui.text(panel, "ExtraXp", "", 16, W - 196, H - 40, 154, nil, Ui.Right)
+extra = Kit.text(panel, "Extra", "", 19, 54, H - 50, 400)
+extraXp = Kit.text(panel, "ExtraXp", "", 19, W - 198, H - 50, 144, nil, Kit.Right)
 player:GetAttributeChangedSignal("Daily"):Connect(refresh)
 player:GetAttributeChangedSignal("Streak"):Connect(refresh)
 

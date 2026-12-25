@@ -24,7 +24,7 @@ local PackArt = require(script.Parent:WaitForChild("PackArt"))
 local PackSounds = require(script.Parent:WaitForChild("PackSounds"))
 local PackStage = require(script.Parent:WaitForChild("PackStage"))
 local Screens = require(script.Parent:WaitForChild("Screens"))
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local SHOT_GAP = 0.22 -- s between two pucks
 local HITS = 4 -- as many as there are rarities
@@ -57,10 +57,7 @@ function PackScreen.count(id: string?): number
 end
 
 -- ---------------------------------------------------------------- what's drawn
-local gui = Instance.new("ScreenGui")
-gui.Name = "PackScreen"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
+local gui = Kit.screenGui("PackScreen", 18)
 gui.Enabled = false
 gui.DisplayOrder = 18
 gui.Parent = player:WaitForChild("PlayerGui")
@@ -68,8 +65,7 @@ gui.Parent = player:WaitForChild("PlayerGui")
 local scales: { UIScale } = {}
 -- An invisible box that shrinks on small screens.
 local function group(name: string, w: number, h: number, anchor: Vector2, at: UDim2): Frame
-	local f = Ui.box(gui, name, 0, 0, w, h, Ui.Dark)
-	f.BackgroundTransparency = 1
+	local f = Kit.group(gui, name, 0, 0, w, h)
 	f.AnchorPoint = anchor
 	f.Position = at
 	local s = Instance.new("UIScale")
@@ -78,50 +74,41 @@ local function group(name: string, w: number, h: number, anchor: Vector2, at: UD
 	return f
 end
 
-local flash = Ui.box(gui, "Flash", 0, 0, 0, 0, Ui.White)
+local flash = Kit.bar(gui, "Flash", 0, 0, 0, 0, Kit.White)
 flash.Size = UDim2.fromScale(1, 1)
 flash.BackgroundTransparency = 1
 flash.ZIndex = 0
 
 local corner = group("Corner", 46, 46, Vector2.new(1, 0), UDim2.new(1, -20, 0, 20))
-local close = Ui.button(corner, "Close", "X", 20, 0, 0, 46, 46, Ui.Mid)
+local close = Kit.button(corner, "Close", "X", 16, 0, 0, 46, 46, Kit.White, { cut = 10 }, Kit.Ink)
 
-local top = group("Top", 700, 96, Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 30))
-local title = Ui.text(top, "Title", "", 30, 0, 0, 700, nil, Ui.Middle)
-title.Font = Enum.Font.GothamBlack
-title.TextStrokeTransparency = 0.5
-local hint = Ui.text(top, "Hint", "", 17, 0, 42, 700, Color3.fromRGB(200, 214, 232), Ui.Middle)
+local top = group("Top", 700, 96, Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 14))
+local title = Kit.title(top, "Title", "", 28, 0, 0, 700, Kit.White, Kit.Middle)
+local hint = Kit.text(top, "Hint", "", 20, 0, 42, 700, Kit.Pale, Kit.Middle)
 hint.TextStrokeTransparency = 0.6
 
 local shout = group("Shout", 800, 70, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.085))
-local shoutText = Ui.text(shout, "Text", "", 46, 0, 8, 800, nil, Ui.Middle)
-shoutText.Font = Enum.Font.GothamBlack
-shoutText.TextStrokeTransparency = 0.3
+local shoutText = Kit.title(shout, "Text", "", 42, 0, 8, 800, Kit.White, Kit.Middle)
 shoutText.TextTransparency = 1
 
-local tray = group("Tray", 10, 72, Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -24))
-local odds = group("Odds", 236, 210, Vector2.new(0, 0.5), UDim2.new(0, 28, 0.5, 0))
-local empty = group("Empty", 460, 190, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.45))
+local tray = group("Tray", 10, 70, Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -24))
+local odds = group("Odds", 260, 210, Vector2.new(0, 0.5), UDim2.new(0, 28, 0.5, 0))
+local empty = group("Empty", 560, 230, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.45))
 local skipBox = group("SkipBox", 120, 46, Vector2.new(1, 1), UDim2.new(1, -28, 1, -28))
-local skip = Ui.button(skipBox, "Skip", "SKIP", 17, 0, 0, 120, 46, Ui.Mid)
+local skip = Kit.button(skipBox, "Skip", "SKIP", 15, 0, 0, 120, 46, Kit.White, { slant = 13 }, Kit.Ink)
 local prize = group("Prize", 620, 168, Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -24))
-local plate = Ui.box(prize, "Plate", 70, -14, 480, 194, Ui.Dark, 16)
-plate.BackgroundTransparency = 0.3
-plate.ZIndex = 0
-local tag = Ui.box(prize, "Tag", 210, 0, 200, 26, Ui.Go, 8)
-local tagText = Ui.text(tag, "Text", "", 14, 0, 3, 200, nil, Ui.Middle)
-tagText.Font = Enum.Font.GothamBlack
-local prizeName = Ui.text(prize, "Name", "", 38, 0, 30, 620, nil, Ui.Middle)
-prizeName.Font = Enum.Font.GothamBlack
-prizeName.TextStrokeTransparency = 0.5
-local note = Ui.text(prize, "Note", "", 16, 0, 78, 620, Color3.fromRGB(214, 224, 238), Ui.Middle)
-note.TextStrokeTransparency = 0.6
-local wear = Ui.button(prize, "Wear", "WEAR IT", 18, 96, 112, 206, 52, Ui.Mid)
-local again = Ui.button(prize, "Next", "", 18, 318, 112, 206, 52, Ui.Go)
+Kit.plate(prize, "Plate", 20, -24, 580, 200, Kit.White, { cut = 20 })
+local tag = Kit.plate(prize, "Tag", 180, -8, 260, 30, Kit.Blue, { slant = 9 })
+local tagText = Kit.title(tag, "Text", "", 12, 0, 5, 260, Kit.White, Kit.Middle)
+local prizeName = Kit.title(prize, "Name", "", 27, 30, 30, 560, nil, Kit.Middle)
+local note = Kit.text(prize, "Note", "", 18, 30, 68, 560, Kit.Gray, Kit.Middle)
+local wear = Kit.button(prize, "Wear", "WEAR IT", 15, 48, 102, 256, 54, Kit.Ice, { cut = 13 }, Kit.Ink)
+local again = Kit.button(prize, "Next", "", 15, 316, 102, 256, 54, Kit.Blue, { cut = 13 })
 
-Ui.text(empty, "Title", "No packs right now", 26, 0, 20, 460, nil, Ui.Middle)
-local emptyWhen = Ui.text(empty, "When", "", 17, 0, 62, 460, Color3.fromRGB(200, 214, 232), Ui.Middle)
-local emptyClose = Ui.button(empty, "Back", "BACK", 18, 150, 110, 160, 50, Ui.Go)
+Kit.plate(empty, "Plate", 0, 0, 560, 230, Kit.White, { cut = 22, edge = Kit.Blue, edgeSize = 3 })
+Kit.title(empty, "Title", "NO PACKS RIGHT NOW", 22, 0, 38, 560, nil, Kit.Middle)
+local emptyWhen = Kit.text(empty, "When", "", 19, 20, 82, 520, Kit.Gray, Kit.Middle)
+local emptyClose = Kit.button(empty, "Back", "BACK", 17, 180, 138, 200, 56, Kit.Blue, { cut = 14 })
 
 -- ---------------------------------------------------------------- the state
 type Phase = "Off" | "Pick" | "Shoot" | "Break" | "Prize" | "Empty"
@@ -133,7 +120,11 @@ local result: Result? = nil
 type Step = { color: Color3, rarity: string? } -- rarity: it just stepped up to this one
 local plan: { Step }? = nil
 local wearing = false
-local WORN = Color3.fromRGB(46, 150, 80)
+local function showWear(text: string, on: boolean)
+	wear.Text = text
+	wear.BackgroundColor3 = if on then Kit.Green else Kit.Ice
+	wear.TextColor3 = if on then Kit.White else Kit.Ink
+end
 
 local function worn(item: Items.Item): boolean
 	if item.kind == "tape" then
@@ -170,16 +161,15 @@ local function drawOdds()
 			table.insert(rows, { rarity, pack.odds[rarity] * left / 100, Items.Rarity[rarity].color })
 		end
 	end
-	local h = 46 + #rows * 28
-	odds.Size = UDim2.fromOffset(236, h)
-	local back = Ui.box(odds, "Back", 0, 0, 236, h, Ui.Dark, 10)
-	back.BackgroundTransparency = 0.25
-	Ui.text(back, "Title", "WHAT'S INSIDE", 13, 16, 12, 200, Ui.Gray)
+	local h = 60 + #rows * 29
+	odds.Size = UDim2.fromOffset(260, h)
+	local back = Kit.plate(odds, "Back", 0, 0, 260, h, Kit.White, { cut = 16 })
+	Kit.title(back, "Title", "WHAT'S INSIDE", 13, 22, 14, 220, Kit.Gray)
 	for i, row in rows do
-		local y = 10 + i * 28
-		Ui.box(back, "Dot", 16, y + 5, 10, 10, row[3], 5)
-		Ui.text(back, "What", row[1], 15, 34, y, 140)
-		Ui.text(back, "Chance", percent(row[2]), 15, 140, y, 80, nil, Ui.Right)
+		local y = 14 + i * 29
+		Kit.plate(back, "Dot", 20, y + 6, 15, 14, row[3], { slant = 4 })
+		Kit.text(back, "What", row[1], 18, 44, y, 140)
+		Kit.text(back, "Chance", percent(row[2]), 18, 152, y, 88, nil, Kit.Right)
 	end
 end
 
@@ -194,25 +184,19 @@ local function drawTray()
 	for _, pack in Packs.List do
 		local n = PackScreen.count(pack.id)
 		if n > 0 then
-			local b = Ui.button(tray, pack.id, "", 16, x, 0, 178, 64, if pack.id == chosen then Ui.Mid else Ui.Dark)
-			b.BackgroundTransparency = 0.1
-			local swatch = Ui.box(b, "Swatch", 12, 10, 32, 44, PackArt.Colors[pack.id], 4)
-			Ui.box(swatch, "Strip", 0, 5, 32, 3, Ui.White).BackgroundTransparency = 0.4
-			Ui.text(b, "Name", pack.displayName, 14, 54, 12, 118)
-			Ui.text(b, "Count", "x" .. n, 16, 54, 32, 110, Ui.Gray)
-			if pack.id == chosen then
-				local ring = Instance.new("UIStroke")
-				ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-				ring.Color = Color3.fromRGB(255, 205, 60)
-				ring.Thickness = 3
-				ring.Parent = b
-			end
+			local shape = { cut = 13 }
+			local b = Kit.button(tray, pack.id, "", 16, x, 0, 200, 64, Kit.White, shape)
+			local swatch = Kit.box(b, "Swatch", 16, 10, 32, 44, PackArt.Colors[pack.id], 3)
+			Kit.box(swatch, "Strip", 0, 5, 32, 3, Kit.White).BackgroundTransparency = 0.4
+			Kit.text(b, "Name", pack.displayName, 18, 60, 8, 134)
+			Kit.text(b, "Count", "x" .. n, 17, 60, 31, 110, Kit.Gray)
+			Kit.ring(b, 64, shape, Kit.GlowBlue, 4).Visible = pack.id == chosen
 			b.Activated:Connect(function()
 				if phase == "Pick" and chosen ~= pack.id then
 					choose(pack.id)
 				end
 			end)
-			x += 190
+			x += 212
 		end
 	end
 	tray.Size = UDim2.fromOffset(math.max(10, x - 12), 64)
@@ -237,10 +221,9 @@ local function say(text: string, color: Color3)
 	shoutText.Text = text
 	shoutText.TextColor3 = color
 	shoutText.TextTransparency = 0
-	shoutText.TextStrokeTransparency = 0.3
-	shoutText.TextSize = 74
-	TweenService:Create(shoutText, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { TextSize = 46 }):Play()
-	TweenService:Create(shoutText, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.7), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	shoutText.TextSize = 66
+	TweenService:Create(shoutText, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { TextSize = 42 }):Play()
+	TweenService:Create(shoutText, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.7), { TextTransparency = 1 }):Play()
 end
 local function light(color: Color3, strength: number, time: number)
 	flash.BackgroundColor3 = color
@@ -325,8 +308,9 @@ local function showPrize(r: Result, quick: boolean)
 		if this ~= run then
 			return
 		end
-		light(color:Lerp(Ui.White, 0.5), 0.55 + grand * 0.08, 0.45)
+		light(color:Lerp(Kit.White, 0.5), 0.55 + grand * 0.08, 0.45)
 		tag.BackgroundColor3 = color
+		tagText.TextColor3 = if color.R * 0.3 + color.G * 0.59 + color.B * 0.11 > 0.55 then Kit.Ink else Kit.White
 		tagText.Text = if found then string.upper(found.rarity) .. "  " .. KINDS[found.kind] elseif isXp then "XP" else "BISCUITS"
 		prizeName.Text = if found then found.displayName else "+" .. amount .. unit
 		note.Text = if r.level then "You reached level " .. r.level .. ": another pack!"
@@ -335,9 +319,8 @@ local function showPrize(r: Result, quick: boolean)
 			else "You have this one already: +" .. amount .. " biscuits instead"
 		wear.Visible = found ~= nil
 		wearing = found ~= nil and worn(found)
-		wear.Text = if wearing then "WEARING IT" else "WEAR IT"
-		wear.BackgroundColor3 = if wearing then WORN else Ui.Mid
-		again.Position = UDim2.fromOffset(if found then 318 else 207, 112)
+		showWear(if wearing then "WEARING IT" else "WEAR IT", wearing)
+		again.Position = UDim2.fromOffset(if found then 316 else 182, 102)
 		local left = PackScreen.count()
 		again.Text = if left > 0 then "NEXT PACK (" .. left .. ")" else "DONE"
 		phase = "Prize"
@@ -370,7 +353,7 @@ local function ask()
 			end
 		else
 			ready()
-			say(if ok and typeof(r) == "table" and r.message then r.message else "That didn't work. Try again.", Ui.White)
+			say(if ok and typeof(r) == "table" and r.message then r.message else "That didn't work. Try again.", Kit.White)
 		end
 	end)
 end
@@ -391,7 +374,7 @@ local function land(aim: Vector3)
 	PackStage.crack(aim, color, hits)
 	if step.rarity then
 		light(color, 0.3, 0.4)
-		say(string.upper(step.rarity) .. "!", color:Lerp(Ui.White, 0.3))
+		say(string.upper(step.rarity) .. "!", color:Lerp(Kit.White, 0.3))
 	end
 	local r = result
 	if not (steps and r and hits >= #steps) then
@@ -405,7 +388,7 @@ local function land(aim: Vector3)
 		if this ~= run or phase ~= "Break" then
 			return
 		end
-		light(color:Lerp(Ui.White, 0.4), if big then 0.8 else 0.4, if big then 0.8 else 0.3)
+		light(color:Lerp(Kit.White, 0.4), if big then 0.8 else 0.4, if big then 0.8 else 0.3)
 		PackStage.shatter(aim, color, big)
 		task.wait(if big then 0.95 else 0.45)
 		if this == run and phase == "Break" then
@@ -516,8 +499,7 @@ wear.Activated:Connect(function()
 		return
 	end
 	local worked = ok and typeof(r) == "table" and r.ok
-	wear.Text = if worked then "WEARING IT" else "TRY AGAIN"
-	wear.BackgroundColor3 = if worked then WORN else Ui.Mid
+	showWear(if worked then "WEARING IT" else "TRY AGAIN", worked)
 	wearing = worked
 end)
 

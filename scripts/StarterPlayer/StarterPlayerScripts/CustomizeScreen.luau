@@ -31,7 +31,7 @@ local ColorWheel = require(script.Parent:WaitForChild("ColorWheel"))
 local GoalEffects = require(script.Parent:WaitForChild("GoalEffects"))
 local PlayerCard = require(script.Parent:WaitForChild("PlayerCard"))
 local PreviewSkater = require(script.Parent:WaitForChild("PreviewSkater"))
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local AT = Vector3.new(0, Config.Rink.IceY, -260) -- the stage, well behind the lobby
 local GOAL_AT = AT + Vector3.new(130, 0, 0) -- the net of the Goal tab
@@ -44,8 +44,10 @@ local FRONT, BACK = math.rad(-32), math.rad(180) -- the camera's side: 0 = strai
 local FACE_FRONT = math.rad(-14)
 local DRAG = 0.008 -- radians per pixel
 local ROW = 48
-local PAGE_Y, LIST_H = 252, 5.5 * ROW -- a half row shows there is more to scroll to
-local W, H = 340, PAGE_Y + 136 + LIST_H
+local PAGE_Y, LIST_H = 208, 5.5 * ROW -- a half row shows there is more to scroll to
+local W = 400
+local IN = W - 64 -- between the margins
+local H = PAGE_Y + LIST_H + 136
 
 local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("SaveLook") :: RemoteFunction
@@ -110,15 +112,20 @@ local function onHide()
 	end
 end
 
-local gui, panel = Ui.screen("Customize", "CUSTOMIZE", W, H, nil, onShow, onHide)
+local gui, panel = Kit.window("Customize", "CUSTOMIZE", W, H, nil, onShow, onHide);
+(gui:FindFirstChild("Shade") :: Frame).Visible = false -- you look at your player beside it
 panel.AnchorPoint = Vector2.new(1, 0.5)
 panel.Position = UDim2.new(1, -40, 0.5, 0)
+-- The card's pictures count on one ZIndex for the whole screen, so it has its own.
+local cardGui = Kit.screenGui("CustomizeCard", 17)
+cardGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+cardGui.Parent = gui.Parent
 
-Ui.text(panel, "NameHead", "Name", 15, 24, 62, 150, Ui.Gray)
-local counter = Ui.text(panel, "Counter", "", 13, W - 104, 64, 80, Ui.Gray, Ui.Right)
-local nameBox = Ui.input(panel, "NameBox", "Your name", 24, 86, W - 48)
-Ui.text(panel, "NumberHead", "Number", 15, 24, 138, 150, Ui.Gray)
-local numberBox = Ui.input(panel, "NumberBox", "0-99", 24, 162, 90)
+Kit.text(panel, "NameHead", "Name", 16, 32, 76, 150, Kit.Gray)
+local counter = Kit.text(panel, "Counter", "", 15, 32 + 230 - 60, 77, 60, Kit.Gray, Kit.Right)
+local nameBox = Kit.input(panel, "NameBox", "Your name", 32, 101, 230)
+Kit.text(panel, "NumberHead", "Number", 16, 276, 76, 92, Kit.Gray)
+local numberBox = Kit.input(panel, "NumberBox", "0-99", 276, 101, 92)
 -- What's picked, by the look's field (JerseyService).
 local KIND = { stick = "stick", handleTape = "tape", bladeTape = "tape", card = "card", face = "face", skin = "skin", goal = "goal" } -- of item
 local picked: { [string]: string } = {
@@ -130,24 +137,19 @@ local picked: { [string]: string } = {
 	skin = SkinTone.DefaultId,
 	goal = GoalCosmetics.DefaultId,
 }
-local rings: { [string]: { [string]: UIStroke } } = { stick = {}, handleTape = {}, bladeTape = {}, card = {}, face = {}, skin = {}, goal = {} }
-local locks: { { button: TextButton, lock: Frame, field: string, id: string } } = {}
+local rings: { [string]: { [string]: (on: boolean) -> () } } = { stick = {}, handleTape = {}, bladeTape = {}, card = {}, face = {}, skin = {}, goal = {} }
+local locks: { { name: TextLabel?, lock: Frame, field: string, id: string } } = {}
 local tab = "Stick"
 local function front(): number
 	return if tab == "Face" then FACE_FRONT else FRONT
 end
--- lockAt = x, y and size of the lock.
-local function pickable(b: TextButton, field: string, id: string, lockAt: Vector3)
+-- lockAt = x, y and size of the lock. ring shows it's the picked one. name goes gray while locked.
+local function pickable(b: TextButton, field: string, id: string, lockAt: Vector3, ring: (on: boolean) -> (), name: TextLabel?)
 	if Items.of(KIND[field], id) then
-		local lock = Ui.lock(b, lockAt.X, lockAt.Y, lockAt.Z, Ui.Gray)
-		table.insert(locks, { button = b, lock = lock, field = field, id = id })
+		local lock = Kit.lock(b, lockAt.X, lockAt.Y, lockAt.Z, Kit.Gray)
+		lock.ZIndex = 3
+		table.insert(locks, { name = name, lock = lock, field = field, id = id })
 	end
-	local ring = Instance.new("UIStroke")
-	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	ring.Color = Color3.fromRGB(255, 205, 60)
-	ring.Thickness = 3
-	ring.Enabled = false
-	ring.Parent = b
 	rings[field][id] = ring
 	b.Activated:Connect(function()
 		picked[field] = id
@@ -156,11 +158,20 @@ local function pickable(b: TextButton, field: string, id: string, lockAt: Vector
 	end)
 end
 
+-- A cut button to pick, with its ring.
+local function choice(parent: Instance, name: string, x: number, y: number, w: number, h: number, cut: number): (TextButton, (on: boolean) -> ())
+	local b = Kit.button(parent, name, "", 14, x, y, w, h, Kit.Ice, { cut = cut })
+	local ring = Kit.ring(b, h, { cut = cut }, Kit.Blue, 3)
+	return b, function(on)
+		ring.Visible = on
+	end
+end
+
 -- Five tabs share the space under the number.
 local pages: { [string]: GuiObject } = {}
 local tabs: { [string]: TextButton } = {}
 for i, name in { "Stick", "Tape", "Face", "Card", "Goal" } do
-	local b = Ui.button(panel, name .. "Tab", string.upper(name), 13, 24 + (i - 1) * 59, 212, 56, 32, Ui.Mid)
+	local b = Kit.button(panel, name .. "Tab", string.upper(name), 11, 32 + (i - 1) * 68, 158, 64, 36, Kit.Ice, { slant = 9 }, Kit.Ink)
 	tabs[name] = b
 	b.Activated:Connect(function()
 		tab = name
@@ -175,26 +186,23 @@ local function listPage(name: string, field: string, items: { any }, swatchOf: (
 	list.Name = name
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
-	list.Position = UDim2.fromOffset(20, PAGE_Y)
-	list.Size = UDim2.fromOffset(W - 32, LIST_H)
+	list.Position = UDim2.fromOffset(28, PAGE_Y)
+	list.Size = UDim2.fromOffset(IN + 12, LIST_H)
 	list.CanvasSize = UDim2.fromOffset(0, #items * ROW)
 	list.ScrollBarThickness = 6
+	list.ScrollBarImageColor3 = Kit.Blue
 	list.ScrollingDirection = Enum.ScrollingDirection.Y
 	list.Parent = panel
 	for i, item in Items.sorted(items) do
-		local b = Ui.button(list, item.id, item.displayName, 15, 4, 4 + (i - 1) * ROW, W - 52, 40, Ui.Mid)
-		b.TextXAlignment = Ui.Left
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 52)
-		pad.Parent = b
+		local b, ring = choice(list, item.id, 4, 4 + (i - 1) * ROW, IN - 8, 41, 10)
+		local label = Kit.text(b, "Name", item.displayName, 18, 54, if item.rarity then 1 else 7, IN - 110)
 		if item.rarity then -- under the name
-			pad.PaddingBottom = UDim.new(0, 13)
-			Ui.text(b, "Rarity", string.upper(item.rarity), 10, 0, 22, 120, Items.Rarity[item.rarity].color)
+			Kit.text(b, "Rarity", string.upper(item.rarity), 13, 54, 19, 160, Kit.onWhite(Items.Rarity[item.rarity].color))
 		end
 		local main, second = swatchOf(item)
-		local swatch = Ui.box(b, "Swatch", -40, 8, 28, 24, main, 5)
-		Ui.box(swatch, "Second", 18, 0, 10, 24, second)
-		pickable(b, field, item.id, Vector3.new(W - 132, 12, 16))
+		local swatch = Kit.box(b, "Swatch", 14, 9, 28, 23, main)
+		Kit.box(swatch, "Second", 18, 0, 10, 23, second)
+		pickable(b, field, item.id, Vector3.new(IN - 42, 12, 16), ring, label)
 	end
 	return list
 end
@@ -208,55 +216,65 @@ pages.Goal = listPage("Goals", "goal", GoalCosmetics.List, function(goal)
 	return goal.colors[1], goal.colors[2]
 end)
 
-local tapePage = Ui.box(panel, "Tapes", 24, PAGE_Y, W - 48, LIST_H, Ui.Dark)
-tapePage.BackgroundTransparency = 1
+local tapePage = Kit.group(panel, "Tapes", 32, PAGE_Y, IN, LIST_H)
 pages.Tape = tapePage
 for part, field in { "handleTape", "bladeTape" } do
 	local top = (part - 1) * 134
-	Ui.text(tapePage, field .. "Head", if part == 1 then "Handle" else "Blade", 14, 0, top, 150, Ui.Gray)
+	Kit.text(tapePage, field .. "Head", if part == 1 then "Handle" else "Blade", 16, 0, top - 4, 150, Kit.Gray)
 	for i, tape in Items.sorted(TapeCosmetics.List) do
 		local column, row = (i - 1) % 3, (i - 1) // 3
-		local b = Ui.button(tapePage, field .. "_" .. tape.id, tape.displayName, 12, column * 99, top + 22 + row * 36, 94, 31, Ui.Mid)
-		b.Font = Enum.Font.GothamBold
-		b.TextWrapped = true
+		local b, ring = choice(tapePage, field .. "_" .. tape.id, column * 114, top + 22 + row * 37, 108, 32, 8)
+		local label = Kit.text(b, "Name", tape.displayName, 15, 4, 4, 100, nil, Kit.Middle)
 		if tape.rarity then
-			Ui.box(b, "Rarity", 32, 26, 30, 3, Items.Rarity[tape.rarity].color, 2)
+			Kit.box(b, "Rarity", 38, 27, 32, 3, Items.Rarity[tape.rarity].color)
 		end
-		pickable(b, field, tape.id, Vector3.new(83, -4, 13))
+		pickable(b, field, tape.id, Vector3.new(97, -4, 13), ring, label)
 	end
 end
 
 -- The faces, drawn on your skin color, and the skin color itself.
-local facePage = Ui.box(panel, "Faces", 24, PAGE_Y, W - 48, LIST_H, Ui.Dark)
-facePage.BackgroundTransparency = 1
+local facePage = Kit.group(panel, "Faces", 32, PAGE_Y, IN, LIST_H)
 pages.Face = facePage
 local faceButtons: { [any]: TextButton } = {}
 for i, face in Items.sorted(FaceCosmetics.List) do
 	local column, row = (i - 1) % 4, (i - 1) // 4
-	local b = Ui.button(facePage, face.id, "", 12, 2 + column * 73, 2 + row * 47, 69, 42, Ui.Mid)
-	b.AutoButtonColor = false
+	local b, ring = choice(facePage, face.id, 1 + column * 85, 2 + row * 48, 79, 42, 9)
 	local picture = Instance.new("ImageLabel")
 	picture.Name = "Picture"
 	picture.BackgroundTransparency = 1
 	picture.Image = face.picture
-	picture.Position = UDim2.fromOffset(1, 0)
+	picture.Position = UDim2.fromOffset(6, 0)
 	picture.Size = UDim2.fromOffset(67, 40)
 	picture.Parent = b
 	if face.rarity then
-		Ui.box(b, "Rarity", 19, 37, 31, 3, Items.Rarity[face.rarity].color, 2)
+		Kit.box(b, "Rarity", 24, 37, 31, 3, Items.Rarity[face.rarity].color)
 	end
-	pickable(b, "face", face.id, Vector3.new(53, 3, 13))
+	pickable(b, "face", face.id, Vector3.new(62, 3, 13), ring)
 	faceButtons[face] = b
 end
-local faceName = Ui.text(facePage, "FaceName", "", 14, 0, 143, 292, nil, Ui.Middle)
+local faceName = Kit.text(facePage, "FaceName", "", 18, 0, 142, IN, nil, Kit.Middle)
 local setSkin: (string) -> ()
 local wheel = ColorWheel.new(facePage, 0, 168, 94, function(color)
 	setSkin(SkinTone.from(color))
 end)
-Ui.text(facePage, "SkinHead", "Skin color", 14, 108, 166, 100, Ui.Gray)
+Kit.text(facePage, "SkinHead", "Skin color", 16, 110, 164, 120, Kit.Gray)
 for i, id in SkinTone.Quick do
-	local b = Ui.button(facePage, "Skin_" .. id, "", 12, 108 + (i - 1) % 6 * 31, 217 + (i - 1) // 6 * 25, 27, 21, SkinTone.color(id))
-	pickable(b, "skin", id, Vector3.zero)
+	local b = Instance.new("TextButton")
+	b.Name = "Skin_" .. id
+	b.Position = UDim2.fromOffset(110 + (i - 1) % 6 * 36, 217 + (i - 1) // 6 * 26)
+	b.Size = UDim2.fromOffset(30, 20)
+	b.BackgroundColor3 = SkinTone.color(id)
+	b.BorderSizePixel = 0
+	b.Text = ""
+	b.Parent = facePage
+	local ring = Instance.new("UIStroke")
+	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	ring.Color = Kit.Blue
+	ring.Thickness = 3
+	ring.Parent = b
+	pickable(b, "skin", id, Vector3.zero, function(on)
+		ring.Enabled = on
+	end)
 	b.Activated:Connect(function()
 		wheel.set(SkinTone.color(id))
 	end)
@@ -285,7 +303,7 @@ local function showCard(name: string, number: string)
 		dropCard()
 	end
 	if not card then
-		card = PlayerCard.new(gui, picked.card)
+		card = PlayerCard.new(cardGui, picked.card)
 		cardLook = ""
 	end
 	local now = card :: PlayerCard.Card
@@ -334,12 +352,13 @@ local function showGoal()
 	end
 end
 local listEnd = PAGE_Y + 2 + LIST_H
-local status = Ui.text(panel, "Status", "", 14, 24, listEnd + 4, W - 48, Ui.Gray)
-status.Size = UDim2.fromOffset(W - 48, 36)
+local status = Kit.text(panel, "Status", "", 16, 32, listEnd + 4, IN, Kit.Gray)
+status.Size = UDim2.fromOffset(IN, 42)
 status.TextWrapped = true
-local save = Ui.button(panel, "Save", "SAVE", 20, 24, H - 72, W - 48, 48, Ui.Go)
+status.TextYAlignment = Enum.TextYAlignment.Top
+local save = Kit.button(panel, "Save", "SAVE", 20, 32, H - 80, IN, 54, Kit.Blue, { cut = 14 })
 
-local tip = Ui.text(gui, "Tip", "Drag to turn", 15, 0, 0, 300, nil, Ui.Middle)
+local tip = Kit.text(gui, "Tip", "Drag to turn", 18, 0, 0, 400, Kit.White, Kit.Middle)
 tip.AnchorPoint = Vector2.new(0.5, 1)
 tip.Position = UDim2.new(0.36, 0, 1, -24)
 tip.TextStrokeTransparency = 0.6
@@ -376,21 +395,24 @@ dress = function()
 	end
 	local face = FaceCosmetics.get(picked.face)
 	faceName.Text = face.displayName
-	faceName.TextColor3 = if face.rarity then Items.Rarity[face.rarity].color else Ui.White
+	faceName.TextColor3 = if face.rarity then Kit.onWhite(Items.Rarity[face.rarity].color) else Kit.Ink
 	for field, byId in rings do
 		for id, ring in byId do
-			ring.Enabled = id == picked[field]
+			ring(id == picked[field])
 		end
 	end
 	for _, l in locks do
 		local owned = Items.owns(player, KIND[l.field], l.id)
 		l.lock.Visible = not owned
-		l.button.TextColor3 = if owned then Ui.White else Ui.Gray
+		if l.name then
+			l.name.TextColor3 = if owned then Kit.Ink else Kit.Gray
+		end
 	end
 	local missing = notOwned()
 	for page, b in tabs do
 		pages[page].Visible = page == tab
-		b.BackgroundColor3 = if page == tab then Ui.Go else Ui.Mid
+		b.BackgroundColor3 = if page == tab then Kit.Blue else Kit.Ice
+		b.TextColor3 = if page == tab then Kit.White else Kit.Ink
 	end
 	showCard(if okName then name else "", if okNumber then number else "")
 	showGoal()
@@ -398,8 +420,8 @@ dress = function()
 	counter.Text = #name .. "/" .. JerseyRules.MaxNameLength
 	status.Text = if not okName then why or "" elseif not okNumber then "Numbers 0-99 or 00." elseif missing then "You don't own " .. missing.displayName .. " yet. This is just a look." else ""
 	save.Active = okName and okNumber and not missing and not busy
-	save.AutoButtonColor = save.Active
-	save.BackgroundColor3 = if save.Active then Ui.Go else Ui.Mid
+	save.BackgroundColor3 = if save.Active then Kit.Blue else Kit.Ice
+	save.TextColor3 = if save.Active then Kit.White else Kit.Gray
 end
 
 -- Got something while it's open.

@@ -8,25 +8,26 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Config)
 local Screens = require(script.Parent:WaitForChild("Screens"))
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local servers = ReplicatedStorage:WaitForChild("Servers") :: RemoteFunction
 local C = Config.Servers
-local W, H = 620, 460
+local W, H = 720, 540
 local ROW = 58
 local STATES = { Waiting = "Warming up", Intermission = "Intermission", Shootout = "Shootout", End = "Final" }
 
 local refresh: () -> ()
-local _, panel = Ui.screen("Servers", "SWITCH SERVER", W, H, function()
+local _, panel = Kit.window("Servers", "SWITCH SERVER", W, H, function()
 	refresh()
 end)
 
-local random = Ui.button(panel, "Random", "JOIN RANDOM", 22, 24, 64, W - 48, 60, Ui.Go)
-local status = Ui.text(panel, "Status", "", 14, 24, 136, W - 48, Ui.Gray)
+local random = Kit.button(panel, "Random", "JOIN RANDOM", 22, 32, 84, W - 64, 64, Kit.Blue, { cut = 16 })
+local status = Kit.text(panel, "Status", "", 17, 34, 158, W - 68, Kit.Gray)
 local list = Instance.new("ScrollingFrame")
 list.Name = "List"
-list.Position = UDim2.fromOffset(24, 164)
-list.Size = UDim2.fromOffset(W - 48, H - 188)
+list.Position = UDim2.fromOffset(32, 190)
+list.Size = UDim2.fromOffset(W - 64, H - 222)
+list.ScrollBarImageColor3 = Kit.Blue
 list.BackgroundTransparency = 1
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 6
@@ -39,7 +40,7 @@ local noteUntil = 0 -- a message stays this long before the usual line comes bac
 
 local function say(message: string)
 	status.Text = message
-	status.TextColor3 = Ui.Away
+	status.TextColor3 = Kit.Red
 	noteUntil = os.clock() + 4
 end
 
@@ -66,14 +67,14 @@ local function rowAt(i: number): Row
 	if rows[i] then
 		return rows[i]
 	end
-	local box = Ui.box(list, "Row" .. i, 0, (i - 1) * (ROW + 8), W - 60, ROW, Ui.Low, 8)
-	local go = Ui.button(box, "Join", "JOIN", 15, W - 60 - 104, 11, 92, 36, Ui.Mid)
+	local box = Kit.plate(list, "Row" .. i, 0, (i - 1) * (ROW + 8), W - 78, ROW, Kit.Ice, { cut = 12 })
+	local go = Kit.button(box, "Join", "JOIN", 14, W - 78 - 116, 10, 100, 38, Kit.Blue, { cut = 9 })
 	local row: Row = {
 		box = box,
-		players = Ui.text(box, "Players", "", 17, 16, 17, 122),
-		match = Ui.text(box, "Match", "", 14, 142, 19, 160, Ui.Gray),
-		region = Ui.text(box, "Region", "", 15, 310, 18, 50),
-		ping = Ui.text(box, "Ping", "", 14, 364, 19, 84),
+		players = Kit.text(box, "Players", "", 19, 20, 15, 140),
+		match = Kit.text(box, "Match", "", 17, 168, 16, 180, Kit.Gray),
+		region = Kit.text(box, "Region", "", 18, 356, 16, 60),
+		ping = Kit.text(box, "Ping", "", 17, 420, 16, 90),
 		join = go,
 		id = "",
 	}
@@ -87,7 +88,7 @@ local function rowAt(i: number): Row
 end
 
 local function pingColor(ms: number): Color3
-	return if ms < 90 then Color3.fromRGB(110, 215, 130) elseif ms < 160 then Color3.fromRGB(240, 200, 90) else Ui.Away
+	return if ms < 90 then Kit.Green elseif ms < 160 then Color3.fromRGB(170, 110, 0) else Kit.Red
 end
 
 local function draw(found: { any })
@@ -101,12 +102,11 @@ local function draw(found: { any })
 		row.match.Text = if s.state == "Waiting" then how else string.format("%s   %d : %d", how, s.home, s.away)
 		row.region.Text = s.area
 		row.ping.Text = if s.ping then string.format("~%d ms", s.ping) else ""
-		row.ping.TextColor3 = if s.ping then pingColor(s.ping) else Ui.Gray
+		row.ping.TextColor3 = if s.ping then pingColor(s.ping) else Kit.Gray
 		row.join.Text = if full then "FULL" else "JOIN"
 		row.join.Active = not full
-		row.join.AutoButtonColor = not full
-		row.join.BackgroundTransparency = if full then 1 else 0
-		row.join.TextColor3 = if full then Ui.Gray else Ui.White
+		row.join.BackgroundColor3 = if full then Kit.Ice else Kit.Blue -- full: just the word
+		row.join.TextColor3 = if full then Kit.Gray else Kit.White
 	end
 	for i = #found + 1, #rows do
 		rows[i].box.Visible = false
@@ -119,7 +119,7 @@ local line = "Looking for servers..."
 refresh = function()
 	if os.clock() > noteUntil then
 		status.Text = line
-		status.TextColor3 = Ui.Gray
+		status.TextColor3 = Kit.Gray
 	end
 	if os.clock() - askedAt < C.ReadEvery then
 		return

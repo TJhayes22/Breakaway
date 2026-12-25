@@ -6,38 +6,38 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
-local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local player = Players.LocalPlayer
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "TravelScreen"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 30
+local gui = Kit.screenGui("TravelScreen", 30)
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local cover = Instance.new("CanvasGroup")
 cover.Name = "Cover"
 cover.Size = UDim2.fromScale(1, 1)
-cover.BackgroundColor3 = Color3.fromRGB(12, 15, 21)
+cover.BackgroundColor3 = Kit.Ink
 cover.BorderSizePixel = 0
 cover.GroupTransparency = 1
 cover.Visible = false
 cover.Parent = gui
-local text = Ui.text(cover, "Text", "", 28, 0, 0, 0, nil, Ui.Middle)
+local text = Kit.title(cover, "Text", "", 26, 0, 0, 0, Kit.White, Kit.Middle)
 text.AnchorPoint = Vector2.new(0.5, 0.5)
 text.Position = UDim2.fromScale(0.5, 0.5)
 text.Size = UDim2.new(1, -40, 0, 40)
 
-local note = Ui.text(gui, "Note", "", 18, 0, 0, 0, nil, Ui.Middle)
+for i, color in { Kit.GlowBlue, Kit.GlowRed } do -- under the text
+	for _, tick in Kit.ticks(cover, 0, 0, 5, 14, color) do
+		tick.Position = UDim2.new(0.5, tick.Position.X.Offset + (i - 2) * 56 + 2, 0.5, 34)
+	end
+end
+
+local note = Kit.plate(gui, "Note", 0, 0, 560, 46, Kit.White, { cut = 12, edge = Kit.Red })
 note.AnchorPoint = Vector2.new(0.5, 0)
 note.Position = UDim2.new(0.5, 0, 0, 76)
-note.Size = UDim2.fromOffset(460, 40)
-note.BackgroundColor3 = Ui.Dark
-note.BackgroundTransparency = 0.1
 note.Visible = false
-Ui.corner(note, 8)
+Kit.fit(note, 0.62, 1.15)
+local noteText = Kit.text(note, "Text", "", 19, 16, 9, 528, nil, Kit.Middle)
 
 local function refresh()
 	local going = player:GetAttribute("Travel")
@@ -54,7 +54,7 @@ local function refresh()
 	end
 	local why = player:GetAttribute("TravelNote")
 	note.Visible = typeof(why) == "string"
-	note.Text = if typeof(why) == "string" then why else ""
+	noteText.Text = if typeof(why) == "string" then why else ""
 end
 player:GetAttributeChangedSignal("Travel"):Connect(refresh)
 player:GetAttributeChangedSignal("TravelNote"):Connect(refresh)

@@ -1,7 +1,7 @@
 --!strict
 -- PlayerProfile: each player's saved data (docs/CHARACTER_PLAN.md §18, PROGRESSION_PLAN.md §10).
 -- Server only: the jersey, the look (StickCosmetics, TapeCosmetics, CardCosmetics, FaceCosmetics and GoalCosmetics ids, SkinTone), the
--- tutorial, XP, biscuits ("coins" in code), the items they own (Items keys)
+-- tutorial, settings, XP, biscuits ("coins" in code), the items they own (Items keys)
 -- and their unopened packs (Packs ids).
 --
 -- One DataStore key per player, "User_<UserId>" in the "PlayerProfiles" store, so Roblox can
@@ -20,7 +20,8 @@
 -- totals; ProgressOff is true while they couldn't be loaded. Daily holds today's tasks (DailyTasks.write).
 -- The attributes of the folder "Owned" in the player are the items they own (Items.owns);
 -- those of "Packs" are how many unopened packs they have. Streak is the daily reward's
--- (DailyReward.write).
+-- (DailyReward.write). The folder "Stats" holds their totals and match ratings (Stats.read), the
+-- StringValue "Settings" their settings (SettingsList.read).
 --
 -- In Studio nothing real is read or written: a stand-in store lasts as long as the playtest.
 -- The workspace attribute DevSaveFail makes it fail: "Before" or "After" the write.
@@ -37,6 +38,7 @@ local DailyTasks = require(ReplicatedStorage.DailyTasks)
 local Items = require(ReplicatedStorage.Items)
 local Levels = require(ReplicatedStorage.Levels)
 local Packs = require(ReplicatedStorage.Packs)
+local Stats = require(ReplicatedStorage.Stats)
 
 local PlayerProfile = {}
 
@@ -53,6 +55,7 @@ export type Profile = {
 	face: string?,
 	skin: string?, -- a SkinTone
 	goal: string?,
+	settings: string?, -- SettingsList.write
 	tutorial: string?, -- "skipped", "started" or "done"; nil = never asked
 	xp: number,
 	coins: number,
@@ -62,12 +65,15 @@ export type Profile = {
 	packs: { [string]: number }, -- unopened, by Packs id
 	packLevel: number, -- packs were given up to this level
 	streak: DailyReward.Streak?, -- the daily reward; nil = never claimed
+	stats: { [string]: number }, -- Stats.Totals
+	ratings: { number }, -- of the last matches, the newest last
 }
 
--- Changes not written yet. set: "name", "number", "tutorial" or a LOOK field to its new value.
+-- Changes not written yet. set: "name", "number", "tutorial", "settings" or a LOOK field to its new value.
 -- daily: by day, that day's task ids and what was added to each. items: keys of items they got.
 -- packs: Packs ids of packs they were given (level packs come from the XP). opens: packs they
--- opened, with what was inside. claims: days they claimed the daily reward.
+-- opened, with what was inside. claims: days they claimed the daily reward. stats: added to the
+-- totals. ratings: of matches just finished.
 type DailyAdd = { ids: { string }, add: { [string]: number } }
 type Batch = {
 	id: string,
@@ -79,6 +85,8 @@ type Batch = {
 	packs: { string },
 	opens: { { pack: string, roll: Packs.Roll } },
 	claims: { number },
+	stats: { [string]: number },
+	ratings: { number },
 }
 type Entry = {
 	data: Profile,
@@ -150,7 +158,7 @@ local function key(player: Player): string
 end
 
 local function newBatch(): Batch
-	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {}, items = {}, packs = {}, opens = {}, claims = {} }
+	return { id = HttpService:GenerateGUID(false), set = {}, xp = 0, coins = 0, daily = {}, items = {}, packs = {}, opens = {}, claims = {}, stats = {}, ratings = {} }
 end
 
 -- The packs for levels they reached and didn't get one for yet.
@@ -179,6 +187,7 @@ local function clean(raw: any): Profile
 	end
 	p.jersey.name, p.jersey.number = text(p.jersey.name), text(p.jersey.number)
 	p.tutorial = text(p.tutorial)
+	p.settings = text(p.settings)
 	for field in LOOK do
 		p[field] = text(p[field])
 	end
@@ -202,6 +211,19 @@ local function clean(raw: any): Profile
 	else
 		s.count, s.missed = count(s.count), s.missed == true
 	end
+	if typeof(p.stats) ~= "table" then
+		p.stats = {}
+	end
+	for _, name in Stats.Totals do
+		p.stats[name] = count(p.stats[name])
+	end
+	local ratings = {}
+	for _, v in if typeof(p.ratings) == "table" then p.ratings else {} do
+		if typeof(v) == "number" and v >= 1 and v <= 10 then
+			table.insert(ratings, v)
+		end
+	end
+	p.ratings = ratings
 	levelPacks(p)
 	return p
 end
@@ -281,6 +303,8 @@ local function apply(p: Profile, b: Batch): (number, { string })
 			p.jersey.number = value
 		elseif LOOK[field] then
 			(p :: any)[field] = value
+		elseif field == "settings" then
+			p.settings = value
 		elseif field == "tutorial" and p.tutorial ~= "done" then
 			p.tutorial = value
 			if value == "done" then
@@ -315,6 +339,15 @@ local function apply(p: Profile, b: Batch): (number, { string })
 				gain(p, open.roll.item)
 			end
 		end
+	end
+	for name, n in b.stats do
+		p.stats[name] = (p.stats[name] or 0) + n
+	end
+	for _, rating in b.ratings do
+		table.insert(p.ratings, rating)
+	end
+	while #p.ratings > Config.Rating.Kept do
+		table.remove(p.ratings, 1)
 	end
 	return taskXp, finished
 end
@@ -353,6 +386,22 @@ local function publish(player: Player)
 		for _, pack in Packs.List do
 			packs:SetAttribute(pack.id, entry.data.packs[pack.id])
 		end
+		local stats = folder(player, "Stats")
+		for _, name in Stats.Totals do
+			stats:SetAttribute(name, entry.data.stats[name])
+		end
+		local ratings = entry.data.ratings
+		for i = 1, #ratings do
+			stats:SetAttribute("R" .. i, ratings[#ratings + 1 - i])
+		end
+		local settings = player:FindFirstChild("Settings") :: StringValue?
+		if not settings then
+			local new = Instance.new("StringValue") -- an attribute can't hold more than 50 characters here
+			new.Name = "Settings"
+			settings = new
+		end
+		(settings :: StringValue).Value = entry.data.settings or "";
+		(settings :: StringValue).Parent = player
 		player:SetAttribute("XP", entry.data.xp)
 		player:SetAttribute("Coins", entry.data.coins)
 		player:SetAttribute("Daily", DailyTasks.write(today(player, entry.data)))
@@ -429,6 +478,10 @@ local function change(player: Player, b: Batch): (number, { string })
 	table.move(b.packs, 1, #b.packs, #entry.pending.packs + 1, entry.pending.packs)
 	table.move(b.opens, 1, #b.opens, #entry.pending.opens + 1, entry.pending.opens)
 	table.move(b.claims, 1, #b.claims, #entry.pending.claims + 1, entry.pending.claims)
+	table.move(b.ratings, 1, #b.ratings, #entry.pending.ratings + 1, entry.pending.ratings)
+	for name, n in b.stats do
+		entry.pending.stats[name] = (entry.pending.stats[name] or 0) + n
+	end
 	for day, more in b.daily do
 		local have = entry.pending.daily[day]
 		if have then
@@ -469,7 +522,7 @@ function PlayerProfile.progress(player: Player, kind: string, n: number): (numbe
 	return change(player, b)
 end
 
--- field: "name", "number" (the jersey's), "tutorial" or a LOOK field. Written by the next save().
+-- field: "name", "number" (the jersey's), "tutorial", "settings" or a LOOK field. Written by the next save().
 function PlayerProfile.set(player: Player, field: string, value: string)
 	local b = newBatch()
 	b.set[field] = value
@@ -480,6 +533,17 @@ end
 function PlayerProfile.earn(player: Player, xp: number, coins: number)
 	local b = newBatch()
 	b.xp, b.coins = xp, coins
+	change(player, b)
+end
+
+-- Adds to their totals (Stats.Totals), with a finished match's rating if there is one. Written by the
+-- next save().
+function PlayerProfile.count(player: Player, counts: { [string]: number }, rating: number?)
+	local b = newBatch()
+	b.stats = counts
+	if rating then
+		b.ratings = { rating }
+	end
 	change(player, b)
 end
 
@@ -625,6 +689,7 @@ local function finish(player: Player)
 		return
 	end
 	entry.leaving = true
+	task.wait() -- other scripts' last changes (SettingsServer)
 	for attempt = 1, RETRIES do
 		if PlayerProfile.save(player) then
 			break

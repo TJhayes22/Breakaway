@@ -16,6 +16,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Config)
+local SoundLevels = require(script.Parent:WaitForChild("SoundLevels"))
 local GoalCosmetics = require(ReplicatedStorage.GoalCosmetics)
 local Designs = require(script.Parent:WaitForChild("GoalEffectDesigns"))
 local PreviewSkater = require(script.Parent:WaitForChild("PreviewSkater"))
@@ -55,8 +56,7 @@ local turn: { [string]: number } = {}
 if Config.Sound.Enabled then
 	local f = Instance.new("Folder")
 	f.Name = "GoalEffectSounds"
-	local out = Instance.new("AudioDeviceOutput")
-	out.Parent = f
+	local out = SoundLevels.fader("Effects")
 	for name, clip in CLIPS do
 		voices[name] = {}
 		for i = 1, VOICES do
