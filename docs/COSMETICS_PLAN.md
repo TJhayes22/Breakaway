@@ -1,6 +1,6 @@
 # Cosmetics: what we make, and how good it has to be
 
-Status: **the first 15 and the style are the user's OK (2026-12-23): a mix of funny and sleek, plus some cool unique ones, like a galaxy; nothing cut. The items marked "new" in §4 still need a look. All 10 sticks, the 3 tapes and the 3 player cards are in the game, Studio only for now (2026-12-23), along with a free Team Card and free black and white tape; nothing else is built.** Sticks don't react to goals (user, 2026-12-23). Packs, odds and biscuits are in PROGRESSION_PLAN.md.
+Status: **the first 15 and the style are the user's OK (2026-12-23): a mix of funny and sleek, plus some cool unique ones, like a galaxy; nothing cut. The items marked "new" in §4 still need a look. All 10 sticks, the 3 tapes and the 3 player cards are in the game, Studio only for now (2026-12-23), along with a free Team Card and free black and white tape; then the faces (§7) and goal effects (§8). Toppers, visors and titles are not built.** Sticks don't react to goals (user, 2026-12-23). Packs, odds and biscuits are in PROGRESSION_PLAN.md.
 
 ## 1. The rule: no swaps
 User, 2026-12-23: spend real time on these, they can't just be color swaps. So every item needs **an idea you can say in one sentence**, and has to be recognizable at a glance.
@@ -39,7 +39,7 @@ Play is first person, so where an item is *seen* decides how much work it deserv
 - Toppers stay small and don't change what can be hit. Nothing on your helmet or visor changes your own view.
 - Goal effects only play after the goal, while play is stopped.
 
-## 4. The launch set: 31 items and 8 titles
+## 4. The launch set: 35 items and 8 titles
 **Sticks (10)**
 | Item | Rarity | The idea |
 |---|---|---|
@@ -80,11 +80,16 @@ Play is first person, so where an item is *seen* decides how much work it deserv
 | Scoreboard | Epic | Made of scoreboard bulbs; it blinks |
 | Cold Fire | Legendary | Burning blue eyes; the flames move and glow |
 
-**Goal effects (2)**
+**Goal effects (6, and 1 free)**: how they're built is in §8
 | Item | Rarity | The idea |
 |---|---|---|
+| Goal Horn | Free | The red lamp on the net spins and the ice jumps |
+| Lost Hats | Uncommon | Every hat in the building lands on the ice |
 | Popcorn Storm | Rare | The crowd's popcorn rains down on the net |
 | The Roof Gave In | Rare | One drip, then a whole tub of water crashes onto the goal |
+| Ice Fishing | Epic | A giant pike breaks through the ice, leaps over the net and dives back in |
+| Deep Freeze | Epic | The net freezes solid, then shatters |
+| Black Hole | Legendary | A black hole opens in the net, swallows the light, then bursts |
 
 **How tape works:** every stick has two choices, handle and blade, each set to the stick's own wrap, any tape you own, or none. Handle only, blade only, both and neither all work. Where a covering is part of the design (nacho cheese, icicle snow), blade tape replaces it. So every stick needs a finished bare handle and blade underneath. Picked in the Tape tab of Customize.
 
@@ -114,7 +119,7 @@ Play is first person, so where an item is *seen* decides how much work it deserv
 | Employee of the Month | All three daily tasks on 30 days |
 | Puddle Creek Legend | Level 50 |
 
-Without the titles that's 12 Uncommon, 10 Rare, 6 Epic and 3 Legendary. Free from the start: Classic Wood, Black & White, the clear visor, four faces and any skin color.
+Without the titles that's 13 Uncommon, 10 Rare, 8 Epic and 4 Legendary. Free from the start: Classic Wood, Black & White, the clear visor, four faces, any skin color and the Goal Horn.
 
 **A new player's first pack (level 2) always gives a cosmetic, any of them** by the usual odds (user, 2026-12-23).
 
@@ -139,3 +144,15 @@ Puck trails (goal replays only), then seasonal sets every couple of months (wint
 - **Limits:** skin can't go darker than 32% brightness, or the eyes and mouth disappear. The beard and cocoa are drawn darker on dark skin (`FaceCosmetics.tint`). Goalies and bots keep the classic face and default skin.
 - **Tested in Studio:** wheel drag, saving, refused items and colors, a face from a pack, WEAR IT, a goal with card and replay.
 - **Not tested:** phones, real saves, a published game.
+
+## 8. Goal effects as built (2026-12-24)
+- The user approved all seven. They play at the net the moment someone scores, on every screen, and again in the replay. Everyone sees the scorer's effect. Own goals, goals without a scorer and bots get the free Goal Horn.
+- **Look and sound only:** each player's screen draws its own, from plain parts, so nothing touches the puck or skaters and there was nothing to upload. The sounds are free ones from the Creator Store.
+- `GoalCosmetics` lists them. They're saved and checked like sticks (`goal`; attribute `GoalEffect`). `MatchServer` puts the scorer's in the Match attribute `LastEffect`.
+- `GoalEffects` plays one at any net and size, `GoalEffectDesigns` says what happens in each, `GoalEffectsMatch` plays them in matches, `ReplayController` in the replay.
+- An effect lasts 3.4 s but is cut off when the replay starts or the faceoff begins, so it can never cover live play. Phones and tablets get about half the pieces.
+- **The replay is 9 s instead of 7.5 s:** the same 5 s before the goal, then 3 s at the net, with the camera stepping back a little.
+- Customize has a Goal tab that plays the effect at a net. A pack shows it at a small net.
+- Shootout goals show no effect, except the one that wins the match.
+- **Tested in Studio:** all seven looked at, two of them in a real goal and its replay, saving, refused items, the Goal tab, a pack prize, nothing left over at the faceoff.
+- **Not tested:** how the sounds are to listen to, phones, a second player's screen, the shootout winner, a published game.

@@ -1135,12 +1135,13 @@ Config.Sound = {
 -- match state, Duration long, between the goal celebration and the faceoff.
 Config.Replay = {
 	Enabled = true,
-	BufferSeconds = 7, -- play each client keeps (must cover Length + AfterGoal + network delay)
+	BufferSeconds = 9, -- play each client keeps (must cover Length + AfterGoal + network delay)
 	Length = 5, -- seconds of play before the goal (Q55)
-	AfterGoal = 0.5, -- seconds after the puck crosses the line, so it's seen in the net
-	SlowSeconds = 1, -- the last this-many seconds before the goal, and AfterGoal, play at SlowSpeed (Q55)
+	AfterGoal = 2.5, -- seconds after the puck crosses the line: the goal effect plays here (GoalEffects)
+	SlowAfter = 0.15, -- the first of those still at SlowSpeed
+	SlowSeconds = 1, -- the last this-many seconds before the goal play at SlowSpeed (Q55)
 	SlowSpeed = 0.5,
-	EndHold = 0.5, -- the last frame stays on screen this long before the faceoff
+	EndHold = 0.35, -- the last frame stays on screen this long before the faceoff
 	-- Puck camera (StarterPlayerScripts.ReplayCamera; it replaced the TV camera of Q54 on
 	-- 2026-12-22): follows the shooter from behind and to the side, always facing the net they
 	-- attack, then glides over to the puck once it leaves their stick.
@@ -1162,6 +1163,9 @@ Config.Replay = {
 		MoveSmooth = 0.4,
 		LookSmooth = 0.2,
 		PuckMaxAngle = 20, -- degrees the puck may be from the middle of the view
+		GoalBack = 5, -- after the goal it steps back this far from the net, to see the goal effect ...
+		GoalUp = 1.2, -- ... and looks this much higher
+		GoalTime = 0.9, -- s it takes
 		WallMargin = 2, -- studs it stays inside the boards
 		SeeThrough = 0.85, -- how faded bodies between it and the puck get (1 = gone)
 	},
@@ -1171,8 +1175,8 @@ Config.Replay = {
 }
 do
 	local RP = Config.Replay
-	-- Playback length: normal speed up to the slow part, then the slow part and AfterGoal.
-	RP.Duration = (RP.Length - RP.SlowSeconds) + (RP.SlowSeconds + RP.AfterGoal) / RP.SlowSpeed + RP.EndHold
+	-- Playback length: normal speed up to the slow part, the slow part, and the rest: 3 s after the goal.
+	RP.Duration = (RP.Length - RP.SlowSeconds) + (RP.SlowSeconds + RP.SlowAfter) / RP.SlowSpeed + (RP.AfterGoal - RP.SlowAfter) + RP.EndHold
 end
 
 return Config

@@ -3,6 +3,8 @@
 -- §6). On the left, the ways to play: jump in here now, a private practice rink on its own
 -- server (§14), switching to another public server (§15) and the tutorial (§16). On the right, who's playing: the
 -- score, both teams and who's in the lobby.
+-- Also "PracticeOffer" in Screens: the lobby's practice area asks if you want to go to that rink
+-- (LobbyController opens it).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,20 +38,18 @@ do
 		Screens.open("Servers")
 	end)
 end
--- A card that takes you to a private server of your own.
-local function private(kind: string, title: string, ABOUT: string, y: number)
-	local card = Ui.button(panel, kind, "", 17, 24, y, 300, 66, Ui.Mid)
-	Ui.text(card, "Name", title, 17, 20, 10, 260)
-	local about = Ui.text(card, "About", ABOUT, 13, 20, 36, 260, Ui.Gray)
+-- Makes `button`, on `screen`, take you to a private server of your own. `about` shows why not.
+local function goesTo(kind: string, button: TextButton, about: TextLabel, screen: string)
+	local ABOUT = about.Text
 	local asking = false
-	card.Activated:Connect(function()
+	button.Activated:Connect(function()
 		if asking then
 			return
 		end
 		asking = true
 		local ok, answer = pcall(joinPractice.InvokeServer, joinPractice, kind)
 		if ok and answer.ok then
-			Screens.close("Play")
+			Screens.close(screen)
 		else
 			about.Text = if ok then tostring(answer.message) else "That didn't work, try again."
 			task.delay(3, function()
@@ -59,8 +59,24 @@ local function private(kind: string, title: string, ABOUT: string, y: number)
 		asking = false
 	end)
 end
+local function private(kind: string, title: string, ABOUT: string, y: number)
+	local card = Ui.button(panel, kind, "", 17, 24, y, 300, 66, Ui.Mid)
+	Ui.text(card, "Name", title, 17, 20, 10, 260)
+	goesTo(kind, card, Ui.text(card, "About", ABOUT, 13, 20, 36, 260, Ui.Gray), "Play")
+end
 private("Practice", "PRACTICE RINK", "Your own private rink. Invite friends", 302)
 private("Tutorial", "TUTORIAL", "New here? Learn the basics", 378)
+
+-- The practice area's question.
+do
+	local OW = 460
+	local _, offer = Ui.screen("PracticeOffer", "PRACTICE RINK", OW, 198)
+	local about = Ui.text(offer, "About", "Go to your own private rink? You can invite friends.", 15, 24, 60, OW - 48, Ui.Gray)
+	goesTo("Practice", Ui.button(offer, "Go", "GO TO THE RINK", 20, 24, 108, 262, 64, Ui.Go), about, "PracticeOffer")
+	Ui.button(offer, "Stay", "NOT NOW", 17, 298, 108, OW - 322, 64, Ui.Mid).Activated:Connect(function()
+		Screens.close("PracticeOffer")
+	end)
+end
 
 -- Right: who's playing.
 local side = Ui.box(panel, "Who", 344, 64, W - 368, H - 98, Ui.Low, 8)

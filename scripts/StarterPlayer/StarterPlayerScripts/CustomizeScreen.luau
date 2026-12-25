@@ -1,7 +1,7 @@
 --!strict
 -- CustomizeScreen (client only; "Customize" in Screens): your hockey player in a plain grey
 -- jersey, with your name, number, stick, tape, face and skin color (docs/LOBBY_PLAN.md, L1). Drag to look around
--- it. The Card tab shows your player card instead (PlayerCard).
+-- it. The Card tab shows your player card instead (PlayerCard), the Goal tab your goal effect at a net.
 -- What you don't own yet (Items) has a lock: you can look at it here, but not save it.
 --
 -- The player is a display-only skater on this screen, standing still on a small stage outside
@@ -20,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
 local Config = require(ReplicatedStorage.Config)
 local FaceCosmetics = require(ReplicatedStorage.FaceCosmetics)
+local GoalCosmetics = require(ReplicatedStorage.GoalCosmetics)
 local Items = require(ReplicatedStorage.Items)
 local JerseyRules = require(ReplicatedStorage.JerseyRules)
 local Levels = require(ReplicatedStorage.Levels)
@@ -27,11 +28,14 @@ local SkinTone = require(ReplicatedStorage.SkinTone)
 local StickCosmetics = require(ReplicatedStorage.StickCosmetics)
 local TapeCosmetics = require(ReplicatedStorage.TapeCosmetics)
 local ColorWheel = require(script.Parent:WaitForChild("ColorWheel"))
+local GoalEffects = require(script.Parent:WaitForChild("GoalEffects"))
 local PlayerCard = require(script.Parent:WaitForChild("PlayerCard"))
 local PreviewSkater = require(script.Parent:WaitForChild("PreviewSkater"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local AT = Vector3.new(0, Config.Rink.IceY, -260) -- the stage, well behind the lobby
+local GOAL_AT = AT + Vector3.new(130, 0, 0) -- the net of the Goal tab
+local GOAL_DISTANCE, GOAL_Y = 24, 3.4
 local FOV, DISTANCE = 40, 14
 local TAPE_DISTANCE = 9.5 -- closer, to see the tape
 local FACE_DISTANCE = 3.5
@@ -70,6 +74,14 @@ local function buildStage(): Folder
 	rim.Material = Enum.Material.Neon
 	local ice = still(f, "Ice", Vector3.new(0.3, 12.6, 12.6), at * CFrame.new(0, -0.15, 0) * flat, Color3.fromRGB(226, 236, 244))
 	ice.Shape = Enum.PartType.Cylinder
+	-- The Goal tab's net, on its own ice in the dark.
+	local net = CFrame.new(GOAL_AT)
+	still(f, "GoalIce", Vector3.new(80, 1, 80), net * CFrame.new(0, -0.5, 0), Color3.fromRGB(196, 214, 230))
+	still(f, "GoalLine", Vector3.new(80, 0.02, 0.2), net * CFrame.new(0, 0.005, 0), Color3.fromRGB(200, 40, 50))
+	for i = 0, 3 do
+		still(f, "GoalWall", Vector3.new(80, 50, 1), net * CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, 20, 40), wall)
+	end
+	GoalEffects.net(net, 1, f)
 	f.Parent = workspace
 	return f
 end
@@ -108,7 +120,7 @@ local nameBox = Ui.input(panel, "NameBox", "Your name", 24, 86, W - 48)
 Ui.text(panel, "NumberHead", "Number", 15, 24, 138, 150, Ui.Gray)
 local numberBox = Ui.input(panel, "NumberBox", "0-99", 24, 162, 90)
 -- What's picked, by the look's field (JerseyService).
-local KIND = { stick = "stick", handleTape = "tape", bladeTape = "tape", card = "card", face = "face", skin = "skin" } -- of item
+local KIND = { stick = "stick", handleTape = "tape", bladeTape = "tape", card = "card", face = "face", skin = "skin", goal = "goal" } -- of item
 local picked: { [string]: string } = {
 	stick = StickCosmetics.DefaultId,
 	handleTape = TapeCosmetics.DefaultId,
@@ -116,8 +128,9 @@ local picked: { [string]: string } = {
 	card = CardCosmetics.DefaultId,
 	face = FaceCosmetics.DefaultId,
 	skin = SkinTone.DefaultId,
+	goal = GoalCosmetics.DefaultId,
 }
-local rings: { [string]: { [string]: UIStroke } } = { stick = {}, handleTape = {}, bladeTape = {}, card = {}, face = {}, skin = {} }
+local rings: { [string]: { [string]: UIStroke } } = { stick = {}, handleTape = {}, bladeTape = {}, card = {}, face = {}, skin = {}, goal = {} }
 local locks: { { button: TextButton, lock: Frame, field: string, id: string } } = {}
 local tab = "Stick"
 local function front(): number
@@ -143,11 +156,11 @@ local function pickable(b: TextButton, field: string, id: string, lockAt: Vector
 	end)
 end
 
--- Four tabs share the space under the number.
+-- Five tabs share the space under the number.
 local pages: { [string]: GuiObject } = {}
 local tabs: { [string]: TextButton } = {}
-for i, name in { "Stick", "Tape", "Face", "Card" } do
-	local b = Ui.button(panel, name .. "Tab", string.upper(name), 14, 24 + (i - 1) * 74, 212, 70, 32, Ui.Mid)
+for i, name in { "Stick", "Tape", "Face", "Card", "Goal" } do
+	local b = Ui.button(panel, name .. "Tab", string.upper(name), 13, 24 + (i - 1) * 59, 212, 56, 32, Ui.Mid)
 	tabs[name] = b
 	b.Activated:Connect(function()
 		tab = name
@@ -190,6 +203,9 @@ pages.Stick = listPage("Sticks", "stick", StickCosmetics.List, function(skin)
 end)
 pages.Card = listPage("Cards", "card", CardCosmetics.List, function(card)
 	return card.colors[1], card.colors[2]
+end)
+pages.Goal = listPage("Goals", "goal", GoalCosmetics.List, function(goal)
+	return goal.colors[1], goal.colors[2]
 end)
 
 local tapePage = Ui.box(panel, "Tapes", 24, PAGE_Y, W - 48, LIST_H, Ui.Dark)
@@ -299,6 +315,24 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 end)
+
+-- Your goal effect, over and over at the net while its tab is open.
+local showing = ""
+local stopGoal: (() -> ())? = nil
+local function showGoal()
+	local want = if tab == "Goal" and stage then picked.goal else ""
+	if want == showing then
+		return
+	end
+	showing = want
+	if stopGoal then
+		stopGoal()
+		stopGoal = nil
+	end
+	if want ~= "" then
+		stopGoal = GoalEffects.loop(want, CFrame.new(GOAL_AT), { volume = 0.6, parent = stage })
+	end
+end
 local listEnd = PAGE_Y + 2 + LIST_H
 local status = Ui.text(panel, "Status", "", 14, 24, listEnd + 4, W - 48, Ui.Gray)
 status.Size = UDim2.fromOffset(W - 48, 36)
@@ -312,7 +346,7 @@ tip.TextStrokeTransparency = 0.6
 
 -- The first picked thing they don't own.
 local function notOwned(): Items.Item?
-	for _, field in { "stick", "handleTape", "bladeTape", "card", "face" } do
+	for _, field in { "stick", "handleTape", "bladeTape", "card", "face", "goal" } do
 		if not Items.owns(player, KIND[field], picked[field]) then
 			return Items.of(KIND[field], picked[field])
 		end
@@ -359,7 +393,8 @@ dress = function()
 		b.BackgroundColor3 = if page == tab then Ui.Go else Ui.Mid
 	end
 	showCard(if okName then name else "", if okNumber then number else "")
-	tip.Text = if tab == "Card" then "Everyone sees this when you score" else "Drag to turn"
+	showGoal()
+	tip.Text = if tab == "Card" or tab == "Goal" then "Everyone sees this when you score" else "Drag to turn"
 	counter.Text = #name .. "/" .. JerseyRules.MaxNameLength
 	status.Text = if not okName then why or "" elseif not okNumber then "Numbers 0-99 or 00." elseif missing then "You don't own " .. missing.displayName .. " yet. This is just a look." else ""
 	save.Active = okName and okNumber and not missing and not busy
@@ -388,9 +423,12 @@ gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 		picked.card = CardCosmetics.get(player:GetAttribute("Card")).id
 		picked.face = FaceCosmetics.get(player:GetAttribute("Face")).id
 		picked.skin = SkinTone.get(player:GetAttribute("Skin")).id
+		picked.goal = GoalCosmetics.get(player:GetAttribute("GoalEffect")).id
 		wheel.set(SkinTone.color(picked.skin))
 		dress()
 	else
+		tab = "Stick"
+		showGoal()
 		dropCard()
 		nameBox:ReleaseFocus()
 		numberBox:ReleaseFocus()
@@ -460,7 +498,10 @@ RunService:BindToRenderStep("CustomizeCamera", Enum.RenderPriority.Camera.Value 
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = FOV
 	camera.CFrame = CFrame.lookAt(from, target) * CFrame.new(2 * distance / DISTANCE, 0, 0) -- the player left of the panel
-	if tab == "Card" then
+	if tab == "Goal" then
+		local middle = GOAL_AT + Vector3.new(0, GOAL_Y, 0)
+		camera.CFrame = CFrame.lookAt(middle + Vector3.new(-0.28, 0.1, -1).Unit * GOAL_DISTANCE, middle) * CFrame.new(3.4, 0, 0)
+	elseif tab == "Card" then
 		camera.CFrame *= CFrame.Angles(0, math.pi, 0) -- away from the stage: only the dark behind the card
 	end
 end)

@@ -3,8 +3,8 @@
 -- its drawing helpers. Each section is decoration around a glowing pad; LobbyController opens the
 -- screen named in the pad's Opens attribute when a player steps on it.
 --   * Locker room (front right, seen from the start): six stalls, a rack of sticks. Opens Customize.
---   * Practice (back right): the rink's goal with a shooting tarp on a patch of ice. Its pad opens
---     nothing until practice servers exist (stage 4).
+--   * Practice (back right): the rink's goal with a shooting tarp on a patch of ice. Its pad and
+--     the ice itself ask if you want to go to a practice rink (PracticeOffer, in PlayScreen).
 --   * Shop (front left): made-up sticks and floating packs (moved by LobbyPacks), placeholders until
 --     there is a shop.
 --   * Trophies (back left): three cases of joke Puddle Creek trophies.
@@ -341,7 +341,13 @@ local function practice(parent: Instance)
 	for _, y in { 16.6, 19.4 } do
 		H.part("PracticeSignNeon", parent, -WALL_X, -WALL_X + 0.62, y - 0.08, y + 0.08, z - 7.6, z + 7.6, GREEN, NEON)
 	end
-	pad(parent, -13.6, z, 6.6, 9, GREEN, "COMING SOON", nil)
+	pad(parent, -13.6, z, 6.6, 9, GREEN, "PRACTICE", "PracticeOffer")
+	-- The ice asks too, for whoever walks around the pad: from the pad's edge to the wall.
+	local zone = H.part("PracticeZone", parent:FindFirstChild("Pads"), x0, -16.9, FLOOR_Y, FLOOR_Y + 0.14, z - half, z + half, GREEN)
+	zone.Transparency = 1
+	zone.CanCollide = false
+	zone.CanQuery = false
+	zone:SetAttribute("Opens", "PracticeOffer")
 end
 
 -- A box against the left wall (seen from the start): d0 and d1 are studs out from the wall.

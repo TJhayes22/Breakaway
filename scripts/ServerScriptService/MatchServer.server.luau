@@ -14,6 +14,7 @@
 --   Winner       "Home" | "Away" | "Tie" | "" (set at the end)
 --   LastScorer, LastAssist1, LastAssist2   names for the last goal ("" = none)
 --   LastScorerKey  the scorer's row in Stats, for their player card ("" = none)
+--   LastEffect   the scorer's goal effect (a GoalCosmetics id); nil = the default
 --   LastOwnGoal  true when the last goal had no attacking skater to credit
 --   ShootoutWin  true when the match was decided by the shootout (the final score includes
 --                the winner's extra goal, Q60)
@@ -248,8 +249,14 @@ local function addStat(t: Touch, attrName: "Goals" | "Assists")
 	task.spawn(Rewards.point, t.model:GetAttribute("UserId"), attrName) -- XP
 end
 
+-- The goal effect everyone sees (GoalCosmetics): the scorer's, or nil for the default.
+local function setEffect(model: Model?)
+	match:SetAttribute("LastEffect", if model then model:GetAttribute("GoalEffect") else nil)
+end
+
 local function recordGoal(team: string)
 	local scorer, assists = creditGoal(team)
+	setEffect(if scorer then scorer.model else nil)
 	match:SetAttribute("LastOwnGoal", scorer == nil)
 	match:SetAttribute("LastScorer", if scorer then displayName(scorer.model) else "")
 	match:SetAttribute("LastScorerKey", if scorer then scorer.key else "")
@@ -608,6 +615,7 @@ local function endAttempt(result: Shootout.Result)
 		match:SetAttribute("LastGoal", so.team)
 		match:SetAttribute("LastScorer", if so.shooter then displayName(so.shooter) else "")
 		match:SetAttribute("LastScorerKey", if so.shooter then skaterKey(so.shooter) else "")
+		setEffect(so.shooter)
 		match:SetAttribute("LastAssist1", "")
 		match:SetAttribute("LastAssist2", "")
 		match:SetAttribute("LastOwnGoal", false)

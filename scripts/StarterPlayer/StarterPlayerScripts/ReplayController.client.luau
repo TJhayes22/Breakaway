@@ -13,6 +13,8 @@
 -- the shooter, then the puck (ReplayCamera plans its whole path beforehand). Other bodies between the camera and
 -- the puck fade; the puck leaves a trail in the scoring team's color.
 --
+-- When the puck goes in, the scorer's goal effect plays again (GoalEffects).
+--
 -- Render-only: it never touches the simulation, the physical parts or anything the server
 -- sees. The real simulation keeps running underneath; the faceoff puts everyone on their spots.
 
@@ -23,6 +25,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Config)
 local PuckGoal = require(ReplicatedStorage.Simulation.PuckGoal)
 
+local GoalEffects = require(script.Parent:WaitForChild("GoalEffects"))
 local ReplayCamera = require(script.Parent:WaitForChild("ReplayCamera"))
 
 local RP = Config.Replay
@@ -137,6 +140,10 @@ end
 -- The clip
 
 local clipStart, clipEnd, slowFrom = 0, 0, 0
+local goalAtTime = 0 -- recording time the puck went in
+local goalSide = 1 -- which end
+local effect: GoalEffects.Effect? = nil -- the goal effect, once it plays
+local EFFECT_VOLUME = 0.55 -- under the music
 local shot: ReplayCamera.Path? = nil -- the camera's whole path
 local shooter: string? = nil -- whose shot it was (their model's name)
 local copies: { [number]: BasePart } = {}
@@ -306,6 +313,9 @@ local function prepare(goalSeen: number): boolean
 			break
 		end
 	end
+	goalAtTime = goalT
+	local inNet = puckAt(goalT)
+	goalSide = if inNet and inNet.X < Config.Rink.Center.X then -1 else 1
 	clipStart = math.max(frames[first].t, goalT - RP.Length)
 	clipEnd = math.min(frames[last].t, goalT + RP.AfterGoal)
 	slowFrom = math.max(goalT - RP.SlowSeconds, clipStart)
@@ -596,6 +606,10 @@ local phase: "record" | "after" | "ready" | "playing" = "record"
 local goalSeen = 0
 
 local function finish()
+	if effect then
+		effect:stop()
+		effect = nil
+	end
 	stopExtras()
 	showReal()
 	dropClip()
@@ -676,6 +690,9 @@ RunService:BindToRenderStep("ReplayController", Enum.RenderPriority.Last.Value +
 		hideReal() -- anything that appeared since (cheap: already-hidden parts are skipped)
 		elapsed += dt
 		replayTime = ReplayCamera.clipTime(elapsed, clipStart, slowFrom, clipEnd) -- holds the last frame
+		if not effect and replayTime >= goalAtTime then
+			effect = GoalEffects.play(match:GetAttribute("LastEffect"), GoalEffects.place(goalSide), { volume = EFFECT_VOLUME, mood = true })
+		end
 		local puck = pose()
 		if puck then
 			film(puck, dt)

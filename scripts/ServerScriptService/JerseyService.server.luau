@@ -24,6 +24,7 @@ local TextService = game:GetService("TextService")
 
 local CardCosmetics = require(ReplicatedStorage.CardCosmetics)
 local FaceCosmetics = require(ReplicatedStorage.FaceCosmetics)
+local GoalCosmetics = require(ReplicatedStorage.GoalCosmetics)
 local Items = require(ReplicatedStorage.Items)
 local JerseyRules = require(ReplicatedStorage.JerseyRules)
 local SkinTone = require(ReplicatedStorage.SkinTone)
@@ -42,6 +43,7 @@ local LOOK: { { field: string, kind: string, attribute: string, get: (any) -> { 
 	{ field = "card", kind = "card", attribute = "Card", get = CardCosmetics.get :: any },
 	{ field = "face", kind = "face", attribute = "Face", get = FaceCosmetics.get :: any },
 	{ field = "skin", kind = "skin", attribute = "Skin", get = SkinTone.get :: any }, -- any color, free
+	{ field = "goal", kind = "goal", attribute = "GoalEffect", get = GoalCosmetics.get :: any },
 }
 
 type Jersey = { name: string, number: string }

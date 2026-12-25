@@ -122,7 +122,7 @@ References: `reference_images/lobby` (Ragdoll Soccer's lobby; not in git). Dark 
 | Front right | Locker room (purple): six stalls with made-up jerseys, helmets, a rack of plain wooden sticks. **Built** | Pad opens Customize |
 | Over the window | Small score board: score, clock, period (`LobbyBoard`); the HUD's score strip only shows on the ice. **Built** | Works right away |
 | Back left | Trophies (silver): three glass cases of joke Puddle Creek trophies. **Built** (placeholders) | Decoration |
-| Back right | Practice (green): the rink's goal with a shooting tarp, pucks, cones. **Built** | Pad says "Coming soon" until stage 4 |
+| Back right | Practice (green): the rink's goal with a shooting tarp, pucks, cones. **Built** | Pad and ice ask if you want to go to a practice rink (since 2026-12-24, §14) |
 | Front left | Shop (gold): four sticks in made-up colors, four floating packs (`LobbyPacks`). **Built** (placeholders) | Pad says "Coming soon" |
 
 - Lobby camera: zooms out 16 studs at most, and CameraController keeps it inside the building (Roblox's camera goes through the window and glass roof).
@@ -144,6 +144,8 @@ Order: practice rink on its own private server with invites (built 2026-12-23, u
 - No goal horn (user, 2026-12-23). The puck stays in the net until R or T takes it.
 - A goalie plays the shot that gets there first; with none, the nearest puck touched in the last 3 s, then the nearest lying around.
 - The camera (hold left click) and the landing marker follow the puck you last touched or dropped.
+
+**From the lobby's practice area (2026-12-24):** stepping on the green PRACTICE pad or the little rink behind it asks "Go to your own private rink?" (`PracticeOffer`, in `PlayScreen`). GO TO THE RINK does the same as the button in PLAY, with the same code and server checks. It asks once per visit, closes when you walk away, and doesn't ask while another screen is open, during a countdown or on the way to another server. The ice's zone is the invisible `Workspace.Lobby.Pads.PracticeZone`. Tested in Studio, the trip to the rink included.
 
 **How:** `ServerScriptService.Travel` does the moving: a reserved server with an id we make up (`TeleportOptions.ReservedServerId`), three tries, and a note on screen if it fails (`TravelScreen`). `PlayerSetup` asks it on arrival whether this is a practice server. `ServerScriptService.PracticeRink` clones the extras into `Workspace.PracticePucks`; `Simulation` steps every puck with the same code. A match has only `Workspace.Puck`. Pucks against each other: `Simulation.PuckPuck` (our own, so they can't tip or stack; collision group Puck x Puck is off in the place). Who touched a puck last and when is on the puck (`By`, `Touched`). Screens read `ReplicatedStorage.Practice`.
 
@@ -200,6 +202,8 @@ Then "You're ready!": JUMP IN (a public lobby, with the spot picker open) or PRA
 **Later:** a reward for finishing, once rewards exist. The save remembers who finished, so they can get it afterwards. Counting where people quit (Roblox analytics) would show which step is too hard.
 
 **As built:** all three parts at once (the user tests the whole thing). Steps and positions are in `ReplicatedStorage.TutorialSteps`; windows in `TutorialScreens`. A soft ping marks progress. Every step starts from its own spot, facing what to do, with a short fade to black in between (user's playtest: finding the next spot was confusing). The pop-up shows once to everyone without an answer in their save, so also to people who played before it existed. A "try" on the goalie is a loose puck near the net for 3 s, or one that got away; after 6, N appears.
+
+**Cones (2026-12-24):** the gates you hadn't reached yet were drawn see-through on purpose, and the next gate's cones pulsed. Now every cone is solid. The line between the cones shows the next gate: pulsing green, and blue for the later ones.
 
 **Testing in Studio:** workspace attribute `DevTutorial` = true makes a playtest start in the tutorial, `DevTutorialOffer` = true shows the pop-up (saves don't load in Studio). Remove them afterwards. The buttons move you to a server running the last *saved* place, so save first.
 

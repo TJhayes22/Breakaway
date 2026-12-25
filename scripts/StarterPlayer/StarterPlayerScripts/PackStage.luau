@@ -17,6 +17,7 @@ local Items = require(ReplicatedStorage.Items)
 local Levels = require(ReplicatedStorage.Levels)
 local SkinTone = require(ReplicatedStorage.SkinTone)
 local FaceArt = require(script.Parent:WaitForChild("FaceArt"))
+local GoalEffects = require(script.Parent:WaitForChild("GoalEffects"))
 local PackArt = require(script.Parent:WaitForChild("PackArt"))
 local PackSounds = require(script.Parent:WaitForChild("PackSounds"))
 local PlayerCard = require(script.Parent:WaitForChild("PlayerCard"))
@@ -58,7 +59,7 @@ type Bit = {
 type Puck = { part: BasePart, from: Vector3, to: Vector3, t: number, hit: () -> () }
 type Crack = { part: BasePart, a: Vector3, b: Vector3, wide: number, at: number }
 -- What was inside, as a display. extra: what isn't part of the model.
-type Prize = { model: Model, extra: Instance?, start: () -> () }
+type Prize = { model: Model, extra: Instance?, start: () -> (), stop: (() -> ())? }
 
 local folder: Folder? = nil
 local token = 0 -- goes up whenever what's shown is replaced, so older sequences stop
@@ -777,6 +778,33 @@ local function makeCard(id: string): Prize
 	}
 end
 
+-- A small net on its own piece of ice, with the goal effect over and over.
+local GOAL_SCALE = 0.62
+local function makeGoal(id: string): Prize
+	local model = Instance.new("Model")
+	model.Name = "PackPrize"
+	model.Parent = folder
+	local stop: (() -> ())? = nil
+	return {
+		model = model,
+		start = function()
+			local home = CFrame.new(AT + V(0, 1.45, 0)) * CFrame.Angles(0, math.pi, 0)
+			local flat = CFrame.Angles(0, 0, math.pi / 2)
+			still(model, "Ice", V(0.35, 11, 11), home * CFrame.new(0, -0.19, 0) * flat, RGB(222, 236, 246)).Shape = Enum.PartType.Cylinder
+			local rim = still(model, "Rim", V(0.2, 11.3, 11.3), home * CFrame.new(0, -0.24, 0) * flat, RGB(70, 160, 255))
+			rim.Shape = Enum.PartType.Cylinder
+			rim.Material = Enum.Material.Neon
+			GoalEffects.net(home, GOAL_SCALE, model)
+			stop = GoalEffects.loop(id, home, { scale = GOAL_SCALE, volume = 0.7, parent = model })
+		end,
+		stop = function()
+			if stop then
+				stop()
+			end
+		end,
+	}
+end
+
 -- A biscuit (Ui.biscuit) as a part, `d` across, facing +Z. An XP token is the same in blue.
 type Coin = { face: Color3, rim: Color3, ink: Color3, text: string }
 local BISCUIT: Coin = { face = RGB(240, 180, 85), rim = RGB(205, 130, 45), ink = RGB(140, 75, 20), text = "B" }
@@ -851,11 +879,15 @@ local function make(item: string): Prize
 	local found = Items.find(item) :: Items.Item
 	return if found.kind == "card" then makeCard(found.id)
 		elseif found.kind == "face" then makeHead(found.id)
+		elseif found.kind == "goal" then makeGoal(found.id)
 		elseif found.kind == "tape" then makeStick({ HandleTape = found.id, BladeTape = found.id })
 		else makeStick({ StickSkin = found.id })
 end
 local function drop(p: Prize?)
 	if p then
+		if p.stop then
+			p.stop()
+		end
 		p.model:Destroy()
 		if p.extra then
 			p.extra:Destroy()

@@ -181,7 +181,12 @@ local function draw()
 		for k, pieces in groups do
 			for _, piece in pieces do
 				piece.Visible = k == nextOne or (k > nextOne and step.kind == "Carry")
-				piece.Transparency = if k == nextOne then 0.3 * pulse else 0.45
+				if piece:IsA("ConeHandleAdornment") then
+					piece.Transparency = 0 -- cones are always solid; the line between them shows whose turn it is
+				else
+					piece.Color3 = if k == nextOne then NOW else LATER
+					piece.Transparency = if k == nextOne then 0.3 * pulse else 0.45
+				end
 			end
 		end
 		target = step.spots[nextOne]

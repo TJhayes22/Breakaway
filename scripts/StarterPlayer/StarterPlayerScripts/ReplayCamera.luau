@@ -8,6 +8,7 @@
 --     stickhandling and passes don't swing it around.
 --   * Once the puck leaves the shooter's stick it glides over to the puck and follows it to
 --     the net. With no shooter to be found it follows the puck all the way.
+--   * After the goal it steps back and stays on the net, wherever the puck goes.
 --   * It stays inside the boards and goes over a net rather than through it.
 -- Settings: Config.Replay.Camera.
 
@@ -31,7 +32,10 @@ local ReplayCamera = {}
 -- Playback time -> recording time. Holds clipEnd once the clip is over.
 function ReplayCamera.clipTime(elapsed: number, clipStart: number, slowFrom: number, clipEnd: number): number
 	local normal = slowFrom - clipStart
-	local t = if elapsed < normal then clipStart + elapsed else slowFrom + (elapsed - normal) * RP.SlowSpeed
+	local slow = (RP.SlowSeconds + RP.SlowAfter) / RP.SlowSpeed
+	local t = if elapsed < normal
+		then clipStart + elapsed
+		else slowFrom + math.min(elapsed - normal, slow) * RP.SlowSpeed + math.max(0, elapsed - normal - slow)
 	return math.min(t, clipEnd)
 end
 
@@ -101,6 +105,7 @@ function ReplayCamera.plan(
 		return nil
 	end
 	local face = Vector3.new(R.Center.X + math.sign(goal.X - R.Center.X) * (R.HalfLength + FACE_PAST), 0, R.Center.Z)
+	local net = Vector3.new(R.Center.X + math.sign(goal.X - R.Center.X) * (R.HalfLength - G.LineFromEnd), R.IceY + 1, R.Center.Z)
 	-- When the shot happens on screen (the slow part stretches time).
 	local shotAt = released - clipStart
 	if released > slowFrom then
@@ -110,6 +115,7 @@ function ReplayCamera.plan(
 	local subjects: { Vector3 } = table.create(count) -- what the camera moves with, on the ice
 	local aims: { Vector3 } = table.create(count) -- what it looks at
 	local yaws: { number } = table.create(count)
+	local after: { number } = table.create(count) -- 0 until the goal, then up to 1
 	local shots: { number } = table.create(count) -- 0 = following the shooter, 1 = the puck
 	for i = 1, count do
 		local t = ReplayCamera.clipTime((i - 1) / RATE, clipStart, slowFrom, clipEnd)
@@ -117,6 +123,10 @@ function ReplayCamera.plan(
 		if not puck then
 			return nil
 		end
+		local g = math.clamp((t - goalT) / C.GoalTime, 0, 1)
+		g = g * g * (3 - 2 * g)
+		after[i] = g
+		puck = puck:Lerp(net, g)
 		pucks[i] = puck
 		local body = if released > clipStart then shooterAt(t) else nil
 		local s = 1
@@ -134,7 +144,7 @@ function ReplayCamera.plan(
 		end
 		shots[i] = s
 		subjects[i] = Vector3.new(subject.X, R.IceY, subject.Z)
-		aims[i] = aim
+		aims[i] = aim + Vector3.new(0, C.GoalUp * g, 0)
 		yaws[i] = math.atan2((face.Z - subject.Z) * math.sign(face.X - R.Center.X), math.abs(face.X - subject.X))
 			+ (if face.X < R.Center.X then math.pi else 0)
 	end
@@ -146,7 +156,7 @@ function ReplayCamera.plan(
 		for i = 1, count do
 			local s = shots[i]
 			local angle = yaws[i] + math.pi + side * math.rad(blend(C.SideAngle, C.ShotSideAngle, s))
-			local distance = blend(C.Distance, C.ShotDistance, s)
+			local distance = blend(C.Distance, C.ShotDistance, s) + C.GoalBack * after[i]
 			local height = blend(C.Height, C.ShotHeight, s)
 			local p = followed[i]
 			spots[i] = allowed(Vector3.new(p.X + math.cos(angle) * distance, p.Y + height, p.Z + math.sin(angle) * distance))

@@ -5,7 +5,8 @@
 --     glowing floor spot goes straight to the team and position picker (SpotPicker). Once a spot
 --     is picked, the big number counts down and PLAY becomes CANCEL.
 --   * The lobby sections' glowing pads (Workspace.Lobby.Pads) open the screen in their Opens
---     attribute when you step on them.
+--     attribute when you step on them. The practice area asks if you want to go to a practice
+--     rink ("PracticeOffer", in PlayScreen); walking away closes the question.
 --   * On the ice: a small reminder of the H and L keys (a button on touch screens).
 --   * The screen dips to black while the lobby character and the skater swap.
 -- The server decides (PlayerSetup): this asks with JoinIce and LeaveIce, and follows the player's OnIce
@@ -266,31 +267,34 @@ task.spawn(function()
 	end)
 end)
 
--- The sections' pads: stepping on one opens its screen, once per visit.
+-- The sections' pads: stepping on one opens its screen, once per visit. Two pads that open the
+-- same screen count as one (the practice pad and the little rink behind it).
 task.spawn(function()
 	local pads = workspace:WaitForChild("Lobby"):WaitForChild("Pads")
-	local on: Instance? = nil
+	local on: string? = nil
 	RunService.RenderStepped:Connect(function()
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if isOnIce() or not (root and root:IsA("BasePart")) then
-			on = nil
-			return
-		end
-		local now: Instance? = nil
-		for _, pad in pads:GetChildren() do
-			if pad:IsA("BasePart") then
-				local p, half = pad.CFrame:PointToObjectSpace(root.Position), pad.Size / 2
-				if math.abs(p.X) <= half.X and math.abs(p.Z) <= half.Z and math.abs(p.Y) < 8 then
-					now = pad
+		local now: string? = nil
+		if not isOnIce() and root and root:IsA("BasePart") then
+			for _, pad in pads:GetChildren() do
+				local opens = pad:GetAttribute("Opens")
+				if pad:IsA("BasePart") and typeof(opens) == "string" then
+					local p, half = pad.CFrame:PointToObjectSpace(root.Position), pad.Size / 2
+					if math.abs(p.X) <= half.X and math.abs(p.Z) <= half.Z and math.abs(p.Y) < 8 then
+						now = opens
+					end
 				end
 			end
 		end
 		if now ~= on then
+			if on == "PracticeOffer" then
+				Screens.close(on)
+			end
 			on = now
-			local opens = now and now:GetAttribute("Opens")
 			local screen = Screens.current()
-			if typeof(opens) == "string" and not player:GetAttribute("JoinAt") and (screen == "" or screen == "Play") then
-				Screens.open(opens)
+			local free = screen == "" or (screen == "Play" and now ~= "PracticeOffer")
+			if now and free and not player:GetAttribute("JoinAt") and not player:GetAttribute("Travel") then
+				Screens.open(now)
 			end
 		end
 	end)

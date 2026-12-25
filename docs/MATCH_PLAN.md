@@ -520,6 +520,7 @@ One stage: `ReplayController` (new), `Config.Replay` (new), the `Replay` state i
 **Answered 2026-11-28:** Q54 A (TV camera along the side boards, following the puck; the user accepts leaving first person for the replay). Q55 A (last 5 s, final second at half speed). Q56 A (no skip). Q57 B (keep the 3 s celebration, so ~9 s per goal before the countdown).
 
 **Changed 2026-12-22 (user):** the TV camera is replaced by a puck camera, see §26.
+**Changed 2026-12-24 (user):** the replay is 9 s, with 3 s after the goal for the goal effect (COSMETICS_PLAN.md §8).
 
 ## 15. Goal replay results (built and measured 2026-11-28, playtested the same day)
 

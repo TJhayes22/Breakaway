@@ -30,7 +30,8 @@ local SHOT_GAP = 0.22 -- s between two pucks
 local HITS = 4 -- as many as there are rarities
 local HOLD = 0.55 -- s the ice glows in its final color before it bursts
 local RARITIES = { "Uncommon", "Rare", "Epic", "Legendary" }
-local KINDS = { face = "FACE", stick = "STICK", tape = "TAPE", card = "PLAYER CARD" }
+local KINDS = { face = "FACE", stick = "STICK", tape = "TAPE", card = "PLAYER CARD", goal = "GOAL EFFECT" }
+local WORN_AS = { stick = "StickSkin", face = "Face", card = "Card", goal = "GoalEffect" } -- the player's attribute
 local BISCUIT = Color3.fromRGB(240, 180, 85)
 local XP = Color3.fromRGB(70, 190, 235)
 
@@ -138,7 +139,7 @@ local function worn(item: Items.Item): boolean
 	if item.kind == "tape" then
 		return player:GetAttribute("HandleTape") == item.id and player:GetAttribute("BladeTape") == item.id
 	end
-	return player:GetAttribute(if item.kind == "stick" then "StickSkin" elseif item.kind == "face" then "Face" else "Card") == item.id
+	return player:GetAttribute(WORN_AS[item.kind]) == item.id
 end
 
 local function percent(n: number): string
@@ -500,6 +501,7 @@ wear.Activated:Connect(function()
 		card = player:GetAttribute("Card"),
 		face = player:GetAttribute("Face"),
 		skin = player:GetAttribute("Skin"),
+		goal = player:GetAttribute("GoalEffect"),
 	} :: { [string]: any }
 	if found.kind == "tape" then
 		look.handleTape, look.bladeTape = found.id, found.id
