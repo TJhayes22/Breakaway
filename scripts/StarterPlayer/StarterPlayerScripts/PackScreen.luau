@@ -315,7 +315,7 @@ local function showPrize(r: Result, quick: boolean)
 		prizeName.Text = if found then found.displayName else "+" .. amount .. unit
 		note.Text = if r.level then "You reached level " .. r.level .. ": another pack!"
 			elseif not found then ""
-			elseif r.new then "New! It's in Customize."
+			elseif r.new then "New! It's in your Locker."
 			else "You have this one already: +" .. amount .. " biscuits instead"
 		wear.Visible = found ~= nil
 		wearing = found ~= nil and worn(found)

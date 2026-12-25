@@ -233,7 +233,7 @@ local function lockerRoom(parent: Instance)
 		H.tube("LoosePuck", parent, c - up, c + up, 0.9, Color3.fromRGB(16, 16, 18))
 	end
 
-	pad(parent, -31.4, -81, 6.6, 9, PURPLE, "CUSTOMIZE", "Customize")
+	pad(parent, -31.4, -81, 6.6, 9, PURPLE, "LOCKER", "Customize")
 end
 
 local function cone(parent: Instance, x: number, y: number, z: number)

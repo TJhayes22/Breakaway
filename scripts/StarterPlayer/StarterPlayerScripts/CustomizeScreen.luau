@@ -1,5 +1,5 @@
 --!strict
--- CustomizeScreen (client only; "Customize" in Screens): your hockey player in a plain grey
+-- CustomizeScreen (client only; "Customize" in Screens, LOCKER to players): your hockey player in a plain grey
 -- jersey, with your name, number, stick, tape, face and skin color (docs/LOBBY_PLAN.md, L1). Drag to look around
 -- it. The Card tab shows your player card instead (PlayerCard), the Goal tab your goal effect at a net.
 -- What you don't own yet (Items) has a lock: you can look at it here, but not save it.
@@ -113,7 +113,7 @@ local function onHide()
 	end
 end
 
-local gui, panel = Kit.window("Customize", "CUSTOMIZE", W, H, nil, onShow, onHide);
+local gui, panel = Kit.window("Customize", "LOCKER", W, H, nil, onShow, onHide);
 (gui:FindFirstChild("Shade") :: Frame).Visible = false -- you look at your player beside it
 panel.AnchorPoint = Vector2.new(1, 0.5)
 panel.Position = UDim2.new(1, -40, 0.5, 0)

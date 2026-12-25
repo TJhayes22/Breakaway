@@ -1,7 +1,7 @@
 --!strict
 -- LobbyController (client only): moving between the lobby and the ice (docs/LOBBY_PLAN.md).
 --   * In the lobby: the buttons along the bottom, each opening a screen (Screens): PLAY
---     (PlayScreen), CUSTOMIZE (CustomizeScreen) and MY STATS (StatsScreen). Stepping on the
+--     (PlayScreen), LOCKER (CustomizeScreen) and MY STATS (StatsScreen). Stepping on the
 --     glowing floor spot goes straight to the team and position picker (SpotPicker). Once a spot
 --     is picked, the big number counts down and PLAY becomes CANCEL.
 --   * The lobby sections' glowing pads (Workspace.Lobby.Pads) open the screen in their Opens
@@ -41,7 +41,7 @@ local tutorial = ReplicatedStorage:WaitForChild("Tutorial")
 
 local gui = Kit.screenGui("LobbyGui", 15)
 
--- PLAY in the middle, CUSTOMIZE and MY STATS leaning on it, and who's on the ice below.
+-- PLAY in the middle, LOCKER and MY STATS leaning on it, and who's on the ice below.
 local JOIN_COLOR, CANCEL_COLOR = Kit.Blue, Kit.Ink
 local bottom = Kit.group(gui, "Bottom", 0, 0, 760, 128)
 bottom.AnchorPoint = Vector2.new(0.5, 1)
@@ -49,7 +49,7 @@ bottom.Position = UDim2.new(0.5, 0, 1, -18)
 Kit.fit(bottom, 0.55, 1.3)
 local join = Kit.button(bottom, "JumpIn", "PLAY", 38, 215, 0, 330, 88, JOIN_COLOR, { slant = 26 })
 local side: { TextButton } = {}
-for i, spec in { { "Customize", "CUSTOMIZE" }, { "Stats", "MY STATS" } } do
+for i, spec in { { "Customize", "LOCKER" }, { "Stats", "MY STATS" } } do
 	local b = Kit.button(bottom, spec[1], spec[2], 16, if i == 1 then 5 else 535, 30, 220, 58, Kit.White, { slant = 17 }, Kit.Ink)
 	b.Activated:Connect(function()
 		Screens.open(spec[1])
