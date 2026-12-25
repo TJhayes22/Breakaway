@@ -99,6 +99,4 @@ Laid out after the user's reference (a soccer game's shop), in our own style. `S
 
 - Studio only makes test purchases. A real one has to be tried in the published game.
 - Products can't be deleted once made, only taken off sale. Name and price can change.
-- Our Studio connection may read products but not create them. Either the user makes the eleven
-  on the Creator Hub, or allows it in Studio.
 - With 30 items, regular players will start seeing duplicates (they pay out biscuits).

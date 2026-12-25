@@ -106,7 +106,7 @@ local PAINTERS: { [string]: Painter } = {
 		end
 		return c, step(-0.5, 0.8, edge)
 	end,
-	-- The same wear over the picture.
+	-- The same wear on the picture, behind the player.
 	wear = function(x, y)
 		local dust = step(0.62, 0.85, fbm(x * 0.05, y * 0.05, 14))
 		local scratch = step(0.93, 1, hash(floor(x * 0.5), floor(y * 0.5)))
@@ -133,12 +133,6 @@ local PAINTERS: { [string]: Painter } = {
 		end
 		c = c:Lerp(LEAD, math.max(step(4.4, 3.2, abs(arch)), step(6.5, 5, edge)))
 		return c, step(-0.5, 0.8, edge)
-	end,
-	-- The lead over the picture, so the player is made of glass too.
-	leading = function(x, y)
-		local border, id = cells(x / 62 + 3.4, y / 62 + 1.2)
-		local line = step(0.030, 0.012, border)
-		return GLASS[1 + floor(id * 7.99)]:Lerp(LEAD, line), if inArch(x, y) < 3 then 0 else math.max(0.12, line * 0.9)
 	end,
 	-- Holo Foil: small mirrors that each catch the light a little differently.
 	facets = function(x, y)
@@ -198,7 +192,7 @@ local HEAVY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontW
 local STYLES: { [string]: Style } = {
 	classic = { ink = RGB(255, 255, 255), window = { RGB(214, 228, 242), RGB(150, 172, 198) }, band = Kit.Ink, nameInk = RGB(255, 255, 255), pictures = {} },
 	rookie_74 = { stock = RGB(230, 212, 172), font = Enum.Font.DenkOne, ink = RGB(96, 58, 34), window = { RGB(238, 178, 84), RGB(204, 98, 44) }, band = RGB(126, 62, 32), nameInk = RGB(252, 236, 200), top = "PUDDLE CREEK '74", tint = RGB(255, 226, 184), pictures = { "paper", "wear" } },
-	stained_glass = { stock = RGB(30, 60, 130), font = Enum.Font.Fondamento, ink = RGB(255, 232, 170), band = RGB(18, 18, 22), nameInk = RGB(255, 222, 130), pictures = { "glass", "leading" } },
+	stained_glass = { stock = RGB(30, 60, 130), font = Enum.Font.Fondamento, ink = RGB(255, 232, 170), band = RGB(18, 18, 22), nameInk = RGB(255, 222, 130), pictures = { "glass" } },
 	holo_foil = { stock = RGB(186, 196, 214), font = Enum.Font.Michroma, ink = RGB(22, 24, 40), band = RGB(16, 18, 32), nameInk = RGB(255, 255, 255), pictures = { "facets" } },
 }
 
@@ -347,6 +341,7 @@ function PlayerCard.new(parent: Instance, id: any): Card
 		return l
 	end
 
+	-- The player (5) stands in front of everything the card's design draws; only words go over them.
 	local window = Kit.box(frame, "Window", WIN.x, WIN.y, WIN.w, WIN.h, Kit.White, if card == "rookie_74" then 26 else 6)
 	window.ZIndex = 4
 	if style.window then
@@ -387,12 +382,12 @@ function PlayerCard.new(parent: Instance, id: any): Card
 			ring.ZIndex = 3
 			rim.Parent = ring
 		end
-		local over = layer("wear", 1)
+		local over = layer("wear", 4)
 		over.Position = UDim2.fromOffset(-WIN.x, -WIN.y)
-		local clip = Kit.box(frame, "Wear", WIN.x, WIN.y, WIN.w, WIN.h, Kit.White)
+		local clip = Kit.box(window, "Wear", 0, 0, WIN.w, WIN.h, Kit.White)
 		clip.BackgroundTransparency = 1
 		clip.ClipsDescendants = true
-		clip.ZIndex = 6
+		clip.ZIndex = 4
 		over.Parent = clip
 		local badge = Kit.box(frame, "Badge", 164, 184, 58, 58, RGB(240, 186, 88), 29)
 		badge.ZIndex = 7
@@ -404,9 +399,8 @@ function PlayerCard.new(parent: Instance, id: any): Card
 		line(badge, "Text", "ROOKIE", 15, 4, 19, 50, 20, style, RGB(126, 62, 32), Kit.Middle)
 	elseif card == "stained_glass" then
 		layer("glass", 2, stock)
-		layer("leading", 6)
 		-- The sun moves behind it.
-		local sun = full(frame, "Sun", 7, 12)
+		local sun = full(frame, "Sun", 3, 12)
 		sun.BackgroundColor3 = RGB(255, 240, 190)
 		local beam = gradient(sun, ColorSequence.new(Kit.White), 28)
 		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.34, 1), NumberSequenceKeypoint.new(0.46, 0.62), NumberSequenceKeypoint.new(0.54, 0.7), NumberSequenceKeypoint.new(0.6, 0.86), NumberSequenceKeypoint.new(0.72, 1), NumberSequenceKeypoint.new(1, 1) })
@@ -420,7 +414,7 @@ function PlayerCard.new(parent: Instance, id: any): Card
 		deep.ZIndex = 3
 		deep.BackgroundTransparency = 0.25
 		local facets = layer("facets", 3)
-		local glare = full(frame, "Glare", 7, 14)
+		local glare = full(frame, "Glare", 3, 14)
 		local sweep = gradient(glare, rainbow(0.4, 0.7), 35)
 		sweep.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.38, 1), NumberSequenceKeypoint.new(0.5, 0.5), NumberSequenceKeypoint.new(0.62, 1), NumberSequenceKeypoint.new(1, 1) })
 		table.insert(steps, function(t)
