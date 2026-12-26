@@ -1,5 +1,6 @@
 --!strict
--- StickInputController: mouse -> stick aim, scroll -> blade angle.
+-- StickInputController: mouse -> stick aim, scroll -> blade angle. On touch screens both come from
+-- TouchControls (thumb drags and the blade slider).
 --
 -- The client sends an ABSOLUTE aim (not mouse deltas) through Scriptable input bindings.
 -- Absolute values survive dropped/late inputs without drift, and the server clamps them.
@@ -15,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config)
 
 local Settings = require(script.Parent:WaitForChild("Settings"))
+local TouchControls = require(script.Parent:WaitForChild("TouchControls"))
 
 local player = Players.LocalPlayer
 local controls = player:WaitForChild("Inputs"):WaitForChild("Controls")
@@ -61,6 +63,19 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 
+-- Moves the aim by `delta` (screen: right and down are +), `perPixel` aim units each.
+local function moveAim(delta: Vector2, perPixel: Vector2)
+	if delta.X ~= 0 or delta.Y ~= 0 then
+		local speed = Settings.get("StickSpeed") / 100
+		aim = Vector2.new(
+			math.clamp(aim.X + delta.X * speed * perPixel.X, -1, 1),
+			math.clamp(aim.Y - delta.Y * speed * perPixel.Y, 0, 1) -- mouse forward = reach out
+		)
+	end
+end
+local MOUSE = Vector2.new(Config.Input.StickSensitivityX, Config.Input.StickSensitivityY)
+local THUMB = Vector2.one * 2 / Config.Touch.StickTravel -- the aim goes from -1 to 1
+
 local wasOnIce = false
 RunService.RenderStepped:Connect(function()
 	-- In the lobby the mouse belongs to Roblox's camera: free it once, then leave it alone.
@@ -74,6 +89,10 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 	wasOnIce = true
+	if TouchControls.usingTouch() then
+		moveAim(TouchControls.takeDrag(), THUMB)
+		return
+	end
 	-- A menu is open (ControlsScreen sets MenuOpen) or the player turned their mouse on (M,
 	-- LobbyController sets MouseFree): free mouse, the stick stays put.
 	if player:GetAttribute("MenuOpen") == true or player:GetAttribute("MouseFree") == true then
@@ -97,23 +116,23 @@ RunService.RenderStepped:Connect(function()
 			delta += fake
 		end
 	end
-	if delta.X ~= 0 or delta.Y ~= 0 then
-		local speed = Settings.get("StickSpeed") / 100
-		aim = Vector2.new(
-			math.clamp(aim.X + delta.X * speed * Config.Input.StickSensitivityX, -1, 1),
-			math.clamp(aim.Y - delta.Y * speed * Config.Input.StickSensitivityY, 0, 1) -- mouse forward = reach out
-		)
-	end
+	moveAim(delta, MOUSE)
 end)
+
+local function setBlade(steps: number)
+	bladeSteps = math.clamp(steps, -STEPS, STEPS)
+	bladeBinding:Fire(bladeSteps / STEPS)
+	TouchControls.showBlade(bladeSteps)
+end
+TouchControls.bladeMoved(setBlade)
 
 UserInputService.InputChanged:Connect(function(input, processed)
 	if processed or not wasOnIce or input.UserInputType ~= Enum.UserInputType.MouseWheel then
 		return
 	end
 	if input.Position.Z > 0 then
-		bladeSteps = math.min(bladeSteps + 1, STEPS) -- scroll up: forehand closes
+		setBlade(bladeSteps + 1) -- scroll up: forehand closes
 	elseif input.Position.Z < 0 then
-		bladeSteps = math.max(bladeSteps - 1, -STEPS) -- scroll down: forehand opens
+		setBlade(bladeSteps - 1) -- scroll down: forehand opens
 	end
-	bladeBinding:Fire(bladeSteps / STEPS)
 end)

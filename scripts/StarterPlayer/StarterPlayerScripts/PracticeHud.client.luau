@@ -4,7 +4,7 @@
 -- every skating input; T (line up the pucks) and G (goalies in or out) ask the server
 -- (ReplicatedStorage.PracticeCommand, PracticeRink). I opens Roblox's window to invite friends;
 -- the invite carries this private server's id, which brings them here (ServerScriptService.Travel).
--- T, G and I can also be tapped.
+-- T, G and I can also be tapped or clicked, and on touch screens R too.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Settings = require(script.Parent:WaitForChild("Settings"))
+local TouchControls = require(script.Parent:WaitForChild("TouchControls"))
 
 local player = Players.LocalPlayer
 local practice = ReplicatedStorage:WaitForChild("Practice")
@@ -81,6 +82,8 @@ local function chip(i: number, id: string, text: string, what: string?): TextLab
 		b.Activated:Connect(function()
 			if what == "Invite" then
 				invite()
+			elseif what == "Puck" then
+				TouchControls.tap("ResetPuck") -- only does something while the touch controls are there
 			else
 				ask(what)
 			end
@@ -88,7 +91,7 @@ local function chip(i: number, id: string, text: string, what: string?): TextLab
 	end
 	return Kit.text(b, "About", text, 18, 50, 8, W - 58)
 end
-chip(1, "Puck", "New puck")
+chip(1, "Puck", "New puck", "Puck")
 chip(2, "LineUp", "Line up pucks", "LineUp")
 local goalies = chip(3, "Goalies", "", "Goalies")
 inviteText = chip(4, "Invite", "Invite friends", "Invite")

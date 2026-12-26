@@ -17,6 +17,7 @@ local Config = require(ReplicatedStorage.Config)
 local CorrectionSmoothing = require(script.Parent:WaitForChild("CorrectionSmoothing"))
 local HeadLook = require(script.Parent:WaitForChild("HeadLook"))
 local MyPuck = require(script.Parent:WaitForChild("MyPuck"))
+local TouchControls = require(script.Parent:WaitForChild("TouchControls"))
 
 local player = Players.LocalPlayer
 -- Your own corrections (docs/MATCH_PLAN.md §24): on a live server the body's position and
@@ -154,7 +155,8 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 
 	-- Free-look (hold right mouse): the mouse turns the view. StickInputController leaves the
 	-- stick where it was meanwhile. On release the view eases back to the heading.
-	if Settings.isDown("Look") then
+	local touch = TouchControls.usingTouch() -- a finger also counts as a mouse button; WATCH is a button there
+	if not touch and Settings.isDown("Look") then
 		local d = UserInputService:GetMouseDelta()
 		lookYaw = math.clamp(lookYaw - d.X * CC.LookSensitivity, -CC.LookYawMax, CC.LookYawMax)
 		lookPitch = math.clamp(lookPitch - d.Y * CC.LookSensitivity, CC.LookPitchMin + CC.PitchDown, CC.LookPitchMax + CC.PitchDown)
@@ -169,7 +171,7 @@ RunService:BindToRenderStep("BreakawayCamera", Enum.RenderPriority.Camera.Value 
 	-- Puck tracking (hold left click): the view eases onto the puck and follows it. The mouse
 	-- keeps driving the stick (Q24).
 	local puck = MyPuck.get()
-	local tracking = puck ~= nil and Settings.isDown("Watch")
+	local tracking = puck ~= nil and (if touch then TouchControls.watching() else Settings.isDown("Watch"))
 	track = ease(track, if tracking then 1 else 0, if tracking then CC.TrackInTime else CC.TrackOutTime, dt)
 	if puck ~= watched then
 		watched = puck

@@ -13,7 +13,7 @@ Config.Skater = {
 	HitboxClearance = 0.3,
 	EyeHeight = 2.3, -- above body center
 
-	MaxSpeed = 23, -- cruise top speed (~7 m/s). Was 30 ("too fast", M0), then 25 ("decrease slightly", 2026-11-25)
+	MaxSpeed = 21, -- cruise top speed (~6.4 m/s). Was 30 ("too fast", M0), then 25 ("decrease slightly", 2026-11-25), then 23 (2026-12-25)
 	ForwardAccel = 26, -- accel at rest; tapers linearly to 0 at MaxSpeed
 	BrakeDecel = 30, -- S while moving forward, at full strength. Was 45: too abrupt
 	BrakeRampTime = 0.25, -- brake force eases in over this long, so stops feel smoother
@@ -29,13 +29,13 @@ Config.Skater = {
 	UprightResponsiveness = 60,
 
 	-- Milestone 2 stage 1 (docs/SKATER_CAMERA_PLAN.md, Q20-Q23).
-	SprintMaxSpeed = 28, -- top speed while sprinting (Shift + W). Was 32, then 30 (lowered with MaxSpeed, 2026-11-25)
+	SprintMaxSpeed = 25.5, -- top speed while sprinting (Shift + W). Was 32, then 30 (lowered with MaxSpeed, 2026-11-25), then 28 (2026-12-25)
 	BackwardSprintMaxSpeed = 17, -- top speed sprinting backwards (Shift + S; 2026-11-29 playtest)
 	SprintAccelScale = 1.4, -- thrust multiplier while sprinting (forwards and backwards)
 	OverSpeedDecel = 4, -- above the current top speed (sprint just ended): ease down this fast (studs/s^2)
-	SprintDuration = 4, -- seconds of sprint from a full stamina bar
+	SprintDuration = 2.75, -- seconds of sprint from a full stamina bar. Was 4 ("goes down too slowly", 2026-12-25)
 	StaminaRegenDelay = 1, -- refill starts this long after stamina was last used
-	StaminaRegenTime = 5, -- empty to full
+	StaminaRegenTime = 6.5, -- empty to full. Was 5 ("given too much", 2026-12-25)
 	HardStopDecel = 42, -- C: braking of all horizontal speed (studs/s^2). Was 55, "too instant" (2026-12-23)
 	HardStopRampTime = 0.2, -- it eases in over this long. 23 -> 0 in ~0.65 s (was 0.42)
 	CarveTurnRate = math.rad(230), -- Ctrl: max yaw rate while carving (TurnRate is 150)
@@ -478,8 +478,8 @@ Config.Rating = {
 -- down (both players on a head-on).
 Config.Checking = {
 	Enabled = true,
-	HitSpeed = 20, -- closing speed (studs/s) for a knockdown (Q63). Was 15: "too low" (2026-11-29 playtest)
-	FullSpeed = 28, -- closing speed for the longest knockdown (a full sprint)
+	HitSpeed = 18.3, -- closing speed (studs/s) for a knockdown (Q63). Was 15: "too low" (2026-11-29 playtest), then 20; lowered with Skater.MaxSpeed (2026-12-25)
+	FullSpeed = 25.5, -- closing speed for the longest knockdown (a full sprint, Skater.SprintMaxSpeed)
 	BodyRadius = 1.2, -- each body counts as a circle this wide (box is 2.2 x 1.4)
 	-- Head-on: both go down when the slower one moves toward the other at least this share
 	-- of the faster one's speed toward it (Q62).
@@ -791,6 +791,35 @@ Config.Input = {
 	OwnDelivery = true, -- new players start with it on (F8 switches per player, for testing)
 	Delay = 0, -- frames between an input and the step that uses it, on client and server alike
 	SendFrames = 10, -- frames in each message (the newest + 9 repeats for lost messages)
+}
+
+-- Touch controls (StarterPlayerScripts.TouchControls, docs/MOBILE_PLAN.md). Sizes are in screen
+-- points: about 6 to a millimeter on an iPhone.
+Config.Touch = {
+	StickTravel = 160, -- thumb travel for the whole left-right reach (about 2.6 cm). Lower = more sensitive
+	-- The joystick: a circle around where the left thumb lands. Pushing past its edge sprints.
+	JoystickRadius = 54, -- full speed from here
+	DeadZone = 0.16, -- share of the radius, per direction, that does nothing: keeps straight skating straight
+	SprintOn = 1.4, -- sprint starts this many radii out
+	SprintOff = 1.2, -- and ends when the thumb comes back inside this
+	SprintMinAhead = 0.5, -- only when pushing at least this much forward or back (1 = straight), not in a pure turn
+	LeftShare = 0.42, -- the joystick's part of the screen, from the left edge
+	Home = Vector2.new(120, 104), -- where the joystick rests: from the left, from the bottom
+	-- Blade slider: center from the left, top from the top; height for its 9 steps.
+	Slider = { X = 34, Top = 74, Height = 152, Grab = 30 },
+	DoubleTap = 0.3, -- s: two taps on the slider make the blade flat
+	-- Buttons: center from the right and from the bottom, radius. The first two also move the stick.
+	Buttons = {
+		Carve = { X = 58, Y = 66, R = 36 },
+		Stop = { X = 140, Y = 46, R = 28 },
+		Jump = { X = 46, Y = 150, R = 28 },
+		Watch = { X = 46, Y = 218, R = 24 },
+	},
+	GrabExtra = 8, -- a press this far outside a button still counts
+	TapTime = 0.06, -- s a quick tap lasts at least, so the simulation always sees it
+	MinScale = 0.85, -- everything shrinks or grows a little with the screen's height
+	MaxScale = 1.25,
+	ScaleHeight = 390, -- the height where it's 1
 }
 
 -- Landing marker (PuckLanding.client.luau, look only): while the puck is in the air, a spot on

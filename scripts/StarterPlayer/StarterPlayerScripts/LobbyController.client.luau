@@ -23,6 +23,7 @@ local Config = require(ReplicatedStorage.Config)
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Screens = require(script.Parent:WaitForChild("Screens"))
 local Settings = require(script.Parent:WaitForChild("Settings"))
+local TouchControls = require(script.Parent:WaitForChild("TouchControls"))
 for _, name in { "PlayScreen", "ServersScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen", "StatsScreen", "SettingsScreen", "TutorialScreens", "DailyScreen", "PackScreen", "ShopScreen" } do
 	task.spawn(function()
 		(require :: any)(script.Parent:WaitForChild(name))
@@ -117,6 +118,9 @@ end
 local function refresh()
 	local onIce = isOnIce()
 	local menu = player:GetAttribute("MenuOpen") == true
+	if not onIce or menu then
+		TouchControls.letGo()
+	end
 	controls.Enabled = onIce and not menu
 	join.Visible = not onIce and Screens.current() == ""
 	pill.Visible = join.Visible
