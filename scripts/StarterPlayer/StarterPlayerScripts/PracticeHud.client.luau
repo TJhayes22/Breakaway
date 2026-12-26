@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Settings = require(script.Parent:WaitForChild("Settings"))
+local TopRow = require(script.Parent:WaitForChild("TopRow"))
 local TouchControls = require(script.Parent:WaitForChild("TouchControls"))
 
 local player = Players.LocalPlayer
@@ -25,9 +26,8 @@ gui.Parent = player:WaitForChild("PlayerGui")
 
 local W, GAP = 182, 10
 local bar = Kit.group(gui, "Bar", 0, 0, 4 * W + 3 * GAP, 44)
-bar.AnchorPoint = Vector2.new(0.5, 0)
-bar.Position = UDim2.new(0.5, 0, 0, 12)
-Kit.fit(bar, 0.54, 1.1) -- small enough on phones to stay clear of LOBBY
+Kit.fit(bar, 0.54, 1.1)
+TopRow.seat(bar, 8)
 
 local function ask(what: string)
 	if gui.Enabled and player:GetAttribute("MenuOpen") ~= true then
@@ -75,9 +75,11 @@ end
 
 local caps: { [string]: TextLabel } = {}
 local abouts: { [string]: TextLabel } = {}
+local chips: { TextButton } = {}
 local function chip(i: number, id: string, text: string, what: string?): TextLabel
 	local b = Kit.button(bar, id, "", 14, (i - 1) * (W + GAP), 0, W, 44, Kit.White, { cut = 10, edge = Kit.Line })
 	b.Active = what ~= nil
+	chips[i] = b
 	caps[id] = Kit.key(b, Settings.label(id), 10, 8, 30):FindFirstChild("Label") :: TextLabel
 	if what then
 		b.Activated:Connect(function()
@@ -115,6 +117,18 @@ local function device()
 end
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(device)
 device()
+
+-- On phones two rows of two: that fits between the round buttons and LOBBY.
+local function arrange()
+	local perRow = if gui.AbsoluteSize.X < 1000 then 2 else 4
+	for i, b in chips do
+		b.Position = UDim2.fromOffset(((i - 1) % perRow) * (W + GAP), (i - 1) // perRow * (44 + GAP))
+	end
+	local rows = 4 / perRow
+	bar.Size = UDim2.fromOffset(perRow * W + (perRow - 1) * GAP, rows * 44 + (rows - 1) * GAP)
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
+arrange()
 
 local function refresh()
 	gui.Enabled = practice:GetAttribute("On") == true and player:GetAttribute("OnIce") == true

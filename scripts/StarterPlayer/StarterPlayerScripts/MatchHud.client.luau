@@ -7,7 +7,7 @@
 --   * Bottom: "REPLAY" tag with the scorer during the goal replay (docs/MATCH_PLAN.md §14).
 --   * Shootout (docs/MATCH_PLAN.md §16): a tally under the scoreboard (● goal, ○ no goal per
 --     attempt), the round and shooter, the attempt timer, and GOAL! / SAVE / MISS / TIME.
---   * On touch screens a STATS button opens the player list (PlayerList).
+--   * On touch screens a PLAYERS button opens the player list (PlayerList).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Config)
 local Kit = require(script.Parent:WaitForChild("Kit"))
+local TopRow = require(script.Parent:WaitForChild("TopRow"))
 
 local player = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -44,9 +45,8 @@ end
 
 -- Scoreboard: [HOME 2] P2 1:34 [1 AWAY]
 local board = Kit.group(gui, "Scoreboard", 0, 0, 436, 46)
-board.AnchorPoint = Vector2.new(0.5, 0)
-board.Position = UDim2.new(0.5, 0, 0, 12)
-Kit.fit(board, 0.6, 1.2)
+Kit.fit(board, 0.56, 1.2) -- small enough to fit between the round buttons and LOBBY on phones
+TopRow.seat(board, 12)
 local middle = Kit.plate(board, "Middle", 138, 0, 160, 46, Kit.Ink, { slant = 14 })
 local clockText = Kit.title(middle, "Clock", "", 17, 0, 11, 160, Kit.White, Kit.Middle)
 local function side(team: string, x: number): TextLabel
@@ -89,8 +89,15 @@ end
 
 local RESULT_TEXT = { Goal = "GOAL!", Save = "SAVE", Miss = "MISS", Time = "TIME" }
 
--- Touch screens: a button beside the score opens and closes the player list (PlayerList).
-local statsButton = Kit.button(board, "StatsButton", "STATS", 13, 448, 0, 96, 46, Kit.Ink, { slant = 14 })
+-- Touch screens: a button under LOBBY opens and closes the player list (PlayerList).
+local statsButton = Kit.button(gui, "StatsButton", "PLAYERS", 15, 0, 0, 158, 44, Kit.White, { cut = 10, edge = Kit.Line }, Kit.Ink)
+statsButton.AnchorPoint = Vector2.new(1, 0)
+local statsScale = Kit.fit(statsButton, 0.7, 1.2) -- as LOBBY's (LobbyController)
+local function underLobby()
+	statsButton.Position = UDim2.new(1, -16, 0, 12 + 52 * statsScale.Scale)
+end
+statsScale:GetPropertyChangedSignal("Scale"):Connect(underLobby)
+underLobby()
 statsButton.Visible = false
 
 statsButton.Activated:Connect(function()
@@ -140,7 +147,7 @@ RunService.RenderStepped:Connect(function()
 	local onIce = player:GetAttribute("OnIce") == true
 	local inMatch = state ~= "Waiting" and onIce
 	board.Visible = onIce and not practicing
-	statsButton.Visible = inMatch and UserInputService.TouchEnabled
+	statsButton.Visible = inMatch and UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	if not inMatch and player:GetAttribute("ListOpen") then
 		player:SetAttribute("ListOpen", false)
 	end

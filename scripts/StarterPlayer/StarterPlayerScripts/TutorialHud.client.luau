@@ -17,6 +17,7 @@ local Steps = require(ReplicatedStorage.TutorialSteps)
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Settings = require(script.Parent:WaitForChild("Settings"))
 local SoundLevels = require(script.Parent:WaitForChild("SoundLevels"))
+local TopRow = require(script.Parent:WaitForChild("TopRow"))
 local TouchControls = require(script.Parent:WaitForChild("TouchControls"))
 
 local player = Players.LocalPlayer
@@ -47,9 +48,8 @@ local function fade(to: boolean)
 end
 
 local box = Kit.plate(gui, "Box", 0, 0, W, H, Kit.White, { cut = 16, edge = Kit.Line })
-box.AnchorPoint = Vector2.new(0.5, 0)
-box.Position = UDim2.new(0.5, 0, 0, 12)
 Kit.fit(box, 0.62, 1.15)
+TopRow.seat(box, 12)
 local count = Kit.text(box, "Count", "", 15, 22, 7, 360, Kit.Gray)
 local progress = Kit.title(box, "Progress", "", 18, W - 152, 10, 130, Kit.Blue, Kit.Right)
 local title = Kit.text(box, "Title", "", 24, 22, 28, W - 44)

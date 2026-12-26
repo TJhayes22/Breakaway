@@ -1,6 +1,6 @@
 # Mobile controls plan
 
-Status: **stages 1 and 3 built 2026-12-25.** User on stage 1: "feels pretty good", so no tuning yet. Goal: one really good default layout. Letting players move the buttons comes after it feels right.
+Status: **stages 1 and 3 built 2026-12-25.** User on an iPhone 14 Pro: "feels pretty good", runs smoothly; no tuning yet. Goal: one really good default layout. Letting players move the buttons comes after it feels right.
 
 ## 1. What helps us already
 
@@ -101,6 +101,10 @@ Not checked: two thumbs at once, feel, frame rate, a real device.
 - Practice buttons without key names.
 
 Checked on a simulated iPhone: the looks, the PUCK tap, and PC still showing its keys. Not checked: playing the tutorial through on a phone, and tapping SKIP STEP in a real one.
+
+### After the phone test (same day)
+
+The round buttons at the top left (settings, stats, controls) are 36 points instead of 44, on every device, and stay on the ice on phones too. The new `TopRow` seats the score, practice buttons and tutorial box between them and LOBBY, or just below when there's no room (small phones; the tutorial on every phone). Practice buttons are 2 x 2 on phones. The player list button moved from beside the score to under LOBBY and is called PLAYERS.
 
 ## 8. Sprint and speed (all players, 2026-12-25)
 

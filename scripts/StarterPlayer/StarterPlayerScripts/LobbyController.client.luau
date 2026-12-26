@@ -23,6 +23,7 @@ local Config = require(ReplicatedStorage.Config)
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Screens = require(script.Parent:WaitForChild("Screens"))
 local Settings = require(script.Parent:WaitForChild("Settings"))
+local TopRow = require(script.Parent:WaitForChild("TopRow"))
 local TouchControls = require(script.Parent:WaitForChild("TouchControls"))
 for _, name in { "PlayScreen", "ServersScreen", "SpotPicker", "CustomizeScreen", "ControlsScreen", "StatsScreen", "SettingsScreen", "TutorialScreens", "DailyScreen", "PackScreen", "ShopScreen" } do
 	task.spawn(function()
@@ -94,6 +95,7 @@ black.BorderSizePixel = 0
 black.ZIndex = 100
 black.Parent = gui
 gui.Parent = player:WaitForChild("PlayerGui")
+TopRow.setEnd("Right", corner)
 
 local function isOnIce(): boolean
 	return player:GetAttribute("OnIce") == true
