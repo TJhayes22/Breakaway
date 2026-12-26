@@ -74,6 +74,7 @@ local function invite()
 end
 
 local caps: { [string]: TextLabel } = {}
+local abouts: { [string]: TextLabel } = {}
 local function chip(i: number, id: string, text: string, what: string?): TextLabel
 	local b = Kit.button(bar, id, "", 14, (i - 1) * (W + GAP), 0, W, 44, Kit.White, { cut = 10, edge = Kit.Line })
 	b.Active = what ~= nil
@@ -89,7 +90,8 @@ local function chip(i: number, id: string, text: string, what: string?): TextLab
 			end
 		end)
 	end
-	return Kit.text(b, "About", text, 18, 50, 8, W - 58)
+	abouts[id] = Kit.text(b, "About", text, 18, 50, 8, W - 58)
+	return abouts[id]
 end
 chip(1, "Puck", "New puck", "Puck")
 chip(2, "LineUp", "Line up pucks", "LineUp")
@@ -100,6 +102,19 @@ Settings.Changed:Connect(function()
 		label.Text = Settings.label(id)
 	end
 end)
+
+-- No key names on touch screens.
+local function device()
+	local touch = TouchControls.usingTouch()
+	for id, about in abouts do
+		(caps[id].Parent :: Frame).Visible = not touch
+		about.Position = UDim2.fromOffset(if touch then 8 else 50, 8)
+		about.Size = UDim2.fromOffset(if touch then W - 16 else W - 58, 26)
+		about.TextXAlignment = if touch then Kit.Middle else Kit.Left
+	end
+end
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(device)
+device()
 
 local function refresh()
 	gui.Enabled = practice:GetAttribute("On") == true and player:GetAttribute("OnIce") == true

@@ -1,7 +1,8 @@
 --!strict
 -- TutorialHud (client only): the tutorial's text, along the top where the score is in a match
 -- (docs/LOBBY_PLAN.md §16): the step, what to do, its keys and how far along you are. Once
--- you're stuck for a while, a hint, and then N to skip. All of it comes from
+-- you're stuck for a while, a hint, and then N to skip (on touch screens a SKIP button, and the
+-- steps' own words for thumbs). All of it comes from
 -- ReplicatedStorage.Tutorial and TutorialSteps. A soft ping for each bit of progress, a higher
 -- one when a step is done.
 
@@ -16,6 +17,7 @@ local Steps = require(ReplicatedStorage.TutorialSteps)
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Settings = require(script.Parent:WaitForChild("Settings"))
 local SoundLevels = require(script.Parent:WaitForChild("SoundLevels"))
+local TouchControls = require(script.Parent:WaitForChild("TouchControls"))
 
 local player = Players.LocalPlayer
 local state = ReplicatedStorage:WaitForChild("Tutorial")
@@ -56,6 +58,14 @@ local keys = Kit.group(box, "Keys", 22, 67, W - 44, 30)
 local more = Kit.plate(box, "More", 40, H + 8, W - 80, 32, Kit.Ink, { slant = 9 })
 local hint = Kit.text(more, "Hint", "", 17, 16, 3, W - 112, Kit.White, Kit.Middle)
 
+local skipButton = Kit.button(box, "Skip", "SKIP STEP", 15, W / 2 - 95, H + 48, 190, 50, Kit.Blue, { cut = 12 })
+skipButton.Visible = false
+skipButton.Activated:Connect(function()
+	if state:GetAttribute("CanSkip") then
+		skip:FireServer()
+	end
+end)
+
 local PING_VOLUME = 0.35
 local ping = Instance.new("AudioPlayer")
 ping.Name = "TutorialPing"
@@ -90,7 +100,12 @@ local function showKeys(i: number)
 	keys:ClearAllChildren()
 	local x = 0
 	local step = Steps.List[i]
-	for _, pair in if step then step.keys else { { "{Lobby}", "Back to the lobby" }, { "{Controls}", "All the controls" } } do
+	local touch = TouchControls.usingTouch()
+	local pairsOf = if step
+		then (if touch then step.touchKeys else step.keys)
+		elseif touch then { { "LOBBY", "Back to the lobby" } }
+		else { { "{Lobby}", "Back to the lobby" }, { "{Controls}", "All the controls" } }
+	for _, pair in pairsOf do
 		local key = Settings.fill(pair[1])
 		local w = if #key > 4 then 84 else 46
 		Kit.key(keys, key, x, 0, w)
@@ -105,6 +120,8 @@ local function refresh()
 	local phase = state:GetAttribute("Phase")
 	local step = Steps.List[i]
 	fade(phase == "Move")
+	local touch = TouchControls.usingTouch()
+	skipButton.Visible = touch and phase ~= "End" and phase ~= "Nice" and state:GetAttribute("CanSkip") == true
 	if phase == "End" then
 		count.Text = "TUTORIAL"
 		title.Text = "You're ready!"
@@ -123,7 +140,9 @@ local function refresh()
 	title.TextColor3 = if done then Kit.Green else Kit.Ink
 	progress.Text = if step.need > 1 then string.format("%d / %d", state:GetAttribute("Progress") or 0, step.need) else ""
 	more.Visible = not done and state:GetAttribute("Hint") == true
-	hint.Text = Settings.fill(if state:GetAttribute("CanSkip") then step.hint .. "   {Skip}: skip" else step.hint)
+	hint.Text = if touch
+		then step.touchHint
+		else Settings.fill(if state:GetAttribute("CanSkip") then step.hint .. "   {Skip}: skip" else step.hint)
 	showKeys(i)
 end
 state.AttributeChanged:Connect(refresh)
@@ -133,6 +152,10 @@ Settings.Changed:Connect(function()
 	refresh()
 end)
 player:GetAttributeChangedSignal("MenuOpen"):Connect(refresh)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+	shown = -1
+	refresh()
+end)
 refresh()
 
 UserInputService.InputBegan:Connect(function(input, processed)

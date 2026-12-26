@@ -1,6 +1,6 @@
 # Mobile controls plan
 
-Status: **stage 1 built 2026-12-25 and checked in Studio; waiting for a real phone.** Goal: one really good default layout. Letting players move the buttons comes after it feels right.
+Status: **stages 1 and 3 built 2026-12-25.** User on stage 1: "feels pretty good", so no tuning yet. Goal: one really good default layout. Letting players move the buttons comes after it feels right.
 
 ## 1. What helps us already
 
@@ -93,7 +93,14 @@ Checked in Studio on a simulated iPhone 16 (same screen size as the 14 Pro), one
 
 Not checked: two thumbs at once, feel, frame rate, a real device.
 
-Known gaps for stage 3: tutorial texts and skip, CONTROLS screen, key names on the practice buttons, bringing the puck during a match's warm-up.
+### Stage 3 (same day)
+
+- Tutorial: every step has its own words for thumbs, and a SKIP STEP button where PC has N.
+- PUCK button beside WATCH: warm-up, practice and tutorial; gone during a match.
+- CONTROLS shows the thumbs instead of keys. Its button leads to the stick speed setting, which works for thumbs too.
+- Practice buttons without key names.
+
+Checked on a simulated iPhone: the looks, the PUCK tap, and PC still showing its keys. Not checked: playing the tutorial through on a phone, and tapping SKIP STEP in a real one.
 
 ## 8. Sprint and speed (all players, 2026-12-25)
 

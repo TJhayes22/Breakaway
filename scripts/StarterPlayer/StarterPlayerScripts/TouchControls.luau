@@ -4,7 +4,8 @@
 --     past its edge sprints. A slider at the left edge sets the blade angle (up = LIFT).
 --   * Right thumb: dragging moves the stick, like a mouse; lifting leaves it where it is.
 --   * CARVE and STOP hold while the thumb is down, and dragging on from them moves the stick too,
---     so the thumb never has to let go of it. JUMP is a tap, WATCH switches on and off.
+--     so the thumb never has to let go of it. JUMP is a tap, WATCH switches on and off, PUCK brings
+--     the puck (warm-up, practice and the tutorial only).
 -- Each finger is followed from landing to lifting. The skating inputs go into the "Touch" bindings of
 -- the player's InputActions, from inside the simulation step like the mouse aim
 -- (StickInputController, which also takes the stick drags and the blade angle from here).
@@ -152,8 +153,8 @@ liftWord.AnchorPoint = Vector2.new(0.5, 1)
 liftWord.Position = UDim2.new(0.5, 0, 0, -8)
 liftWord.Size = UDim2.fromOffset(60, 12)
 
-local BUTTON_WORDS = { Carve = "CARVE", Stop = "STOP", Jump = "JUMP", Watch = "WATCH" }
-local ACTIONS = { Carve = "Carve", Stop = "HardStop", Jump = "Jump" }
+local BUTTON_WORDS = { Carve = "CARVE", Stop = "STOP", Jump = "JUMP", Watch = "WATCH", Puck = "PUCK" }
+local ACTIONS = { Carve = "Carve", Stop = "HardStop", Jump = "Jump", Puck = "ResetPuck" }
 local faces: { [string]: Frame } = {}
 for id, text in BUTTON_WORDS do
 	local f = disc(id, Kit.Ink, 0.55)
@@ -288,7 +289,7 @@ local function land(input: InputObject, at: Vector2)
 		local near = math.huge
 		for id, spot in spots do
 			local d = (at - spot.at).Magnitude - spot.r
-			if d <= T.GrabExtra * scale and d < near then
+			if faces[id].Visible and d <= T.GrabExtra * scale and d < near then
 				near, finger.button = d, id
 			end
 		end
@@ -425,6 +426,16 @@ end
 player:GetAttributeChangedSignal("OnIce"):Connect(refresh)
 player:GetAttributeChangedSignal("MenuOpen"):Connect(refresh)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
+-- The puck may only be brought outside a match (MatchServer keeps its Practice attribute; the
+-- simulation checks it too).
+task.spawn(function()
+	local puck = workspace:WaitForChild("Puck")
+	local function allowed()
+		faces.Puck.Visible = puck:GetAttribute("Practice") ~= false
+	end
+	puck:GetAttributeChangedSignal("Practice"):Connect(allowed)
+	allowed()
+end)
 gui.Parent = player:WaitForChild("PlayerGui")
 layout()
 refresh()

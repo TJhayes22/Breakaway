@@ -814,6 +814,7 @@ Config.Touch = {
 		Stop = { X = 140, Y = 46, R = 28 },
 		Jump = { X = 46, Y = 150, R = 28 },
 		Watch = { X = 46, Y = 218, R = 24 },
+		Puck = { X = 106, Y = 218, R = 24 }, -- only there when the puck may be brought (not in a match)
 	},
 	GrabExtra = 8, -- a press this far outside a button still counts
 	TapTime = 0.06, -- s a quick tap lasts at least, so the simulation always sees it
